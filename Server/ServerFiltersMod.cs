@@ -12,7 +12,8 @@ namespace LocalExile.Mods.ServerFilters;
 /// </summary>
 public sealed class ServerFiltersMod : IMod
 {
-    const string FilterUsage = "/filter follow <id|name> | unfollow <id|name> | list | sync | ui  (server-hosted filters)";
+    const string FilterUsage =
+        "/filter follow <id|name> | unfollow <id|name> | list | sync | ui  (server-hosted filters)";
     const string FiltersUsage = "/filters  (list server filters and your subscriptions)";
 
     IModContext _mod = null!;
@@ -33,7 +34,7 @@ public sealed class ServerFiltersMod : IMod
             {
                 Channel = ServerFiltersProtocol.Channel,
                 ClientModId = ServerFiltersProtocol.ModId,
-                MaxReassembledBytes = 4 * 1024 * 1024,
+                MaxReassembledBytes = ServerFiltersProtocol.MaxBridgeMessageBytes,
             },
             sendFullPacketAsync: (player, packet, log) => global::Program.Send(player, packet, log),
             isClientClosed: p => p.Closed || p.LeavingArea,
@@ -43,12 +44,22 @@ public sealed class ServerFiltersMod : IMod
 
         mod.Lifetime.Own(_bridge);
         mod.Lifetime.Own(_bridge.OnPluginReady(async (player, _) => await PushStateAsync(player)));
-        mod.Lifetime.Own(_bridge.On<RequestSync>(async (player, _) => await PushStateAsync(player), ServerFiltersProtocol.MsgRequestSync));
-        mod.Lifetime.Own(_bridge.On<FilterRequest>(async (player, req) => await SendFilterAsync(player, req), ServerFiltersProtocol.MsgRequestFilter));
-        mod.Lifetime.Own(_bridge.On<FollowRequest>(async (player, req) => await FollowAsync(player, req.FilterId, viaBridge: true), ServerFiltersProtocol.MsgFollow));
-        mod.Lifetime.Own(_bridge.On<UnfollowRequest>(async (player, req) => await UnfollowAsync(player, req.FilterId, viaBridge: true), ServerFiltersProtocol.MsgUnfollow));
+        mod.Lifetime.Own(_bridge.On<RequestSync>(
+            async (player, _) => await PushStateAsync(player),
+            ServerFiltersProtocol.MsgRequestSync));
+        mod.Lifetime.Own(_bridge.On<FilterRequest>(
+            async (player, req) => await SendFilterAsync(player, req),
+            ServerFiltersProtocol.MsgRequestFilter));
+        mod.Lifetime.Own(_bridge.On<FollowRequest>(
+            async (player, req) => await FollowAsync(player, req.FilterId, viaBridge: true),
+            ServerFiltersProtocol.MsgFollow));
+        mod.Lifetime.Own(_bridge.On<UnfollowRequest>(
+            async (player, req) => await UnfollowAsync(player, req.FilterId, viaBridge: true),
+            ServerFiltersProtocol.MsgUnfollow));
 
-        mod.Lifetime.Own(GameEvents.RulesetAction(global::Client.DefaultRulesetId).Add(id, (player, bytes) => _bridge.TryHandleRulesetActionAsync(player, bytes)));
+        mod.Lifetime.Own(GameEvents.RulesetAction(global::Client.DefaultRulesetId).Add(
+            id,
+            (player, bytes) => _bridge.TryHandleRulesetActionAsync(player, bytes)));
         mod.Lifetime.Own(GameEvents.PlayerLeaving.Add(id, (player, _) =>
         {
             _bridge.Remove(player);
@@ -62,10 +73,14 @@ public sealed class ServerFiltersMod : IMod
         mod.Lifetime.Own(GameEvents.Command(id, "filter", FilterUsage, HandleFilterCommandAsync));
 
         mod.Log($"Loaded; catalog has {_catalog.LoadAll().Count} filter(s).");
+        if (!_subscriptions.IsHealthy)
+            mod.Log($"{SubscriptionsStore.FilePath} is unreadable; subscriptions are disabled until it is fixed.");
     }
 
     static string AccountOf(Player player) =>
-        !string.IsNullOrWhiteSpace(player.Character.Account) ? player.Character.Account! : global::Program.CharacterName(player);
+        !string.IsNullOrWhiteSpace(player.Character.Account)
+            ? player.Character.Account!
+            : global::Program.CharacterName(player);
 
     async Task Tell(Player player, string text)
     {
@@ -82,8 +97,21 @@ public sealed class ServerFiltersMod : IMod
                 .Select(e => new FilterSummary(e.Id, e.Name, e.Description, e.Version, e.Sha256, e.Size))
                 .ToList();
             await _bridge.SendAsync(player, new CatalogSnapshot(summaries), ServerFiltersProtocol.MsgCatalog);
-            List<string> subscribed = _subscriptions.Get(AccountOf(player));
-            await _bridge.SendAsync(player, new SubscriptionState(subscribed), ServerFiltersProtocol.MsgSubscriptions);
+            if (_subscriptions.IsHealthy)
+            {
+                List<string> subscribed = _subscriptions.Get(AccountOf(player));
+                await _bridge.SendAsync(
+                    player,
+                    new SubscriptionState(subscribed),
+                    ServerFiltersProtocol.MsgSubscriptions);
+            }
+            else
+            {
+                await _bridge.SendAsync(
+                    player,
+                    new SyncStatus("Server subscription data is unreadable; subscriptions were not synced.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
+            }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -99,18 +127,34 @@ public sealed class ServerFiltersMod : IMod
             return;
         }
         string account = AccountOf(player);
+        if (!_subscriptions.IsHealthy)
+        {
+            if (_bridge.IsPluginReady(player))
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus("Server subscription data is unreadable.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
+            return;
+        }
         List<string> subscribed = _subscriptions.Get(account);
         if (!subscribed.Contains(request.Id, StringComparer.OrdinalIgnoreCase))
         {
             if (_bridge.IsPluginReady(player))
-                await _bridge.TrySendAsync(player, new SyncStatus("You are not subscribed to that filter.", false), ServerFiltersProtocol.MsgSyncStatus);
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus("You are not subscribed to that filter.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
             return;
         }
-        FilterEntry? entry = _catalog.LoadAll().FirstOrDefault(e => string.Equals(e.Id, request.Id, StringComparison.OrdinalIgnoreCase));
+        FilterEntry? entry = _catalog.LoadAll().FirstOrDefault(
+            e => string.Equals(e.Id, request.Id, StringComparison.OrdinalIgnoreCase));
         if (entry is null)
         {
             if (_bridge.IsPluginReady(player))
-                await _bridge.TrySendAsync(player, new SyncStatus("That filter is no longer on the server.", false), ServerFiltersProtocol.MsgSyncStatus);
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus("That filter is no longer on the server.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
             return;
         }
         try
@@ -128,7 +172,13 @@ public sealed class ServerFiltersMod : IMod
     async Task ListFiltersAsync(Player player)
     {
         List<FilterEntry> entries = _catalog.LoadAll();
-        var subscribed = new HashSet<string>(_subscriptions.Get(AccountOf(player)), StringComparer.OrdinalIgnoreCase);
+        if (!_subscriptions.IsHealthy)
+            await Tell(
+                player,
+                $"{SubscriptionsStore.FilePath} is unreadable; subscription state is unavailable until it is fixed.");
+        var subscribed = new HashSet<string>(
+            _subscriptions.Get(AccountOf(player)),
+            StringComparer.OrdinalIgnoreCase);
         if (entries.Count == 0)
         {
             await Tell(player, "No server filters are published.");
@@ -139,7 +189,8 @@ public sealed class ServerFiltersMod : IMod
         {
             string mark = subscribed.Contains(e.Id) ? "[x]" : "[ ]";
             string version = string.IsNullOrEmpty(e.Version) ? "" : $" v{e.Version}";
-            await Tell(player, $"{mark} {e.Id} - {e.Name}{version}{(e.Description.Length > 0 ? " :: " + e.Description : "")}");
+            string description = e.Description.Length > 0 ? " :: " + e.Description : "";
+            await Tell(player, $"{mark} {e.Id} - {e.Name}{version}{description}");
         }
         await Tell(player, "Use /filter follow <id|name> or /filter unfollow <id|name>.");
     }
@@ -151,11 +202,27 @@ public sealed class ServerFiltersMod : IMod
         {
             await Tell(player, $"No server filter matches '{query}'. Use /filters to list them.");
             if (viaBridge && _bridge.IsPluginReady(player))
-                await _bridge.TrySendAsync(player, new SyncStatus($"No server filter matches '{query}'.", false), ServerFiltersProtocol.MsgSyncStatus);
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus($"No server filter matches '{query}'.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
             return;
         }
-        bool added = _subscriptions.Add(AccountOf(player), entry.Id);
-        await Tell(player, added ? $"Subscribed to {entry.Name} ({entry.Id})." : $"Already subscribed to {entry.Name} ({entry.Id}).");
+        SubscriptionChange change = _subscriptions.Add(AccountOf(player), entry.Id);
+        if (change == SubscriptionChange.Failed)
+        {
+            await Tell(player, $"Could not save subscription to {entry.Name} ({entry.Id}).");
+            if (viaBridge && _bridge.IsPluginReady(player))
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus("Could not save the subscription on the server.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
+            return;
+        }
+        string text = change == SubscriptionChange.Changed
+            ? $"Subscribed to {entry.Name} ({entry.Id})."
+            : $"Already subscribed to {entry.Name} ({entry.Id}).";
+        await Tell(player, text);
         if (_bridge.IsPluginReady(player)) await PushStateAsync(player);
     }
 
@@ -166,10 +233,30 @@ public sealed class ServerFiltersMod : IMod
         if (!ServerFiltersProtocol.IsValidId(id))
         {
             await Tell(player, $"No server filter matches '{query}'. Use /filters to list them.");
+            if (viaBridge && _bridge.IsPluginReady(player))
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus($"No server filter matches '{query}'.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
             return;
         }
-        bool removed = _subscriptions.Remove(AccountOf(player), id);
-        await Tell(player, removed ? $"Unsubscribed from {entry?.Name ?? id} ({id})." : $"Not subscribed to {entry?.Name ?? id} ({id}).");
+        SubscriptionChange change = _subscriptions.Remove(AccountOf(player), id);
+        if (change == SubscriptionChange.Failed)
+        {
+            string failedName = entry?.Name ?? id;
+            await Tell(player, $"Could not save unsubscription from {failedName} ({id}).");
+            if (viaBridge && _bridge.IsPluginReady(player))
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus("Could not save the unsubscription on the server.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
+            return;
+        }
+        string name = entry?.Name ?? id;
+        string text = change == SubscriptionChange.Changed
+            ? $"Unsubscribed from {name} ({id})."
+            : $"Not subscribed to {name} ({id}).";
+        await Tell(player, text);
         if (_bridge.IsPluginReady(player)) await PushStateAsync(player);
     }
 
@@ -208,10 +295,22 @@ public sealed class ServerFiltersMod : IMod
             case "panel":
                 if (_bridge.IsPluginReady(player))
                 {
-                    try { await _bridge.SendAsync(player, new OpenPanel(), ServerFiltersProtocol.MsgOpenPanel); }
-                    catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { _mod.Log($"open panel failed: {e.Message}"); }
+                    try
+                    {
+                        await _bridge.SendAsync(player, new OpenPanel(), ServerFiltersProtocol.MsgOpenPanel);
+                    }
+                    catch (Exception e)
+                        when (e is IOException or ObjectDisposedException or InvalidOperationException)
+                    {
+                        _mod.Log($"open panel failed: {e.Message}");
+                    }
                 }
-                else await Tell(player, "The Server Filters client plugin is not loaded (install the mod with both halves).");
+                else
+                {
+                    await Tell(
+                        player,
+                        "The Server Filters client plugin is not loaded (install the mod with both halves).");
+                }
                 break;
             default:
                 await Tell(player, FilterUsage);

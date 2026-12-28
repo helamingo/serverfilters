@@ -29,28 +29,58 @@ public sealed class LocalFilterStateStore
 
     public void Load()
     {
-        Items.Clear();
-        if (!File.Exists(_path)) return;
-        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(_path));
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
-        if (!doc.RootElement.TryGetProperty("filters", out JsonElement filters) || filters.ValueKind != JsonValueKind.Object) return;
-        foreach (JsonProperty prop in filters.EnumerateObject())
+        if (!File.Exists(_path))
         {
-            if (prop.Value.ValueKind != JsonValueKind.Object) continue;
-            string id = prop.Name;
-            if (!ServerFiltersProtocol.IsValidId(id)) continue;
-            JsonElement v = prop.Value;
-            var item = new LocalFilterState
+            Items.Clear();
+            return;
+        }
+        var loaded = new Dictionary<string, LocalFilterState>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(_path));
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("filters", out JsonElement filters)
+                && filters.ValueKind == JsonValueKind.Object)
             {
-                Id = id,
-                Name = Str(v, "name"),
-                Version = Str(v, "version"),
-                Sha256 = Str(v, "sha256"),
-                FileName = Str(v, "file"),
-                UpdatedUtc = Str(v, "updatedUtc"),
-            };
-            if (item.FileName.Length == 0 || item.FileName != Path.GetFileName(item.FileName)) continue;
-            Items[id] = item;
+                foreach (JsonProperty prop in filters.EnumerateObject())
+                {
+                    if (prop.Value.ValueKind != JsonValueKind.Object) continue;
+                    string id = prop.Name;
+                    if (!ServerFiltersProtocol.IsValidId(id)) continue;
+                    JsonElement v = prop.Value;
+                    var item = new LocalFilterState
+                    {
+                        Id = id,
+                        Name = Str(v, "name"),
+                        Version = Str(v, "version"),
+                        Sha256 = Str(v, "sha256"),
+                        FileName = Str(v, "file"),
+                        UpdatedUtc = Str(v, "updatedUtc"),
+                    };
+                    if (!IsValidFileName(item.FileName)) continue;
+                    loaded[id] = item;
+                }
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
+        {
+            PreserveCorruptFile();
+            throw;
+        }
+        Items.Clear();
+        foreach (var pair in loaded) Items[pair.Key] = pair.Value;
+    }
+
+    void PreserveCorruptFile()
+    {
+        try
+        {
+            string backup = $"{_path}.corrupt-{DateTime.UtcNow.Ticks}";
+            File.Copy(_path, backup, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort backup; the caller logs the original parse error.
         }
     }
 
@@ -79,6 +109,19 @@ public sealed class LocalFilterStateStore
         File.Move(tmp, _path, overwrite: true);
     }
 
+    static bool IsValidFileName(string name)
+    {
+        if (name.Length == 0 || name.Length > 255) return false;
+        if (!name.StartsWith(ServerFiltersProtocol.FilterFilePrefix, StringComparison.OrdinalIgnoreCase)
+            || !name.EndsWith(".filter", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+        if (name.IndexOfAny(['/', '\\', ':']) >= 0 || name.Any(char.IsControl)) return false;
+        return string.Equals(name, Path.GetFileName(name), StringComparison.Ordinal);
+    }
+
     static string Str(JsonElement obj, string name) =>
-        obj.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+        obj.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? ""
+            : "";
 }

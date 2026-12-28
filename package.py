@@ -41,7 +41,11 @@ def main():
     parser.add_argument("--archives", type=Path, default=ROOT.parent / "Archives")
     parser.add_argument("--tag", help="reject a release tag that differs from mod.json")
     parser.add_argument("--client-sdk-dll", help="path to LocalExile.Client.Sdk.dll (hostdll build)")
-    parser.add_argument("--native-mods-root", type=Path, help="LocalExile-ClientExtender source checkout (project build)")
+    parser.add_argument(
+        "--native-mods-root",
+        type=Path,
+        help="LocalExile-ClientExtender source checkout (project build)",
+    )
     args = parser.parse_args()
 
     server = args.server.resolve()
@@ -129,9 +133,30 @@ def main():
 
         digest = sha256(package.read_bytes()).hexdigest()
         destination = output / package.name
-        shutil.copyfile(package, destination)
-        (output / (package.name + ".sha256")).write_text(digest + "\n", encoding="ascii")
-        print(f"Verified {destination} and {destination.name}.sha256")
+        checksum = output / (package.name + ".sha256")
+        tmp_zip = destination.with_name(destination.name + ".tmp")
+        tmp_sha = checksum.with_name(checksum.name + ".tmp")
+        old_zip = destination.read_bytes() if destination.is_file() else None
+        old_sha = checksum.read_bytes() if checksum.is_file() else None
+        try:
+            shutil.copyfile(package, tmp_zip)
+            tmp_sha.write_text(digest + "\n", encoding="ascii")
+            os.replace(tmp_zip, destination)
+            os.replace(tmp_sha, checksum)
+        except BaseException:
+            if old_zip is not None:
+                destination.write_bytes(old_zip)
+            else:
+                destination.unlink(missing_ok=True)
+            if old_sha is not None:
+                checksum.write_bytes(old_sha)
+            else:
+                checksum.unlink(missing_ok=True)
+            raise
+        finally:
+            tmp_zip.unlink(missing_ok=True)
+            tmp_sha.unlink(missing_ok=True)
+        print(f"Verified {destination} and {checksum.name}")
 
 
 if __name__ == "__main__":

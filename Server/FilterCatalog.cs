@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -17,7 +18,8 @@ public sealed record FilterEntry(
 
 /// <summary>
 /// Reads the server's filter catalog from <c>data/mods/serverfilters/catalog/</c> (catalog.json + *.filter).
-/// The folder is under data/ so it survives mod updates; servers can drop new or changed filters there without a restart.
+/// The folder is under data/ so it survives mod updates; servers can drop new or changed filters there
+/// without a restart.
 /// </summary>
 public sealed class FilterCatalog
 {
@@ -34,6 +36,9 @@ public sealed class FilterCatalog
     };
 
     readonly Action<string> _log;
+    readonly ConcurrentDictionary<string, CachedFile> _cache = new(StringComparer.OrdinalIgnoreCase);
+
+    sealed record CachedFile(long Ticks, long Length, string Content, string Sha256, int Size);
 
     public FilterCatalog(Action<string> log)
     {
@@ -89,6 +94,7 @@ public sealed class FilterCatalog
         }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (CatalogItem? item in shape?.Filters ?? [])
         {
             if (item is null) continue;
@@ -106,6 +112,7 @@ public sealed class FilterCatalog
 
             string file = string.IsNullOrWhiteSpace(item.File) ? id + ".filter" : item.File.Trim();
             if (file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || file.Contains("..", StringComparison.Ordinal)
+                || file.IndexOfAny(['/', '\\']) >= 0 || file.Any(char.IsControl)
                 || Path.IsPathRooted(file) || file != Path.GetFileName(file))
             {
                 _log($"catalog: invalid file name '{file}' for '{id}'");
@@ -113,35 +120,64 @@ public sealed class FilterCatalog
             }
 
             string path = Path.Combine(CatalogDir, file);
+            seenPaths.Add(path);
             try
             {
-                if (!File.Exists(path))
+                var info = new FileInfo(path);
+                if (!info.Exists)
                 {
+                    _cache.TryRemove(path, out _);
                     _log($"catalog: filter file missing for '{id}': {path}");
                     continue;
                 }
-                string content = File.ReadAllText(path, Encoding.UTF8).TrimStart('\uFEFF');
-                byte[] bytes = Encoding.UTF8.GetBytes(content);
-                if (bytes.Length > ServerFiltersProtocol.MaxFilterBytes)
+                if (info.Length > ServerFiltersProtocol.MaxFilterBytes + 4L)
                 {
-                    _log($"catalog: filter '{id}' is too large ({bytes.Length} bytes)");
+                    _cache.TryRemove(path, out _);
+                    _log($"catalog: filter '{id}' is too large ({info.Length} bytes)");
                     continue;
                 }
-                if (string.IsNullOrWhiteSpace(content))
+                long ticks = info.LastWriteTimeUtc.Ticks;
+                long length = info.Length;
+                if (!_cache.TryGetValue(path, out CachedFile? cached)
+                    || cached.Ticks != ticks
+                    || cached.Length != length)
                 {
-                    _log($"catalog: filter '{id}' is empty");
-                    continue;
+                    string content = File.ReadAllText(path, Encoding.UTF8).TrimStart('\uFEFF');
+                    byte[] bytes = Encoding.UTF8.GetBytes(content);
+                    if (bytes.Length > ServerFiltersProtocol.MaxFilterBytes)
+                    {
+                        _cache.TryRemove(path, out _);
+                        _log($"catalog: filter '{id}' is too large ({bytes.Length} bytes)");
+                        continue;
+                    }
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        _cache.TryRemove(path, out _);
+                        _log($"catalog: filter '{id}' is empty");
+                        continue;
+                    }
+                    cached = new CachedFile(
+                        ticks,
+                        length,
+                        content,
+                        Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                        bytes.Length);
+                    _cache[path] = cached;
                 }
-                string sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
                 string name = string.IsNullOrWhiteSpace(item.Name) ? id : item.Name!.Trim();
                 string version = string.IsNullOrWhiteSpace(item.Version) ? "1" : item.Version!.Trim();
-                result.Add(new FilterEntry(id, name, item.Description?.Trim() ?? "", version, file, sha, bytes.Length, content));
+                result.Add(new FilterEntry(
+                    id, name, item.Description?.Trim() ?? "", version, file,
+                    cached.Sha256, cached.Size, cached.Content));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                _cache.TryRemove(path, out _);
                 _log($"catalog: reading filter '{id}' failed: {e.Message}");
             }
         }
+        foreach (string cachedPath in _cache.Keys)
+            if (!seenPaths.Contains(cachedPath)) _cache.TryRemove(cachedPath, out _);
         return result;
     }
 

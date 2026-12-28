@@ -7,8 +7,17 @@ public static class ServerFiltersProtocol
     public const string Channel = "serverfilters";
     public const int ProtocolVersion = 1;
 
+    /// <summary>File name prefix used for managed server filter files in the user's filter folder.</summary>
+    public const string FilterFilePrefix = "LocalExile Server - ";
+
     /// <summary>Largest accepted filter text (bytes, UTF-8).</summary>
     public const int MaxFilterBytes = 2 * 1024 * 1024;
+
+    /// <summary>
+    /// Largest reassembled bridge message. A max-size filter can expand up to 6x in JSON escaping
+    /// (<c>\u00XX</c> for control characters); reserve extra room for envelope and catalog overhead.
+    /// </summary>
+    public const int MaxBridgeMessageBytes = MaxFilterBytes * 6 + 1024 * 1024;
 
     // Server -> Client message types
     public const string MsgCatalog = "Catalog";
@@ -23,7 +32,7 @@ public static class ServerFiltersProtocol
     public const string MsgFollow = "Follow";
     public const string MsgUnfollow = "Unfollow";
 
-    /// <summary>Valid filter id: starts alphanumeric, then lowercase letters, digits, '.', '_' or '-'.</summary>
+    /// <summary>Valid filter id: starts alphanumeric, then ASCII letters, digits, '.', '_' or '-'.</summary>
     public static bool IsValidId(string? id)
     {
         if (string.IsNullOrEmpty(id) || id.Length > 64) return false;

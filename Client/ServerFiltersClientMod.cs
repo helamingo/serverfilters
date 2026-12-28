@@ -18,7 +18,7 @@ namespace LocalExile.Mods.ServerFilters.Client;
 public sealed class ServerFiltersClientMod : IClientMod
 {
     const string Title = "Server Filters";
-    const string FilePrefix = "LocalExile Server - ";
+    const string FilePrefix = ServerFiltersProtocol.FilterFilePrefix;
     const string BaseFolderName = "base";
     const int MaxFileNameLength = 96;
     const string ToggleKeybindId = "serverfilters.toggle_panel";
@@ -28,6 +28,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     CustomizationStore? _customizations;
     string _dataDirectory = "";
     readonly Dictionary<string, FilterSummary> _catalog = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<FilterSummary> _orderedCatalog = [];
     readonly HashSet<string> _subscribed = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> _requested = new(StringComparer.OrdinalIgnoreCase);
     bool _unloading;
@@ -39,8 +40,21 @@ public sealed class ServerFiltersClientMod : IClientMod
     int _editingRuleIndex = -1;
     bool _ruleDraftNeedsSync;
 
-    // If the game rejects a customized render, restore the previous file.
-    (string Path, string Previous, bool Existed) _pendingRollback;
+    // If the game rejects a customized or server-updated render, restore the previous file.
+    sealed record PendingRollback(
+        string FilterId,
+        string Path,
+        string Previous,
+        bool Existed,
+        string Written,
+        bool RestoreMetadata = false,
+        string BasePath = "",
+        string PreviousBase = "",
+        bool BaseExisted = false,
+        LocalFilterState? PreviousState = null,
+        bool HadPreviousState = false);
+
+    PendingRollback? _pendingRollback;
 
     public void Load(IClientContext context)
     {
@@ -48,25 +62,35 @@ public sealed class ServerFiltersClientMod : IClientMod
         _unloading = false;
         _dataDirectory = context.ModDataDirectory;
         if (string.IsNullOrWhiteSpace(_dataDirectory))
-            _dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalExile", "ServerFilters");
+            _dataDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LocalExile",
+                "ServerFilters");
         _store = new LocalFilterStateStore(_dataDirectory);
         _customizations = new CustomizationStore(_dataDirectory);
         try { _store.Load(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
+            or InvalidOperationException or NotSupportedException)
         {
             context.Logger.Warn($"reading local filter manifest failed: {e.Message}");
         }
         try { _customizations.Load(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
+            or InvalidOperationException or NotSupportedException)
         {
             context.Logger.Warn($"reading local filter customizations failed: {e.Message}");
         }
 
-        context.TrackDisposable(context.Net.OnGameThread<CatalogSnapshot>(OnCatalog, ServerFiltersProtocol.MsgCatalog));
-        context.TrackDisposable(context.Net.OnGameThread<SubscriptionState>(OnSubscriptions, ServerFiltersProtocol.MsgSubscriptions));
-        context.TrackDisposable(context.Net.OnGameThread<FilterContent>(OnFilterContent, ServerFiltersProtocol.MsgFilterContent));
-        context.TrackDisposable(context.Net.OnGameThread<SyncStatus>(OnSyncStatus, ServerFiltersProtocol.MsgSyncStatus));
-        context.TrackDisposable(context.Net.OnGameThread<OpenPanel>(_ => OpenPanelFromServer(), ServerFiltersProtocol.MsgOpenPanel));
+        context.TrackDisposable(
+            context.Net.OnGameThread<CatalogSnapshot>(OnCatalog, ServerFiltersProtocol.MsgCatalog));
+        context.TrackDisposable(
+            context.Net.OnGameThread<SubscriptionState>(OnSubscriptions, ServerFiltersProtocol.MsgSubscriptions));
+        context.TrackDisposable(
+            context.Net.OnGameThread<FilterContent>(OnFilterContent, ServerFiltersProtocol.MsgFilterContent));
+        context.TrackDisposable(
+            context.Net.OnGameThread<SyncStatus>(OnSyncStatus, ServerFiltersProtocol.MsgSyncStatus));
+        context.TrackDisposable(
+            context.Net.OnGameThread<OpenPanel>(_ => OpenPanelFromServer(), ServerFiltersProtocol.MsgOpenPanel));
 
         context.Net.HandshakeCompleted += OnHandshakeCompleted;
         context.Game.ItemFilter.FilterReloaded += OnFilterReloaded;
@@ -77,7 +101,9 @@ public sealed class ServerFiltersClientMod : IClientMod
             () => OnGameThread(TogglePanel),
             allowWhenTextInputFocused: false,
             suppressGameInput: true));
-        context.TrackDisposable(context.Game.Overlay.RegisterRenderer("serverfilters.panel", DrawPanel, priority: 20, drawWhenHidden: true));
+        context.TrackDisposable(
+            context.Game.Overlay.RegisterRenderer(
+                "serverfilters.panel", DrawPanel, priority: 20, drawWhenHidden: true));
         if (context.Net.IsHandshakeComplete) RequestSync();
 
         context.Logger.Info("Server Filters client loaded.");
@@ -93,13 +119,14 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         _ctx = null;
         _catalog.Clear();
+        _orderedCatalog.Clear();
         _subscribed.Clear();
         _requested.Clear();
         _panelOpen = false;
         _customizingFilterId = null;
         _ruleDraft = "";
         _editingRuleIndex = -1;
-        _pendingRollback = default;
+        _pendingRollback = null;
     }
 
     void OnGameThread(Action action)
@@ -130,11 +157,13 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         if (_unloading) return;
         _catalog.Clear();
+        _orderedCatalog.Clear();
         foreach (FilterSummary? entry in snapshot?.Filters ?? [])
         {
             if (entry is null || !ServerFiltersProtocol.IsValidId(entry.Id)) continue;
             _catalog[entry.Id] = entry;
         }
+        _orderedCatalog.AddRange(_catalog.Values.OrderBy(e => e.Id, StringComparer.OrdinalIgnoreCase));
         if (_subscribed.Count > 0) RequestMissing();
     }
 
@@ -173,18 +202,36 @@ public sealed class ServerFiltersClientMod : IClientMod
             return;
         }
         string sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        if (!string.Equals(sha, content.Sha256, StringComparison.OrdinalIgnoreCase)
-            || (_catalog.TryGetValue(content.Id, out FilterSummary? summary)
-                && !string.Equals(sha, summary.Sha256, StringComparison.OrdinalIgnoreCase)))
+        if (!string.Equals(sha, content.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             Fail($"Filter '{content.Name}' failed its checksum check.");
             return;
         }
+        if (_catalog.TryGetValue(content.Id, out FilterSummary? summary)
+            && !string.Equals(sha, summary.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            // The server file changed between its catalog snapshot and this content response.
+            _catalog[content.Id] = summary with
+            {
+                Name = content.Name ?? summary.Name,
+                Version = content.Version ?? summary.Version,
+                Sha256 = sha,
+                Size = bytes.Length,
+            };
+            _orderedCatalog.Clear();
+            _orderedCatalog.AddRange(_catalog.Values.OrderBy(e => e.Id, StringComparer.OrdinalIgnoreCase));
+            _ctx.Logger.Info($"filter '{content.Id}' content is newer than the last catalog snapshot.");
+        }
 
+        string basePath = BasePath(content.Id);
+        string previousBase = "";
+        bool previousBaseExisted = false;
         try
         {
             Directory.CreateDirectory(GetBaseFolder());
-            AtomicWrite(BasePath(content.Id), text);
+            previousBaseExisted = File.Exists(basePath);
+            if (previousBaseExisted) previousBase = File.ReadAllText(basePath, Encoding.UTF8);
+            AtomicWrite(basePath, text);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -196,12 +243,18 @@ public sealed class ServerFiltersClientMod : IClientMod
         string fileName = EnsureFileName(content.Id, content.Name ?? content.Id, folder);
         string path = Path.Combine(folder, fileName);
         bool existed = _store.Items.TryGetValue(content.Id, out LocalFilterState? old);
-        bool changed = !existed || old!.Sha256 != sha || old.FileName != fileName;
+        bool changed = !existed
+            || !string.Equals(old!.Sha256, sha, StringComparison.OrdinalIgnoreCase)
+            || old.FileName != fileName;
         string rendered = Render(content.Id, text);
+        string previous = "";
+        bool previousExisted = false;
 
         try
         {
             Directory.CreateDirectory(folder);
+            previousExisted = File.Exists(path);
+            if (previousExisted) previous = File.ReadAllText(path, Encoding.UTF8);
             AtomicWrite(path, rendered);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -227,10 +280,38 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (changed)
         {
             bool active = IsActiveFilter(path);
-            if (active) _ctx.Game.ItemFilter.Reload();
+            if (active)
+            {
+                _pendingRollback = new PendingRollback(
+                    content.Id,
+                    path,
+                    previous,
+                    previousExisted,
+                    rendered,
+                    RestoreMetadata: true,
+                    BasePath: basePath,
+                    PreviousBase: previousBase,
+                    BaseExisted: previousBaseExisted,
+                    PreviousState: old,
+                    HadPreviousState: existed);
+                if (!_ctx.Game.ItemFilter.Reload())
+                {
+                    _pendingRollback = null;
+                    _ctx.Logger.Warn($"could not dispatch item filter reload for '{content.Id}'.");
+                    Toast(
+                        $"Filter '{content.Name}' {(existed ? "updated" : "installed")}, "
+                        + "but the reload was not dispatched.",
+                        ToastSeverity.Warning);
+                    return;
+                }
+            }
             string suffix = active ? "" : " Open Options or the Server Filters panel to select it.";
-            Toast($"Filter '{content.Name}' {(existed ? "updated" : "installed")}.{suffix}", ToastSeverity.Success);
-            _ctx.Logger.Info($"filter '{content.Id}' saved to {fileName} ({(existed ? "updated" : "installed")}{(active ? ", active" : "")}).");
+            Toast(
+                $"Filter '{content.Name}' {(existed ? "updated" : "installed")}.{suffix}",
+                ToastSeverity.Success);
+            _ctx.Logger.Info(
+                $"filter '{content.Id}' saved to {fileName} "
+                + $"({(existed ? "updated" : "installed")}{(active ? ", active" : "")}).");
         }
     }
 
@@ -266,6 +347,22 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (changed) SaveStore();
     }
 
+    bool BaseMatches(string id, LocalFilterState local)
+    {
+        string basePath = BasePath(id);
+        if (local.Sha256.Length == 0 || !File.Exists(basePath)) return false;
+        try
+        {
+            string baseText = File.ReadAllText(basePath, Encoding.UTF8);
+            string baseSha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(baseText)));
+            return string.Equals(baseSha, local.Sha256, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     void RequestMissing()
     {
         if (_ctx?.Net.IsHandshakeComplete != true || _store is null) return;
@@ -276,7 +373,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             bool need = !_store.Items.TryGetValue(id, out LocalFilterState? local)
                 || !string.Equals(local.Sha256, summary.Sha256, StringComparison.OrdinalIgnoreCase)
                 || local.FileName.Length == 0
-                || !File.Exists(Path.Combine(folder, local.FileName));
+                || !File.Exists(Path.Combine(folder, local.FileName))
+                || !BaseMatches(id, local);
             if (!need || !_requested.Add(id)) continue;
             try
             {
@@ -305,16 +403,34 @@ public sealed class ServerFiltersClientMod : IClientMod
         try
         {
             string baseText = File.ReadAllText(basePath, Encoding.UTF8);
+            string baseSha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(baseText)));
+            if (!string.Equals(baseSha, state.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                // Base cache is stale/corrupt: force a fresh download from the server.
+                File.Delete(basePath);
+                _requested.Remove(id);
+                RequestMissing();
+                return;
+            }
             string folder = GetFilterFolder();
             string path = Path.Combine(folder, state.FileName);
-            string previous = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : "";
             bool existed = File.Exists(path);
+            string previous = existed ? File.ReadAllText(path, Encoding.UTF8) : "";
             string rendered = Render(id, baseText);
             AtomicWrite(path, rendered);
             if (IsActiveFilter(path))
             {
-                _pendingRollback = (path, previous, existed);
-                _ctx.Game.ItemFilter.Reload();
+                _pendingRollback = new PendingRollback(id, path, previous, existed, rendered);
+                if (!_ctx.Game.ItemFilter.Reload())
+                {
+                    _pendingRollback = null;
+                    _ctx.Logger.Warn($"could not dispatch item filter reload for '{id}'.");
+                    Toast(
+                        $"Customization saved for '{state.Name}', but the reload was not dispatched. "
+                        + "Reload the filter manually.",
+                        ToastSeverity.Warning);
+                    return;
+                }
             }
             Toast($"Customization applied to '{state.Name}'.", ToastSeverity.Success);
         }
@@ -328,7 +444,10 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         string folder = _ctx?.Game.ItemFilter.GetState().FilterFolder ?? "";
         if (!string.IsNullOrWhiteSpace(folder)) return folder;
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "Path of Exile");
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "My Games",
+            "Path of Exile");
     }
 
     string GetBaseFolder() => Path.Combine(_dataDirectory, BaseFolderName);
@@ -339,24 +458,22 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         string clean = Sanitize(name);
         if (clean.Length == 0) clean = Sanitize(id);
-        string candidate = FilePrefix + clean + ".filter";
-        if (_store is not null)
+        for (int n = 0; n < 1000; n++)
         {
-            foreach (var kv in _store.Items)
-            {
-                if (string.Equals(kv.Key, id, StringComparison.OrdinalIgnoreCase)) continue;
-                if (string.Equals(kv.Value.FileName, candidate, StringComparison.OrdinalIgnoreCase))
-                {
-                    candidate = $"{FilePrefix}{clean} ({id}).filter";
-                    break;
-                }
-            }
-            bool owned = _store.Items.TryGetValue(id, out LocalFilterState? current)
+            string candidate = n == 0
+                ? $"{FilePrefix}{clean}.filter"
+                : $"{FilePrefix}{clean} ({id}{(n > 1 ? " " + n : "")}).filter";
+            bool usedByOther = _store is not null
+                && _store.Items.Any(kv => !string.Equals(kv.Key, id, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(kv.Value.FileName, candidate, StringComparison.OrdinalIgnoreCase));
+            if (usedByOther) continue;
+            bool owned = _store is not null
+                && _store.Items.TryGetValue(id, out LocalFilterState? current)
                 && string.Equals(current!.FileName, candidate, StringComparison.OrdinalIgnoreCase);
-            if (!owned && File.Exists(Path.Combine(folder, candidate)))
-                candidate = $"{FilePrefix}{clean} ({id}).filter";
+            if (owned || !File.Exists(Path.Combine(folder, candidate)))
+                return candidate;
         }
-        return candidate;
+        return $"{FilePrefix}{clean} ({id} {Guid.NewGuid():N}).filter";
     }
 
     static string Sanitize(string name)
@@ -365,12 +482,16 @@ public sealed class ServerFiltersClientMod : IClientMod
         char[] invalid = Path.GetInvalidFileNameChars();
         foreach (char c in name.Normalize().Trim())
         {
-            if (char.IsControl(c) || Array.IndexOf(invalid, c) >= 0 || c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|')
+            if (char.IsControl(c) || Array.IndexOf(invalid, c) >= 0
+                || c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|')
                 sb.Append(' ');
             else
                 sb.Append(c);
         }
-        string clean = string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim().TrimEnd('.');
+        string clean = string.Join(
+                ' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Trim()
+            .TrimEnd('.');
         if (clean.Length > MaxFileNameLength) clean = clean[..MaxFileNameLength].TrimEnd('.', ' ');
         return clean;
     }
@@ -383,7 +504,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (!string.IsNullOrEmpty(state.FilterPath))
         {
             if (string.Equals(state.FilterPath, path, StringComparison.OrdinalIgnoreCase)) return true;
-            if (string.Equals(Path.GetFileName(state.FilterPath), fileName, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(
+                    Path.GetFileName(state.FilterPath), fileName, StringComparison.OrdinalIgnoreCase))
+                return true;
         }
         return !string.IsNullOrEmpty(state.FilterName)
             && string.Equals(state.FilterName, fileName, StringComparison.OrdinalIgnoreCase);
@@ -406,30 +529,70 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_unloading) return;
         if (!evt.Succeeded)
         {
-            string message = string.IsNullOrWhiteSpace(evt.StatusMessage) ? "The game rejected the item filter." : evt.StatusMessage;
+            string message = string.IsNullOrWhiteSpace(evt.StatusMessage)
+                ? "The game rejected the item filter."
+                : evt.StatusMessage;
             _ctx?.Logger.Warn($"item filter reload failed: {message}");
-            if (_pendingRollback.Path is { Length: > 0 } path)
+            if (_pendingRollback is { } pending)
             {
-                var (rollbackPath, previous, existed) = _pendingRollback;
-                _pendingRollback = default;
+                _pendingRollback = null;
+                bool currentMatches = false;
                 try
                 {
-                    if (existed) AtomicWrite(rollbackPath, previous);
-                    else if (File.Exists(rollbackPath)) File.Delete(rollbackPath);
-                    _ctx?.Logger.Warn("previous filter file restored after a rejected customization.");
-                    message += " Previous file restored.";
+                    currentMatches = File.Exists(pending.Path)
+                        && string.Equals(
+                            File.ReadAllText(pending.Path, Encoding.UTF8),
+                            pending.Written,
+                            StringComparison.Ordinal);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    _ctx?.Logger.Warn($"could not restore previous filter file: {e.Message}");
+                    _ctx?.Logger.Warn($"could not verify rejected filter file: {e.Message}");
+                }
+                if (!currentMatches)
+                {
+                    _ctx?.Logger.Warn("skipping rollback because the filter file changed after the rejected reload.");
+                }
+                else
+                {
+                    try
+                    {
+                        if (pending.Existed) AtomicWrite(pending.Path, pending.Previous);
+                        else if (File.Exists(pending.Path)) File.Delete(pending.Path);
+                        _ctx?.Logger.Warn(
+                            "previous filter file restored after the game rejected the filter update.");
+                        message += " Previous file restored.";
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        _ctx?.Logger.Warn($"could not restore previous filter file: {e.Message}");
+                    }
+                    if (pending.RestoreMetadata) RestoreMetadata(pending);
                 }
             }
             Toast("Filter failed to load: " + message, ToastSeverity.Error);
         }
         else
         {
-            _pendingRollback = default;
+            _pendingRollback = null;
         }
+    }
+
+    void RestoreMetadata(PendingRollback pending)
+    {
+        try
+        {
+            if (pending.BaseExisted) AtomicWrite(pending.BasePath, pending.PreviousBase);
+            else if (File.Exists(pending.BasePath)) File.Delete(pending.BasePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _ctx?.Logger.Warn($"could not restore previous cached filter content: {e.Message}");
+        }
+        if (_store is null) return;
+        if (pending.HadPreviousState) _store.Items[pending.FilterId] = pending.PreviousState!;
+        else _store.Items.Remove(pending.FilterId);
+        SaveStore();
     }
 
     static void AtomicWrite(string path, string text)
@@ -476,7 +639,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_ctx is not { } ctx || _unloading) return;
         if (!ctx.Game.Overlay.IsAvailable)
         {
-            Toast("Overlay panel is unavailable on this renderer. Use chat commands: /filters, /filter follow <id>.", ToastSeverity.Warning);
+            Toast(
+                "Overlay panel is unavailable on this renderer. "
+                + "Use chat commands: /filters, /filter follow <id>.",
+                ToastSeverity.Warning);
             return;
         }
         _panelOpen = !_panelOpen;
@@ -488,7 +654,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_ctx is not { } ctx || _unloading) return;
         if (!ctx.Game.Overlay.IsAvailable)
         {
-            Toast("Overlay panel is unavailable on this renderer. Use chat commands: /filters, /filter follow <id>.", ToastSeverity.Warning);
+            Toast(
+                "Overlay panel is unavailable on this renderer. "
+                + "Use chat commands: /filters, /filter follow <id>.",
+                ToastSeverity.Warning);
             return;
         }
         _panelOpen = true;
@@ -504,7 +673,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool visible = ui.BeginWindow("Server Filters###serverfilters_window", ref open, OverlayWindowFlags.None);
         if (visible)
         {
-            ui.TextWrapped("Server-hosted filters. Subscribe to receive automatic updates. Your custom rules are saved locally and re-applied after every server update.");
+            ui.TextWrapped(
+                "Server-hosted filters. Subscribe to receive automatic updates. "
+                + "Your custom rules are saved locally and re-applied after every server update.");
             if (ui.Button("Refresh / Sync", 140f))
                 RequestSync();
             ui.SameLine();
@@ -517,11 +688,12 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             else
             {
+                string filterFolder = GetFilterFolder();
                 ui.BeginChild("##serverfilters_list", 0f, 270f);
-                foreach (FilterSummary entry in _catalog.Values.OrderBy(e => e.Id, StringComparer.OrdinalIgnoreCase).ToList())
+                foreach (FilterSummary entry in _orderedCatalog)
                 {
                     ui.PushId(entry.Id);
-                    DrawFilterRow(ui, ctx, entry);
+                    DrawFilterRow(ui, ctx, entry, filterFolder);
                     ui.PopId();
                 }
                 ui.EndChild();
@@ -539,13 +711,15 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
 
             ui.Separator();
-            ui.TextDisabled("Chat: /filters, /filter follow <id>, /filter unfollow <id>, /filter sync, /filter ui.  Toggle panel: Alt+Shift+F");
+            ui.TextDisabled(
+                "Chat: /filters, /filter follow <id>, /filter unfollow <id>, /filter sync, /filter ui.  "
+                + "Toggle panel: Alt+Shift+F");
         }
         ui.EndWindow();
         if (!open) _panelOpen = false;
     }
 
-    void DrawFilterRow(IOverlayDraw ui, IClientContext ctx, FilterSummary entry)
+    void DrawFilterRow(IOverlayDraw ui, IClientContext ctx, FilterSummary entry, string filterFolder)
     {
         bool subscribed = _subscribed.Contains(entry.Id);
         ui.TextColored(OverlayColors.Gold, $"{entry.Name}  [{entry.Id}]  v{entry.Version}");
@@ -575,9 +749,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         else if (_store is not null && _store.Items.TryGetValue(entry.Id, out LocalFilterState? local))
         {
             bool upToDate = string.Equals(local.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase)
-                && File.Exists(Path.Combine(GetFilterFolder(), local.FileName));
+                && File.Exists(Path.Combine(filterFolder, local.FileName));
             int ruleCount = _customizations?.Get(entry.Id)?.Rules.Count ?? 0;
-            status = upToDate ? $"Subscribed, up to date{(ruleCount > 0 ? $", {ruleCount} rule(s)" : "")}" : "Subscribed, syncing...";
+            status = upToDate
+                ? $"Subscribed, up to date{(ruleCount > 0 ? $", {ruleCount} rule(s)" : "")}"
+                : "Subscribed, syncing...";
         }
         else
         {

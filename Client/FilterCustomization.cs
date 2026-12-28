@@ -34,24 +34,63 @@ public sealed class CustomizationStore
 
     public void Load()
     {
-        Items.Clear();
-        if (!File.Exists(_path)) return;
-        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(_path));
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
-        if (!doc.RootElement.TryGetProperty("filters", out JsonElement filters) || filters.ValueKind != JsonValueKind.Object) return;
-        foreach (JsonProperty prop in filters.EnumerateObject())
+        if (!File.Exists(_path))
         {
-            if (!ServerFiltersProtocol.IsValidId(prop.Name) || prop.Value.ValueKind != JsonValueKind.Object) continue;
-            if (!prop.Value.TryGetProperty("rules", out JsonElement rules) || rules.ValueKind != JsonValueKind.Array) continue;
-            var custom = new FilterCustomization();
-            foreach (JsonElement item in rules.EnumerateArray())
+            Items.Clear();
+            return;
+        }
+        var loaded = new Dictionary<string, FilterCustomization>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(_path));
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("filters", out JsonElement filters)
+                && filters.ValueKind == JsonValueKind.Object)
             {
-                if (item.ValueKind != JsonValueKind.Object) continue;
-                string text = item.TryGetProperty("text", out JsonElement t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
-                bool enabled = !item.TryGetProperty("enabled", out JsonElement e) || e.ValueKind != JsonValueKind.False;
-                if (text.Length > 0) custom.Rules.Add(new UserFilterRule { Text = text, Enabled = enabled });
+                foreach (JsonProperty prop in filters.EnumerateObject())
+                {
+                    if (!ServerFiltersProtocol.IsValidId(prop.Name)
+                        || prop.Value.ValueKind != JsonValueKind.Object)
+                        continue;
+                    if (!prop.Value.TryGetProperty("rules", out JsonElement rules)
+                        || rules.ValueKind != JsonValueKind.Array)
+                        continue;
+                    var custom = new FilterCustomization();
+                    foreach (JsonElement item in rules.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Object) continue;
+                        string text = item.TryGetProperty("text", out JsonElement t)
+                            && t.ValueKind == JsonValueKind.String
+                            ? t.GetString() ?? ""
+                            : "";
+                        bool enabled = !item.TryGetProperty("enabled", out JsonElement e)
+                            || e.ValueKind != JsonValueKind.False;
+                        if (text.Length > 0)
+                            custom.Rules.Add(new UserFilterRule { Text = text, Enabled = enabled });
+                    }
+                    if (custom.Rules.Count > 0) loaded[prop.Name] = custom;
+                }
             }
-            if (custom.Rules.Count > 0) Items[prop.Name] = custom;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
+        {
+            PreserveCorruptFile();
+            throw;
+        }
+        Items.Clear();
+        foreach (var pair in loaded) Items[pair.Key] = pair.Value;
+    }
+
+    void PreserveCorruptFile()
+    {
+        try
+        {
+            string backup = $"{_path}.corrupt-{DateTime.UtcNow.Ticks}";
+            File.Copy(_path, backup, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort backup; the caller logs the original parse error.
         }
     }
 
@@ -95,7 +134,9 @@ public sealed class CustomizationStore
         return value;
     }
 
-    /// <summary>Applies enabled user rules before the server filter's content (first match wins in PoE filters).</summary>
+    /// <summary>
+    /// Applies enabled user rules before the server filter's content (first match wins in PoE filters).
+    /// </summary>
     public string Render(string filterId, string serverContent)
     {
         FilterCustomization? custom = Get(filterId);

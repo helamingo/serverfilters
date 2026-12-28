@@ -18,16 +18,20 @@ files. Server updates are picked up on the next sync and the active filter is re
 - `/filter follow <id|name>` — subscribe to a filter.
 - `/filter unfollow <id|name>` — unsubscribe.
 - `/filter sync` — ask the server to push the catalog and subscription state again.
-- `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters, subscribe/unsubscribe
-  buttons, and a Customize section for local user rules that are re-applied after every server update.
+- `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters,
+  subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
+  every server update.
 
 ## Build and check
 
-From this folder, against a disposable LocalExile checkout and a LocalExile-ClientExtender SDK build:
+Targets LocalExile `0.10.0-beta` (see `compatibleClientVersions` in `mod.json`). Build from this folder against
+a disposable LocalExile checkout (do not write into a read-only checkout) and a LocalExile-ClientExtender source
+checkout or a prebuilt `LocalExile.Client.Sdk.dll`:
 
 ```sh
-python package.py --server ../LocalExile --archives ../Archives
-# or explicitly:
+python package.py --server ../LocalExile --archives ../Archives \
+  --native-mods-root ../LocalExile-ClientExtender
+# or use an existing SDK DLL:
 python package.py --server ../LocalExile --archives ../Archives \
   --client-sdk-dll path/to/LocalExile.Client.Sdk.dll
 ```
