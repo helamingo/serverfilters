@@ -1,9 +1,212 @@
-﻿using GameServer.Modding;
+﻿using GameServer.Core;
+using GameServer.Core.Protocol.Instance;
+using GameServer.Modding;
+using LocalExile.Client.ServerBridge.Lite;
 
-namespace ServerFilters;
+namespace LocalExile.Mods.ServerFilters;
 
-/// <summary>Entry point for the Server Filters mod (skeleton; server/client sync to follow).</summary>
+/// <summary>
+/// Server half of the Server Filters mod: publishes the catalog in
+/// <c>data/mods/serverfilters/catalog/</c>, stores per-account subscriptions in
+/// <c>data/mods/serverfilters/subscriptions.json</c>, and serves them to the LECE client mod over ServerBridge.
+/// </summary>
 public sealed class ServerFiltersMod : IMod
 {
-    public void Load(IModContext mod) => mod.Log($"{mod.Manifest.Id} {mod.Manifest.Version} loaded");
+    const string FilterUsage = "/filter follow <id|name> | unfollow <id|name> | list | sync  (server-hosted filters)";
+    const string FiltersUsage = "/filters  (list server filters and your subscriptions)";
+
+    IModContext _mod = null!;
+    FilterCatalog _catalog = null!;
+    SubscriptionsStore _subscriptions = null!;
+    ServerBridgeLite<Player> _bridge = null!;
+
+    public void Load(IModContext mod)
+    {
+        _mod = mod;
+        string id = mod.Manifest.Id;
+        _catalog = new FilterCatalog(mod.Log);
+        _catalog.EnsureDefaults();
+        _subscriptions = new SubscriptionsStore(mod.Log);
+
+        _bridge = new ServerBridgeLite<Player>(
+            new LiteBridgeOptions
+            {
+                Channel = ServerFiltersProtocol.Channel,
+                ClientModId = ServerFiltersProtocol.ModId,
+                MaxReassembledBytes = 4 * 1024 * 1024,
+            },
+            sendFullPacketAsync: (player, packet, log) => global::Program.Send(player, packet, log),
+            isClientClosed: p => p.Closed || p.LeavingArea,
+            getConnectionKey: p => global::Client.For(p).ConnectionId,
+            sendChatReplyAsync: (p, text) => global::Program.PlayerOf(p).Tell(text),
+            onError: (ctx, ex) => mod.Log($"[bridge] {ctx}: {ex.Message}"));
+
+        mod.Lifetime.Own(_bridge);
+        mod.Lifetime.Own(_bridge.OnPluginReady(async (player, _) => await PushStateAsync(player)));
+        mod.Lifetime.Own(_bridge.On<RequestSync>(async (player, _) => await PushStateAsync(player), ServerFiltersProtocol.MsgRequestSync));
+        mod.Lifetime.Own(_bridge.On<FilterRequest>(async (player, req) => await SendFilterAsync(player, req), ServerFiltersProtocol.MsgRequestFilter));
+        mod.Lifetime.Own(_bridge.On<FollowRequest>(async (player, req) => await FollowAsync(player, req.FilterId, viaBridge: true), ServerFiltersProtocol.MsgFollow));
+        mod.Lifetime.Own(_bridge.On<UnfollowRequest>(async (player, req) => await UnfollowAsync(player, req.FilterId, viaBridge: true), ServerFiltersProtocol.MsgUnfollow));
+
+        mod.Lifetime.Own(GameEvents.RulesetAction(global::Client.DefaultRulesetId).Add(id, (player, bytes) => _bridge.TryHandleRulesetActionAsync(player, bytes)));
+        mod.Lifetime.Own(GameEvents.PlayerLeaving.Add(id, (player, _) =>
+        {
+            _bridge.Remove(player);
+            return Task.CompletedTask;
+        }));
+        mod.Lifetime.Own(GameEvents.ClientReady.Add(id, async player =>
+        {
+            if (_bridge.IsPluginReady(player)) await PushStateAsync(player);
+        }));
+        mod.Lifetime.Own(GameEvents.Command(id, "filters", FiltersUsage, (player, _) => ListFiltersAsync(player)));
+        mod.Lifetime.Own(GameEvents.Command(id, "filter", FilterUsage, HandleFilterCommandAsync));
+
+        mod.Log($"Loaded; catalog has {_catalog.LoadAll().Count} filter(s).");
+    }
+
+    static string AccountOf(Player player) =>
+        !string.IsNullOrWhiteSpace(player.Character.Account) ? player.Character.Account! : global::Program.CharacterName(player);
+
+    async Task Tell(Player player, string text)
+    {
+        try { await global::Program.PlayerOf(player).Tell(text); }
+        catch (Exception e) { _mod.Log($"tell failed: {e.Message}"); }
+    }
+
+    async Task PushStateAsync(Player player)
+    {
+        if (_bridge.IsPluginReady(player) != true) return;
+        try
+        {
+            List<FilterSummary> summaries = _catalog.LoadAll()
+                .Select(e => new FilterSummary(e.Id, e.Name, e.Description, e.Version, e.Sha256, e.Size))
+                .ToList();
+            await _bridge.SendAsync(player, new CatalogSnapshot(summaries), ServerFiltersProtocol.MsgCatalog);
+            List<string> subscribed = _subscriptions.Get(AccountOf(player));
+            await _bridge.SendAsync(player, new SubscriptionState(subscribed), ServerFiltersProtocol.MsgSubscriptions);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            _mod.Log($"push state failed: {e.Message}");
+        }
+    }
+
+    async Task SendFilterAsync(Player player, FilterRequest request)
+    {
+        if (request is null || !ServerFiltersProtocol.IsValidId(request.Id))
+        {
+            await Tell(player, "Invalid filter id.");
+            return;
+        }
+        string account = AccountOf(player);
+        List<string> subscribed = _subscriptions.Get(account);
+        if (!subscribed.Contains(request.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            if (_bridge.IsPluginReady(player))
+                await _bridge.TrySendAsync(player, new SyncStatus("You are not subscribed to that filter.", false), ServerFiltersProtocol.MsgSyncStatus);
+            return;
+        }
+        FilterEntry? entry = _catalog.LoadAll().FirstOrDefault(e => string.Equals(e.Id, request.Id, StringComparison.OrdinalIgnoreCase));
+        if (entry is null)
+        {
+            if (_bridge.IsPluginReady(player))
+                await _bridge.TrySendAsync(player, new SyncStatus("That filter is no longer on the server.", false), ServerFiltersProtocol.MsgSyncStatus);
+            return;
+        }
+        try
+        {
+            await _bridge.SendAsync(player,
+                new FilterContent(entry.Id, entry.Name, entry.Version, entry.Sha256, entry.Content),
+                ServerFiltersProtocol.MsgFilterContent);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            _mod.Log($"sending filter '{entry.Id}' failed: {e.Message}");
+        }
+    }
+
+    async Task ListFiltersAsync(Player player)
+    {
+        List<FilterEntry> entries = _catalog.LoadAll();
+        var subscribed = new HashSet<string>(_subscriptions.Get(AccountOf(player)), StringComparer.OrdinalIgnoreCase);
+        if (entries.Count == 0)
+        {
+            await Tell(player, "No server filters are published.");
+            return;
+        }
+        await Tell(player, $"Server filters ({entries.Count}), subscribed: {subscribed.Count}");
+        foreach (FilterEntry e in entries)
+        {
+            string mark = subscribed.Contains(e.Id) ? "[x]" : "[ ]";
+            string version = string.IsNullOrEmpty(e.Version) ? "" : $" v{e.Version}";
+            await Tell(player, $"{mark} {e.Id} - {e.Name}{version}{(e.Description.Length > 0 ? " :: " + e.Description : "")}");
+        }
+        await Tell(player, "Use /filter follow <id|name> or /filter unfollow <id|name>.");
+    }
+
+    async Task FollowAsync(Player player, string? query, bool viaBridge)
+    {
+        FilterEntry? entry = _catalog.Find(query);
+        if (entry is null)
+        {
+            await Tell(player, $"No server filter matches '{query}'. Use /filters to list them.");
+            if (viaBridge && _bridge.IsPluginReady(player))
+                await _bridge.TrySendAsync(player, new SyncStatus($"No server filter matches '{query}'.", false), ServerFiltersProtocol.MsgSyncStatus);
+            return;
+        }
+        bool added = _subscriptions.Add(AccountOf(player), entry.Id);
+        await Tell(player, added ? $"Subscribed to {entry.Name} ({entry.Id})." : $"Already subscribed to {entry.Name} ({entry.Id}).");
+        if (_bridge.IsPluginReady(player)) await PushStateAsync(player);
+    }
+
+    async Task UnfollowAsync(Player player, string? query, bool viaBridge)
+    {
+        FilterEntry? entry = _catalog.Find(query);
+        string id = entry?.Id ?? (query ?? "").Trim();
+        if (!ServerFiltersProtocol.IsValidId(id))
+        {
+            await Tell(player, $"No server filter matches '{query}'. Use /filters to list them.");
+            return;
+        }
+        bool removed = _subscriptions.Remove(AccountOf(player), id);
+        await Tell(player, removed ? $"Unsubscribed from {entry?.Name ?? id} ({id})." : $"Not subscribed to {entry?.Name ?? id} ({id}).");
+        if (_bridge.IsPluginReady(player)) await PushStateAsync(player);
+    }
+
+    async Task HandleFilterCommandAsync(Player player, string[] args)
+    {
+        if (args.Length == 0)
+        {
+            await Tell(player, FilterUsage);
+            await Tell(player, FiltersUsage);
+            return;
+        }
+        string action = args[0].ToLowerInvariant();
+        string query = string.Join(' ', args.Skip(1)).Trim();
+        switch (action)
+        {
+            case "follow":
+            case "subscribe":
+                if (query.Length == 0) { await Tell(player, "Usage: /filter follow <id|name>"); return; }
+                await FollowAsync(player, query, viaBridge: false);
+                break;
+            case "unfollow":
+            case "unsubscribe":
+                if (query.Length == 0) { await Tell(player, "Usage: /filter unfollow <id|name>"); return; }
+                await UnfollowAsync(player, query, viaBridge: false);
+                break;
+            case "list":
+            case "ls":
+                await ListFiltersAsync(player);
+                break;
+            case "sync":
+            case "update":
+                await Tell(player, "Syncing server filters...");
+                await PushStateAsync(player);
+                break;
+            default:
+                await Tell(player, FilterUsage);
+                break;
+        }
+    }
 }

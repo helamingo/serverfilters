@@ -1,27 +1,34 @@
 ﻿# Server Filters
 
-Server-hosted loot filters for LocalExile: the server publishes filters, players subscribe in chat or in the client
-UI, and the LECE client component keeps the local filter files in sync. User rule customizations are kept locally and
-re-applied whenever the server filter is updated.
+Server-hosted loot filters for LocalExile. The server publishes a catalog of filters; players subscribe per account
+with chat commands (`/filters`, `/filter follow`, `/filter unfollow`, `/filter sync`), and the LECE client component
+downloads subscribed filters into ordinary local `Documents\My Games\Path of Exile\LocalExile Server - <name>.filter`
+files. Server updates are picked up on the next sync and the active filter is reloaded.
 
-- `mod.json` — manifest (server mod + LECE `nativeClient` component once the client half is added).
-- `Server/` — server script/project: catalog, per-account subscriptions, chat commands, ServerBridge messages.
-- `Client/` — LECE client component: syncs filter files and renders user customizations (to be added).
-- `Catalog/` — default server filter catalog.
+- `mod.json` — manifest (server half + LECE `nativeClient` half).
+- `Server/` — server mod: catalog, per-account subscriptions, chat commands, ServerBridge transport.
+- `Client/` — LECE client component: sync, local manifest, `.filter` writing, reload.
+- Server data lives in `data/mods/serverfilters/`:
+  - `catalog/catalog.json` and `catalog/*.filter` — published filters; a sample is created on first load.
+  - `subscriptions.json` — account -> subscribed filter ids.
+
+## Chat commands
+
+- `/filters` — list server filters and your subscriptions.
+- `/filter follow <id|name>` — subscribe to a filter.
+- `/filter unfollow <id|name>` — unsubscribe.
+- `/filter sync` — ask the server to push the catalog and subscription state again.
 
 ## Build and check
 
-From this folder, against a disposable LocalExile checkout (do not write into the read-only checkout):
+From this folder, against a disposable LocalExile checkout and a LocalExile-ClientExtender SDK build:
 
 ```sh
 python package.py --server ../LocalExile --archives ../Archives
+# or explicitly:
+python package.py --server ../LocalExile --archives ../Archives \
+  --client-sdk-dll path/to/LocalExile.Client.Sdk.dll
 ```
 
-Release archives use the standalone local-exile-mod layout from LocalExile/Archives: `mod.json` and the built server
-DLL (and `serverfilters.Client.dll` once the client half exists) at the ZIP root.
-
-## Chat commands (planned)
-
-- `/filters` — list server filters and subscription state.
-- `/filter follow <id|name>` / `/filter unfollow <id>` — subscribe or unsubscribe.
-- `/filter sync` — refresh the catalog and subscribed filters.
+The release ZIP has `mod.json`, `serverfilters.dll` and `serverfilters.Client.dll` at its root, as required by
+LocalExile/Archives discovery.

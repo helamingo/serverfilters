@@ -1,16 +1,38 @@
-"""Build and verify one standalone LocalExile server mod."""
+"""Build and verify the standalone serverfilters mod (server DLL + LECE client DLL)."""
 import argparse
-from contextlib import suppress
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
+
+
+def run(cmd, **kwargs):
+    print("+", " ".join(str(x) for x in cmd))
+    subprocess.run(cmd, check=True, **kwargs)
+
+
+def find_client_sdk(server: Path, explicit: str | None) -> Path | None:
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit))
+    env = os.environ.get("LOCALEXILE_CLIENT_SDK_DLL", "").strip()
+    if env:
+        candidates.append(Path(env))
+    candidates += [
+        server.parent / "WinClient" / "Client" / "nativemods-host" / "LocalExile.Client.Sdk.dll",
+        server / "Client" / "nativemods-host" / "LocalExile.Client.Sdk.dll",
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path.resolve()
+    return None
 
 
 def main():
@@ -18,109 +40,98 @@ def main():
     parser.add_argument("--server", type=Path, default=ROOT.parent / "LocalExile")
     parser.add_argument("--archives", type=Path, default=ROOT.parent / "Archives")
     parser.add_argument("--tag", help="reject a release tag that differs from mod.json")
+    parser.add_argument("--client-sdk-dll", help="path to LocalExile.Client.Sdk.dll (hostdll build)")
+    parser.add_argument("--native-mods-root", type=Path, help="LocalExile-ClientExtender source checkout (project build)")
     args = parser.parse_args()
-    checker = args.archives.resolve() / "catalogue" / "discover.py"
+
+    server = args.server.resolve()
+    archives = args.archives.resolve()
+    checker = archives / "catalogue" / "discover.py"
     if not checker.is_file():
         parser.error("point --archives at a checkout of LocalExile/Archives")
+
     check = [sys.executable, str(checker), "check", "--local", str(ROOT)]
-    # Use the catalogue's own rules before using manifest values in file paths.
     subprocess.run(check, check=True)
+
     manifest = ROOT / "mod.json"
     data = json.loads(manifest.read_text(encoding="utf-8-sig"))
     mod_id, version = data["id"], data["version"]
     if mod_id == "replace-me":
-        parser.error("personalize your starter first. See START-HERE.txt")
+        parser.error("personalize the manifest first")
     if args.tag is not None and args.tag != f"{mod_id}-v{version}":
         parser.error(f"expected tag {mod_id}-v{version}")
 
     root_projects = sorted(p.name for p in ROOT.glob("*.csproj") if p.is_file())
     if root_projects:
-        parser.error(f"move {', '.join(root_projects)} into Server/ (or tools/ for a script mod)")
-    root_scripts = sorted(p.name for p in ROOT.iterdir() if p.is_file() and p.suffix.lower() == ".cs")
-    if root_scripts:
-        parser.error(f"move {', '.join(root_scripts)} directly into Server/")
+        parser.error(f"move {', '.join(root_projects)} into Server/")
+    server_dir = ROOT / "Server"
+    server_projects = sorted(p for p in server_dir.glob("*.csproj") if p.is_file())
+    if len(server_projects) != 1:
+        parser.error("put exactly one .csproj in Server/")
+    project = server_projects[0]
+    if project.name != f"{mod_id}.csproj":
+        parser.error(f"rename Server/{project.name} to Server/{mod_id}.csproj")
 
-    server = ROOT / "Server"
-    if not server.is_dir():
-        parser.error("put your C# files directly in Server/")
-    server_projects = sorted(p for p in server.glob("*.csproj") if p.is_file())
-    if len(server_projects) > 1:
-        names = ", ".join(p.name for p in server_projects)
-        parser.error(f"keep only one .csproj in Server/ (found {names}; remove any leftover replace-me.csproj)")
-    if len(server_projects) == 1:
-        script = False
-        project = server_projects[0]
-        if project.name != f"{mod_id}.csproj":
-            parser.error(f"rename Server/{project.name} to Server/{mod_id}.csproj to match the mod ID")
-    else:
-        script = True
-        project = ROOT / "tools" / f"{mod_id}.csproj"
-        if not project.is_file():
-            parser.error(f"missing {project}. Keep the project filename aligned with the mod ID")
+    run([
+        "dotnet", "build", str(project), "-c", "Release", "-nodeReuse:false", "-p:Precompile=false",
+        f"-p:LocalExileRoot={server}",
+    ])
+    server_assembly = data.get("assembly") or f"{mod_id}.dll"
+    server_dll = server_dir / "bin" / "Release" / "net10.0" / server_assembly
+    if not server_dll.is_file():
+        parser.error(f"expected compiled server assembly {server_dll}")
 
-    # Match the project's flat compile glob on both Windows and Linux.
-    sources = []
-    for path in server.rglob("*"):
-        relative = path.relative_to(server)
-        if relative.parts[0] in {"bin", "obj"} or path.suffix.lower() != ".cs" or not path.is_file():
-            continue
-        if path.parent != server or path.suffix != ".cs":
-            parser.error(f"move {relative} directly into Server/ with a lowercase .cs extension")
-        sources.append(path)
-    sources.sort()
-    if not sources:
-        parser.error("put your C# files directly in Server/")
+    client_info = data.get("nativeClient") or {}
+    client_assembly = client_info.get("assembly")
+    client_dll = None
+    with TemporaryDirectory(dir=ROOT) as temp:
+        temp = Path(temp)
+        if client_assembly:
+            client_dir = ROOT / "Client"
+            clients = sorted(p for p in client_dir.glob("*.csproj") if p.is_file())
+            if len(clients) != 1:
+                parser.error("nativeClient.assembly is set, so Client/ needs exactly one .csproj")
+            client_out = temp / "client"
+            build = [
+                "dotnet", "build", str(clients[0]), "-c", "Release", "-nodeReuse:false", "-p:Precompile=false",
+                f"-p:ModClientOutput={client_out}{os.sep}",
+            ]
+            if args.native_mods_root:
+                build.append(f"-p:NativeModsRoot={args.native_mods_root.resolve()}")
+            else:
+                sdk = find_client_sdk(server, args.client_sdk_dll)
+                if sdk is None:
+                    parser.error("no LocalExile.Client.Sdk.dll found; pass --client-sdk-dll or --native-mods-root")
+                build.append(f"-p:ClientSdkDll={sdk}")
+            run(build)
+            client_dll = client_out / client_assembly
+            if not client_dll.is_file():
+                parser.error(f"expected compiled client assembly {client_dll}")
 
-    try:
-        subprocess.run(["dotnet", "build", str(project), "-c", "Release", "-p:Precompile=false",
-                        f"-p:LocalExileRoot={args.server.resolve()}"], check=True)
-    except FileNotFoundError:
-        parser.error("dotnet was not found. Install the .NET 10 SDK to build locally.")
+        files: list[tuple[Path, str]] = [(manifest, manifest.name)]
+        settings = ROOT / "settings.json"
+        if settings.is_file():
+            files.append((settings, settings.name))
+        icon = ROOT / "icon.png"
+        if icon.is_file():
+            files.append((icon, icon.name))
+        files.append((server_dll, server_dll.name))
+        if client_dll is not None:
+            files.append((client_dll, client_assembly))
 
-    files = [manifest]
-    settings = ROOT / "settings.json"
-    if settings.is_file():
-        files.append(settings)
-    if script:
-        files.extend(sources)
-    else:
-        assembly = data.get("assembly") or f"{mod_id}.dll"
-        bin_dir = server / "bin" / "Release" / "net10.0"
-        built_dll = bin_dir / assembly
-        if not built_dll.is_file():
-            found = sorted(p.name for p in bin_dir.glob("*.dll")) if bin_dir.is_dir() else []
-            detail = f" (found: {', '.join(found)})" if found else ""
-            parser.error(f"expected compiled assembly {built_dll} was not produced{detail}. "
-                         "Check AssemblyName and mod.json assembly.")
-        files.append(built_dll)
-
-    output = ROOT / "out"
-    output.mkdir(exist_ok=True)
-    with TemporaryDirectory(dir=output) as temp:
-        package = Path(temp) / f"{mod_id}-{version}.zip"
+        output = ROOT / "out"
+        output.mkdir(exist_ok=True)
+        package = temp / f"{mod_id}-{version}.zip"
         with ZipFile(package, "w", ZIP_DEFLATED) as archive:
-            for path in files:
-                archive.write(path, path.name)
+            for source, name in files:
+                archive.write(source, name)
         subprocess.run([*check, "--zip", str(package)], check=True)
+
         digest = sha256(package.read_bytes()).hexdigest()
-        checksum = package.with_suffix(".zip.sha256")
-        checksum.write_text(digest + "\n", encoding="ascii")
-        # Preserve the old ZIP if the sidecar cannot be replaced (e.g. a locked file).
         destination = output / package.name
-        previous = Path(temp) / "previous.zip"
-        if destination.exists():
-            shutil.copyfile(destination, previous)
-        package.replace(destination)
-        try:
-            checksum.replace(output / checksum.name)
-        except OSError:
-            with suppress(OSError):
-                if previous.exists():
-                    previous.replace(destination)
-                else:
-                    destination.unlink()
-            raise
-        print(f"Verified {output / package.name} and {checksum.name}")
+        shutil.copyfile(package, destination)
+        (output / (package.name + ".sha256")).write_text(digest + "\n", encoding="ascii")
+        print(f"Verified {destination} and {destination.name}.sha256")
 
 
 if __name__ == "__main__":

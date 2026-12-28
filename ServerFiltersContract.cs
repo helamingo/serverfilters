@@ -1,0 +1,65 @@
+namespace LocalExile.Mods.ServerFilters;
+
+/// <summary>Shared wire protocol for the server and LECE client halves of <c>serverfilters</c>.</summary>
+public static class ServerFiltersProtocol
+{
+    public const string ModId = "serverfilters";
+    public const string Channel = "serverfilters";
+    public const int ProtocolVersion = 1;
+
+    /// <summary>Largest accepted filter text (bytes, UTF-8).</summary>
+    public const int MaxFilterBytes = 2 * 1024 * 1024;
+
+    // Server -> Client message types
+    public const string MsgCatalog = "Catalog";
+    public const string MsgSubscriptions = "Subscriptions";
+    public const string MsgFilterContent = "FilterContent";
+    public const string MsgSyncStatus = "SyncStatus";
+
+    // Client -> Server message types
+    public const string MsgRequestSync = "RequestSync";
+    public const string MsgRequestFilter = "RequestFilter";
+    public const string MsgFollow = "Follow";
+    public const string MsgUnfollow = "Unfollow";
+
+    /// <summary>Valid filter id: starts alphanumeric, then lowercase letters, digits, '.', '_' or '-'.</summary>
+    public static bool IsValidId(string? id)
+    {
+        if (string.IsNullOrEmpty(id) || id.Length > 64) return false;
+        char first = id[0];
+        if (!char.IsAsciiLetterOrDigit(first)) return false;
+        foreach (char c in id)
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-')) return false;
+        return !id.Contains("..", StringComparison.Ordinal);
+    }
+}
+
+/// <summary>One filter as advertised by the server catalog.</summary>
+public sealed record FilterSummary(
+    string Id,
+    string Name,
+    string Description,
+    string Version,
+    string Sha256,
+    int Size);
+
+public sealed record CatalogSnapshot(List<FilterSummary> Filters);
+
+public sealed record SubscriptionState(List<string> FilterIds);
+
+public sealed record FilterContent(
+    string Id,
+    string Name,
+    string Version,
+    string Sha256,
+    string Content);
+
+public sealed record FilterRequest(string Id);
+
+public sealed record FollowRequest(string FilterId);
+
+public sealed record UnfollowRequest(string FilterId);
+
+public sealed record RequestSync();
+
+public sealed record SyncStatus(string Message, bool Ok = true);

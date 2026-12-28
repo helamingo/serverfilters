@@ -11,6 +11,7 @@
     <Using Remove="System.Net.Http" />
     <Using Include="GameServer.Modding" />
     <Compile Include="../Server/*.cs" />
+    <Compile Include="../*.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="$(LocalExileRoot)/src/GameServer.Modding/GameServer.Modding.csproj" Private="false" />
     <ProjectReference Include="$(LocalExileRoot)/src/GameServer.Gateway/GameServer.Gateway.csproj" Private="false" />
     <ProjectReference Include="$(LocalExileRoot)/src/GameServer.Core/GameServer.Core.csproj" Private="false" />
