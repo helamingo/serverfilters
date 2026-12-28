@@ -18,6 +18,8 @@ files. Server updates are picked up on the next sync and the active filter is re
 - `/filter follow <id|name>` — subscribe to a filter.
 - `/filter unfollow <id|name>` — unsubscribe.
 - `/filter sync` — ask the server to push the catalog and subscription state again.
+- `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters, subscribe/unsubscribe
+  buttons, and a Customize section for local user rules that are re-applied after every server update.
 
 ## Build and check
 

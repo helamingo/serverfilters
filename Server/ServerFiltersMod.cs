@@ -12,7 +12,7 @@ namespace LocalExile.Mods.ServerFilters;
 /// </summary>
 public sealed class ServerFiltersMod : IMod
 {
-    const string FilterUsage = "/filter follow <id|name> | unfollow <id|name> | list | sync  (server-hosted filters)";
+    const string FilterUsage = "/filter follow <id|name> | unfollow <id|name> | list | sync | ui  (server-hosted filters)";
     const string FiltersUsage = "/filters  (list server filters and your subscriptions)";
 
     IModContext _mod = null!;
@@ -203,6 +203,15 @@ public sealed class ServerFiltersMod : IMod
             case "update":
                 await Tell(player, "Syncing server filters...");
                 await PushStateAsync(player);
+                break;
+            case "ui":
+            case "panel":
+                if (_bridge.IsPluginReady(player))
+                {
+                    try { await _bridge.SendAsync(player, new OpenPanel(), ServerFiltersProtocol.MsgOpenPanel); }
+                    catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { _mod.Log($"open panel failed: {e.Message}"); }
+                }
+                else await Tell(player, "The Server Filters client plugin is not loaded (install the mod with both halves).");
                 break;
             default:
                 await Tell(player, FilterUsage);

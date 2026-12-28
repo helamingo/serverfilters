@@ -32,6 +32,12 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: LocalExile/LocalExile-ClientExtender
+          ref: fa71492067b2def6fa0478eca79dddd08eef71bc
+          path: LocalExile-ClientExtender
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
           repository: LocalExile/Archives
           ref: bed08ca4f5d5f3cb1ee7efc46bfded2485294f24
           path: Archives
@@ -48,9 +54,9 @@ jobs:
       - name: Compile and check the release with Archives
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            python mod/package.py --tag "$GITHUB_REF_NAME"
+            python mod/package.py --native-mods-root LocalExile-ClientExtender --tag "$GITHUB_REF_NAME"
           else
-            python mod/package.py
+            python mod/package.py --native-mods-root LocalExile-ClientExtender
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -15,6 +15,7 @@ public static class ServerFiltersProtocol
     public const string MsgSubscriptions = "Subscriptions";
     public const string MsgFilterContent = "FilterContent";
     public const string MsgSyncStatus = "SyncStatus";
+    public const string MsgOpenPanel = "OpenPanel";
 
     // Client -> Server message types
     public const string MsgRequestSync = "RequestSync";
@@ -63,3 +64,5 @@ public sealed record UnfollowRequest(string FilterId);
 public sealed record RequestSync();
 
 public sealed record SyncStatus(string Message, bool Ok = true);
+
+public sealed record OpenPanel();
