@@ -133,6 +133,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     uint _panelDispH;
     bool _quickHide = true;
     bool _quickEditing;
+    bool _pointerOverControl;
     int _quickClassIndex = 1;
     int _quickRarityIndex;
     string _quickBase = "";
@@ -266,6 +267,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _buttonsSeenThisFrame.Clear();
         _focusablesThisFrame.Clear();
         _keyboardCaptured = false;
+        _gameCursor.Dispose(_ctx);
         _gameCursor.Restore();
         _panelX = float.NaN;
         _panelY = float.NaN;
@@ -978,6 +980,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         held = held && active;
         bool focused = _focusedKey == key;
         bool hot = input.IsHovered || focused;
+        if (input.IsHovered) _pointerOverControl = true;
         bool art = _art is { Ready: true };
         uint textColor;
         if (art)
@@ -1031,6 +1034,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         held = held && active;
         bool focused = _focusedKey == key;
         bool hot = input.IsHovered || focused;
+        if (input.IsHovered) _pointerOverControl = true;
         float boxY = (height - box) * 0.5f;
         if (_art is { Ready: true })
         {
@@ -1219,8 +1223,15 @@ public sealed class ServerFiltersClientMod : IClientMod
             _pendingActivate = false;
             return;
         }
-        if (_art is { Ready: true }) _gameCursor.Hide();
-        else _gameCursor.Restore();
+        if (_art is { Ready: true })
+        {
+            _gameCursor.Ensure(ctx);
+            _gameCursor.Hide();
+        }
+        else
+        {
+            _gameCursor.Restore();
+        }
 
         float maxWinW = Math.Max(240f, dispW - 16f);
         float maxWinH = Math.Max(240f, dispH - 16f);
@@ -1269,6 +1280,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             {
                 _buttonsSeenThisFrame.Clear();
                 _focusablesThisFrame.Clear();
+                _pointerOverControl = false;
                 OverlayVec2 winPos = ui.GetWindowPos();
                 OverlayVec2 winSize = ui.GetWindowSize();
                 if (winSize.X > 1f && winSize.Y > 1f)
@@ -1348,6 +1360,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         try
         {
+            if (_gameCursor.Draw(ui, ctx, _pointerOverControl, s)) return;
             (int X, int Y) mouse = ctx.Game.Input.MousePosition;
             CameraState cam = ctx.Game.Camera.GetState();
             float vw = cam.ViewportWidth > 1f ? cam.ViewportWidth : ui.State.DisplayWidth;
@@ -1404,6 +1417,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool closeHover = input.IsHovered
             && input.MouseX >= closeX && input.MouseX < closeX + closeSide
             && input.MouseY >= closeY && input.MouseY < closeY + closeSide;
+        if (closeHover) _pointerOverControl = true;
         bool active = ui.IsItemActive();
         OverlayCanvasInput closeInput = input with
         {

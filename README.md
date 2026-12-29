@@ -25,10 +25,11 @@ files. Server updates are picked up on the next sync and the active filter is re
   PoE-syntax editor. **Tab**/Shift+Tab cycle through the panel buttons, **Enter**/Space activates the focused
   control, and **Esc** closes the panel. Each rule has Enabled/Edit/Up/Down/Delete buttons; Edit loads a
   quick-generated rule back into the button builder for updating, while raw rules stay in the raw box.
-  Buttons, the rule checkbox, chips, the panel frame/title bar, the cursor sprite and
-  Fontin fonts are loaded from the player's client at runtime (nothing is shipped with the mod; 4K sprite
-  sheets are used on high-resolution displays when available); the rest of the panel uses custom overlay
-  styling, and if those sheets are unavailable the panel draws its own bronze chamfered canvas buttons.
+  Buttons, the rule checkbox, chips, the panel frame/title bar, the configured game cursor art (read from
+  `production_Config.ini` and `Art/2DArt/Cursors/*.bmp`, with `FakeCursor` fallback) and Fontin fonts are
+  loaded from the player's client at runtime (nothing is shipped with the mod; 4K sprite sheets are used on
+  high-resolution displays when available); the rest of the panel uses custom overlay styling, and if those
+  sheets are unavailable the panel draws its own bronze chamfered canvas buttons.
 
 ## Build and check
 
