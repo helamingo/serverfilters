@@ -65,6 +65,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     static readonly string[] QuickClasses =
     [
+        "Any class",
         "One Hand Swords", "Two Hand Swords", "Thrusting One Hand Swords",
         "One Hand Axes", "Two Hand Axes",
         "One Hand Maces", "Two Hand Maces",
@@ -76,6 +77,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         "Skill Gems", "Support Gems",
         "Divination Cards", "Currency", "Maps", "Omen",
     ];
+
+    static readonly string[] QuickItemLevelOps = ["", ">=", "<=", "="];
 
     static readonly string[] QuickRarityLabels =
     [
@@ -110,9 +113,28 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _ruleDraftNeedsSync;
     string? _armedButtonKey;
     readonly HashSet<string> _buttonsSeenThisFrame = new(StringComparer.Ordinal);
+    readonly List<string> _focusablesThisFrame = [];
+    string? _focusedKey;
+    bool _activateThisFrame;
+    int _pendingFocus;
+    volatile bool _pendingActivate;
+    volatile bool _pendingClose;
+    volatile bool _keyboardCaptured;
+    float _panelX = float.NaN;
+    float _panelY = float.NaN;
+    uint _panelDispW;
+    uint _panelDispH;
     bool _quickHide = true;
-    int _quickClassIndex;
+    int _quickClassIndex = 1;
     int _quickRarityIndex;
+    string _quickBase = "";
+    int _quickItemLevelOp;
+    int _quickItemLevel = 70;
+    int _quickQuality;
+    int _quickSockets;
+    int _quickLinks;
+    int _quickStack;
+    bool _quickCorrupted;
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -177,6 +199,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             () => OnGameThread(TogglePanel),
             allowWhenTextInputFocused: false,
             suppressGameInput: true));
+        context.TrackDisposable(context.Game.Input.OnKey(
+            OnPanelKey, priority: 0, allowWhenTextInputFocused: false));
         context.TrackDisposable(
             context.Game.Overlay.RegisterRenderer(
                 "serverfilters.panel", DrawPanel, priority: 20, drawWhenHidden: true));
@@ -226,13 +250,16 @@ public sealed class ServerFiltersClientMod : IClientMod
         _orderedCatalog.Clear();
         _subscribed.Clear();
         _requested.Clear();
-        _panelOpen = false;
+        ClosePanel();
         _customizingFilterId = null;
         _ruleDraft = "";
         _editingRuleIndex = -1;
         _pendingRollback = null;
-        _armedButtonKey = null;
         _buttonsSeenThisFrame.Clear();
+        _focusablesThisFrame.Clear();
+        _keyboardCaptured = false;
+        _panelX = float.NaN;
+        _panelY = float.NaN;
     }
 
     void OnGameThread(Action action)
@@ -740,6 +767,57 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     // ---- ImGui overlay panel --------------------------------------------------------------------------------------
 
+    void ClosePanel()
+    {
+        _panelOpen = false;
+        _armedButtonKey = null;
+        _focusedKey = null;
+        _pendingActivate = false;
+        _pendingFocus = 0;
+        _pendingClose = false;
+    }
+
+    void OnPanelKey(KeyEventArgs e)
+    {
+        if (_unloading || !_panelOpen || _keyboardCaptured) return;
+        switch (e.VirtualKey)
+        {
+            case 0x09: // Tab
+                if (e.IsDown && !e.IsRepeat)
+                    _pendingFocus += (e.Modifiers & KeyModifiers.Shift) != 0 ? -1 : 1;
+                e.Handled = true;
+                break;
+            case 0x0D: // Enter
+            case 0x20: // Space
+                if (e.IsDown && !e.IsRepeat) _pendingActivate = true;
+                e.Handled = true;
+                break;
+            case 0x1B: // Escape
+                if (e.IsDown && !e.IsRepeat) _pendingClose = true;
+                e.Handled = true;
+                break;
+        }
+    }
+
+    void MoveKeyboardFocus()
+    {
+        int delta = _pendingFocus;
+        _pendingFocus = 0;
+        if (_focusablesThisFrame.Count == 0)
+        {
+            _focusedKey = null;
+            return;
+        }
+        int n = _focusablesThisFrame.Count;
+        if (_focusedKey is null || !_focusablesThisFrame.Contains(_focusedKey))
+        {
+            _focusedKey = _focusablesThisFrame[delta > 0 ? 0 : n - 1];
+            return;
+        }
+        int index = _focusablesThisFrame.IndexOf(_focusedKey);
+        _focusedKey = _focusablesThisFrame[((index + delta) % n + n) % n];
+    }
+
     void TogglePanel()
     {
         if (_ctx is not { } ctx || _unloading) return;
@@ -751,9 +829,15 @@ public sealed class ServerFiltersClientMod : IClientMod
                 ToastSeverity.Warning);
             return;
         }
-        _panelOpen = !_panelOpen;
+        if (_panelOpen)
+        {
+            ClosePanel();
+            return;
+        }
+        _panelOpen = true;
         _armedButtonKey = null;
-        if (_panelOpen) RequestSync();
+        _focusedKey = null;
+        RequestSync();
     }
 
     void OpenPanelFromServer()
@@ -769,6 +853,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         _panelOpen = true;
         _armedButtonKey = null;
+        _focusedKey = null;
         RequestSync();
     }
 
@@ -876,16 +961,19 @@ public sealed class ServerFiltersClientMod : IClientMod
         float scale = Math.Max(0.75f, ui.Scale);
         OverlayVec2 textSize = ui.CalcTextSize(label);
         OverlayCanvasInput input = ui.BeginCanvas("poe_btn_" + label, width, height, 0u);
+        _focusablesThisFrame.Add(key);
         bool active = ui.IsItemActive();
         bool held = _armedButtonKey == key || (_armedButtonKey is null && input.LeftClicked);
         bool clicked = TrackPoePress(input, key, active);
         held = held && active;
+        bool focused = _focusedKey == key;
+        bool hot = input.IsHovered || focused;
         bool art = _art is { Ready: true };
         uint textColor;
         if (art)
         {
-            string bar = held && _art!.Ready ? "ButtonGenericPressed"
-                : input.IsHovered && _art!.CanHover ? "ButtonGenericHover"
+            string bar = held ? "ButtonGenericPressed"
+                : hot && _art!.CanHover ? "ButtonGenericHover"
                 : "ButtonGenericNormal";
             uint tint = kind switch
             {
@@ -894,12 +982,12 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _ => 0xFFFFFFFFu,
             };
             _art!.Bar(ui, bar, 0f, 0f, width, height, tint);
-            textColor = input.IsHovered || held ? PoeWhite
+            textColor = hot || held ? PoeWhite
                 : (kind == PoeButtonKind.Danger ? OverlayColors.Rgba(250, 202, 164, 255) : PoeGold);
         }
         else
         {
-            DrawPoeButtonFrame(ui, width, height, scale, kind, input.IsHovered || held);
+            DrawPoeButtonFrame(ui, width, height, scale, kind, hot || held);
             textColor = kind switch
             {
                 PoeButtonKind.Primary => OverlayColors.Rgba(26, 13, 6, 255),
@@ -911,7 +999,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         float textY = Math.Max(1f * scale, (height - textSize.Y) * 0.5f);
         ui.CanvasText(textX + 1f, textY + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
         ui.CanvasText(textX, textY, textColor, label);
+        if (focused) ui.CanvasRect(1f, 1f, width - 1f, height - 1f, PoeGold, filled: false, 1.5f);
         ui.EndCanvas();
+        if (focused && _activateThisFrame) clicked = true;
         return clicked;
     }
 
@@ -924,32 +1014,69 @@ public sealed class ServerFiltersClientMod : IClientMod
         float width = box + gap + textSize.X + (4f * scale);
         float height = Math.Max(box + (4f * scale), textSize.Y + (8f * scale));
         OverlayCanvasInput input = ui.BeginCanvas("poe_chk_" + label, width, height, 0u);
+        _focusablesThisFrame.Add(key);
         bool active = ui.IsItemActive();
         bool held = _armedButtonKey == key || (_armedButtonKey is null && input.LeftClicked);
         bool clicked = TrackPoePress(input, key, active);
         held = held && active;
+        bool focused = _focusedKey == key;
+        bool hot = input.IsHovered || focused;
         float boxY = (height - box) * 0.5f;
         if (_art is { Ready: true })
         {
             string sprite = value ? "CheckBoxChecked" : "CheckBoxUnchecked";
-            uint tint = value || input.IsHovered || held
+            uint tint = value || hot || held
                 ? 0xFFFFFFFFu : OverlayColors.Rgba(205, 195, 180, 255);
             _art.Draw(ui, sprite, 0f, boxY, box, boxY + box, tint);
         }
         else
         {
             uint fill = value ? OverlayColors.Rgba(180, 108, 36, 255) : OverlayColors.Rgba(28, 19, 15, 255);
-            if (input.IsHovered || held)
+            if (hot || held)
                 fill = value ? OverlayColors.Rgba(216, 146, 58, 255) : OverlayColors.Rgba(48, 32, 22, 255);
             ui.CanvasRect(0f, boxY, box, boxY + box, fill, filled: true);
             ui.CanvasRect(0f, boxY, box, boxY + box, value ? PoeGold : PoeBorder, filled: false, 1.4f);
         }
-        uint textColor = value ? PoeWhite : (input.IsHovered || held ? PoeGold : PoeMuted);
+        uint textColor = value ? PoeWhite : (hot || held ? PoeGold : PoeMuted);
         float textX = box + gap;
         float textY = Math.Max(1f * scale, (height - textSize.Y) * 0.5f);
         ui.CanvasText(textX + 1f, textY + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
         ui.CanvasText(textX, textY, textColor, label);
+        if (focused) ui.CanvasRect(1f, 1f, width - 1f, height - 1f, PoeGold, filled: false, 1.5f);
         ui.EndCanvas();
+        if (focused && _activateThisFrame) clicked = true;
+        return clicked;
+    }
+
+    bool PoeIconButton(IOverlayDraw ui, string key, float width, float height,
+        string normalSprite, string hoverSprite)
+    {
+        OverlayCanvasInput input = ui.BeginCanvas("poe_icon_" + key, width, height, 0u);
+        _focusablesThisFrame.Add(key);
+        bool active = ui.IsItemActive();
+        bool held = _armedButtonKey == key || (_armedButtonKey is null && input.LeftClicked);
+        bool clicked = TrackPoePress(input, key, active);
+        held = held && active;
+        bool focused = _focusedKey == key;
+        bool hot = input.IsHovered || held || focused;
+        if (_art is { Ready: true })
+        {
+            float side = MathF.Min(width, height) * 0.72f;
+            float sx = (width - side) * 0.5f, sy = (height - side) * 0.5f;
+            _art.Draw(ui, hot ? hoverSprite : normalSprite, sx, sy, sx + side, sy + side);
+        }
+        else
+        {
+            uint fill = hot ? OverlayColors.Rgba(100, 35, 26, 255) : OverlayColors.Rgba(40, 22, 16, 250);
+            ui.CanvasRect(2f, 2f, width - 2f, height - 2f, fill, filled: true);
+            uint ink = hot ? PoeWhite : PoeGold;
+            float pad = MathF.Min(width, height) * 0.28f;
+            ui.CanvasLine(pad, pad, width - pad, height - pad, ink, 1.6f);
+            ui.CanvasLine(width - pad, pad, pad, height - pad, ink, 1.6f);
+        }
+        if (focused) ui.CanvasRect(1f, 1f, width - 1f, height - 1f, PoeGold, filled: false, 1.5f);
+        ui.EndCanvas();
+        if (focused && _activateThisFrame) clicked = true;
         return clicked;
     }
 
@@ -1069,7 +1196,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             highlight ? PoeOrange : (subscribed ? PoeGoldDim : PoeCardBorder));
         ui.PushStyleVar(OverlayStyleVar.WindowPadding, 13f * s, 9f * s);
         ui.BeginChild(id, 0f, height,
-            OverlayChildFlags.Borders | OverlayChildFlags.AlwaysUseWindowPadding);
+            OverlayChildFlags.Borders | OverlayChildFlags.AlwaysUseWindowPadding,
+            OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
     }
 
     static void EndPoeCard(IOverlayDraw ui)
@@ -1100,61 +1228,179 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         if (_unloading || _ctx is not { } ctx) return;
         if (!ctx.Game.Overlay.IsAvailable) return;
-        _art?.LoadNext();
-        if (!_panelOpen) return;
-
         float s = Math.Max(0.75f, ui.Scale);
         float dispW = ui.State.DisplayWidth > 100f ? ui.State.DisplayWidth : 1600f;
         float dispH = ui.State.DisplayHeight > 100f ? ui.State.DisplayHeight : 900f;
+        _keyboardCaptured = ui.State.WantTextInput;
+        _art?.LoadNext(dispH >= 1440f || dispW >= 2560f);
+        if (!_panelOpen)
+        {
+            _focusablesThisFrame.Clear();
+            _activateThisFrame = false;
+            _pendingActivate = false;
+            return;
+        }
+
         float maxWinW = Math.Max(240f, dispW - 16f);
         float maxWinH = Math.Max(240f, dispH - 16f);
         float panelW = Math.Clamp(dispW * 0.34f, 700f * s, 880f * s);
         float panelH = Math.Clamp(dispH * 0.86f, 660f * s, 900f * s);
         panelW = Math.Min(panelW, Math.Max(240f, dispW - 24f));
         panelH = Math.Min(panelH, Math.Max(240f, dispH - 24f));
+        if (float.IsNaN(_panelX) || float.IsNaN(_panelY)
+            || _panelDispW != (uint)dispW || _panelDispH != (uint)dispH)
+        {
+            _panelDispW = (uint)dispW;
+            _panelDispH = (uint)dispH;
+            _panelX = (dispW - panelW) * 0.5f;
+            _panelY = (dispH - panelH) * 0.5f;
+        }
+        _panelX = Math.Clamp(_panelX, 0f, MathF.Max(0f, dispW - 180f * s));
+        _panelY = Math.Clamp(_panelY, 0f, MathF.Max(0f, dispH - 48f * s));
 
-        ui.SetNextWindowPos((dispW - panelW) * 0.5f, (dispH - panelH) * 0.5f, OverlayCond.FirstUseEver);
+        ui.SetNextWindowPos(_panelX, _panelY, OverlayCond.Always);
         ui.SetNextWindowSize(panelW, panelH, OverlayCond.FirstUseEver);
         ui.SetNextWindowSizeConstraints(
             Math.Min(620f * s, maxWinW), Math.Min(520f * s, maxWinH), maxWinW, maxWinH);
 
+        bool customFrame = _art is { Ready: true };
         var theme = PushPoeTheme(ui, s);
         ui.PushFont(BodyFont, 14f);
+        if (customFrame)
+        {
+            ui.PushStyleColor(OverlayStyleColor.WindowBg, OverlayColors.Rgba(10, 7, 6, 0));
+            ui.PushStyleVar(OverlayStyleVar.WindowBorderSize, 0f);
+            ui.PushStyleVar(OverlayStyleVar.WindowRounding, 0f);
+            ui.PushStyleVar(OverlayStyleVar.WindowPadding, 14f * s, 10f * s);
+        }
+        bool focusPending = _pendingFocus != 0;
+        _activateThisFrame = _pendingActivate && !focusPending;
+        if (_activateThisFrame) _pendingActivate = false;
+        float frameX = _panelX, frameY = _panelY, frameW = panelW, frameH = panelH;
+        bool frameDrawn = false;
         try
         {
             bool open = true;
             bool visible = ui.BeginWindow("Server Filters###serverfilters_panel", ref open,
-                OverlayWindowFlags.NoCollapse);
+                OverlayWindowFlags.NoTitleBar | OverlayWindowFlags.NoCollapse
+                | OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
             if (visible)
             {
                 _buttonsSeenThisFrame.Clear();
+                _focusablesThisFrame.Clear();
+                OverlayVec2 winPos = ui.GetWindowPos();
+                OverlayVec2 winSize = ui.GetWindowSize();
+                if (winSize.X > 1f && winSize.Y > 1f)
+                {
+                    frameX = winPos.X;
+                    frameY = winPos.Y;
+                    frameW = winSize.X;
+                    frameH = winSize.Y;
+                }
                 float contentW = ui.GetContentRegionAvail().X;
-                DrawPanelHeader(ui, ctx, s, contentW);
-                float footerH = 28f * s;
-                ui.BeginChild("##serverfilters_body", 0f, -footerH, OverlayChildFlags.None);
-                DrawFiltersSection(ui, ctx, s);
-                ui.Separator();
-                if (_customizingFilterId is string cid
-                    && _catalog.TryGetValue(cid, out FilterSummary? customEntry))
-                    DrawCustomization(ui, customEntry, s);
-                else
-                    DrawCustomizationHint(ui, s);
-                ui.EndChild();
-                ui.Separator();
-                ui.TextDisabled("Alt+Shift+F  toggle   |   /filters   /filter follow <id>   /filter sync");
+                if (DrawPanelTitleBar(ui, s, contentW, dispW, dispH)) ClosePanel();
+                if (_panelOpen)
+                {
+                    DrawPanelHeader(ui, ctx, s, contentW);
+                    float footerH = 28f * s;
+                    ui.BeginChild("##serverfilters_body", 0f, -footerH, OverlayChildFlags.None,
+                        OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
+                    DrawFiltersSection(ui, ctx, s);
+                    ui.Separator();
+                    if (_customizingFilterId is string cid
+                        && _catalog.TryGetValue(cid, out FilterSummary? customEntry))
+                        DrawCustomization(ui, customEntry, s);
+                    else
+                        DrawCustomizationHint(ui, s);
+                    ui.EndChild();
+                    ui.Separator();
+                    ui.TextDisabled("Alt+Shift+F  toggle   |   /filters   /filter follow <id>"
+                        + "   |   Tab / Enter   |   /filter sync");
+                }
+                frameDrawn = customFrame;
+            }
+            else
+            {
+                _focusablesThisFrame.Clear();
+                _activateThisFrame = false;
             }
             ui.EndWindow();
-            if (!open) _panelOpen = false;
+            if (!open) ClosePanel();
+            if (frameDrawn)
+            {
+                ui.BeginScreenDraw(OverlayDrawLayer.Background);
+                try { _art!.Frame(ui, frameX, frameY, frameW, frameH, s); }
+                finally { ui.EndScreenDraw(); }
+            }
+            if (_pendingClose) ClosePanel();
+            else if (_pendingFocus != 0) MoveKeyboardFocus();
+            else if (_focusedKey is not null && !_focusablesThisFrame.Contains(_focusedKey))
+                _focusedKey = null;
             if (_armedButtonKey is not null && !_buttonsSeenThisFrame.Contains(_armedButtonKey))
                 _armedButtonKey = null;
-            if (!_panelOpen) _armedButtonKey = null;
+            if (!_panelOpen)
+            {
+                _armedButtonKey = null;
+                _focusedKey = null;
+            }
         }
         finally
         {
             ui.PopFont();
+            if (customFrame)
+            {
+                ui.PopStyleVar(3);
+                ui.PopStyleColor(1);
+            }
             ui.PopStyleVar(theme.Vars);
             ui.PopStyleColor(theme.Colors);
         }
+    }
+
+    bool DrawPanelTitleBar(IOverlayDraw ui, float s, float contentW, float dispW, float dispH)
+    {
+        float titleH = MathF.Min(68f * s, MathF.Max(42f * s, contentW / 7.8f));
+        float closeW = 32f * s;
+        float titleW = Math.Max(80f * s, contentW - closeW - (6f * s));
+        const string title = "Server Filters";
+        bool art = _art is { Ready: true };
+        ui.PushFont(TitleFont, 21f);
+        OverlayVec2 textSize = ui.CalcTextSize(title);
+        OverlayCanvasInput input = ui.BeginCanvas("serverfilters_titlebar", titleW, titleH, 0u);
+        if (art)
+        {
+            _art!.Draw(ui, "PanelTitleBar", 0f, 0f, titleW, titleH);
+        }
+        else
+        {
+            ui.CanvasRect(0f, 0f, titleW, titleH, PoeTitleActive, filled: true);
+            DrawPoeChamfer(ui, titleW, titleH, Math.Min(5f * s, titleH * 0.3f), PoeBorder, 1.4f);
+        }
+        float tx = MathF.Max(10f * s, (titleW - textSize.X) * 0.5f);
+        float centerY = art ? titleH * 0.77f : titleH * 0.5f;
+        float ty = MathF.Max(1f, centerY - textSize.Y * 0.5f);
+        if (art)
+        {
+            ui.CanvasText(tx + 1f, ty + 1f, OverlayColors.Rgba(255, 226, 160, 120), title);
+            ui.CanvasText(tx, ty, OverlayColors.Rgba(38, 20, 8, 255), title);
+        }
+        else
+        {
+            ui.CanvasText(tx + 1f, ty + 1f, OverlayColors.Rgba(0, 0, 0, 170), title);
+            ui.CanvasText(tx, ty, PoeGold, title);
+        }
+        ui.EndCanvas();
+        ui.PopFont();
+        if (input.IsDragging)
+        {
+            _panelX = Math.Clamp(_panelX + input.DragDeltaX, 0f, MathF.Max(0f, dispW - 180f * s));
+            _panelY = Math.Clamp(_panelY + input.DragDeltaY, 0f, MathF.Max(0f, dispH - 48f * s));
+        }
+        ui.SameLine(0f, 4f * s);
+        bool close = PoeIconButton(ui, "panel/close", closeW, titleH,
+            "ButtonCloseNormal", "ButtonCloseHover");
+        ui.Spacing();
+        return close;
     }
 
     void DrawPanelHeader(IOverlayDraw ui, IClientContext ctx, float s, float contentW)
@@ -1443,30 +1689,75 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
-    static string BuildQuickRule(bool hide, string itemClass, string rarityCondition)
+    static string QuickNum(int value) =>
+        value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    static void AppendRuleCondition(StringBuilder sb, string condition)
+    {
+        if (condition.Length == 0) return;
+        sb.Append('\n');
+        sb.Append("    ").Append(condition);
+    }
+
+    string QuickTargetCondition(string itemClass)
+    {
+        string baseName = _quickBase.Trim().Replace("\"", "'");
+        if (baseName.Length > 0)
+            return "BaseType \"" + baseName + "\"";
+        if (itemClass.Length > 0)
+            return "Class \"" + itemClass + "\"";
+        return "";
+    }
+
+    string BuildQuickRuleText(string itemClass, string rarityCondition)
     {
         var sb = new StringBuilder();
-        sb.Append(hide ? "Hide" : "Show");
-        sb.Append('\n');
-        sb.Append("    Class \"").Append(itemClass).Append('"');
-        if (rarityCondition.Length > 0)
+        sb.Append(_quickHide ? "Hide" : "Show");
+        AppendRuleCondition(sb, QuickTargetCondition(itemClass));
+        AppendRuleCondition(sb, rarityCondition);
+        if (_quickItemLevelOp is >= 1 and <= 3 && _quickItemLevel > 0)
         {
-            sb.Append('\n');
-            sb.Append("    ").Append(rarityCondition);
+            AppendRuleCondition(sb,
+                "ItemLevel " + QuickItemLevelOps[_quickItemLevelOp] + " " + QuickNum(_quickItemLevel));
         }
+        if (_quickQuality > 0)
+            AppendRuleCondition(sb, "Quality >= " + QuickNum(_quickQuality));
+        if (_quickSockets > 0)
+            AppendRuleCondition(sb, "Sockets >= " + QuickNum(_quickSockets));
+        if (_quickLinks > 0)
+            AppendRuleCondition(sb, "LinkedSockets >= " + QuickNum(_quickLinks));
+        if (_quickStack > 0)
+            AppendRuleCondition(sb, "StackSize >= " + QuickNum(_quickStack));
+        if (_quickCorrupted)
+            AppendRuleCondition(sb, "Corrupted True");
         return sb.ToString();
     }
 
-    static string QuickRulePreview(bool hide, string itemClass, string rarityCondition) =>
-        (hide ? "Hide" : "Show") + "  |  Class \"" + itemClass + "\""
-        + (rarityCondition.Length > 0 ? "  |  " + rarityCondition : "");
+    string QuickRulePreviewText(string itemClass, string rarityCondition)
+    {
+        var parts = new List<string> { _quickHide ? "Hide" : "Show" };
+        string target = QuickTargetCondition(itemClass);
+        if (target.Length > 0) parts.Add(target);
+        if (rarityCondition.Length > 0) parts.Add(rarityCondition);
+        if (_quickItemLevelOp is >= 1 and <= 3 && _quickItemLevel > 0)
+        {
+            parts.Add("ItemLevel " + QuickItemLevelOps[_quickItemLevelOp] + " "
+                + QuickNum(_quickItemLevel));
+        }
+        if (_quickQuality > 0) parts.Add("Quality >= " + QuickNum(_quickQuality));
+        if (_quickSockets > 0) parts.Add("Sockets >= " + QuickNum(_quickSockets));
+        if (_quickLinks > 0) parts.Add("LinkedSockets >= " + QuickNum(_quickLinks));
+        if (_quickStack > 0) parts.Add("StackSize >= " + QuickNum(_quickStack));
+        if (_quickCorrupted) parts.Add("Corrupted True");
+        return string.Join("  |  ", parts);
+    }
 
     void DrawQuickRuleBuilder(IOverlayDraw ui, FilterSummary entry, float s)
     {
         ui.PushFont(TitleFont, 14f);
         ui.TextColored(PoeOrange, "QUICK RULE");
         ui.PopFont();
-        ui.TextDisabled("Pick an action, class and rarity; no filter syntax needed.");
+        ui.TextDisabled("Pick an action and conditions; no filter syntax needed.");
 
         string key = entry.Id + "/quick/";
         if (PoeButton(ui, "HIDE", key + "hide", 74f * s, 26f * s,
@@ -1483,32 +1774,83 @@ public sealed class ServerFiltersClientMod : IClientMod
         int rarityIndex = Math.Clamp(_quickRarityIndex, 0, QuickRarityLabels.Length - 1);
         ui.TextColored(PoeMuted, "Class");
         ui.SameLine(0f, 6f * s);
-        ui.SetNextItemWidth(236f * s);
+        ui.SetNextItemWidth(200f * s);
         ui.Combo("##quick_class", ref classIndex, QuickClasses);
         ui.SameLine(0f, 10f * s);
         ui.TextColored(PoeMuted, "Rarity");
         ui.SameLine(0f, 6f * s);
-        ui.SetNextItemWidth(150f * s);
+        ui.SetNextItemWidth(140f * s);
         ui.Combo("##quick_rarity", ref rarityIndex, QuickRarityLabels);
+        ui.SameLine(0f, 10f * s);
+        if (PoeToggle(ui, key + "corrupted", "Corrupted", _quickCorrupted))
+            _quickCorrupted = !_quickCorrupted;
         _quickClassIndex = classIndex;
         _quickRarityIndex = rarityIndex;
 
-        string itemClass = QuickClasses[classIndex];
+        ui.SetNextItemWidth(210f * s);
+        ui.InputText("##quick_base", ref _quickBase, "optional base, e.g. Chaos Orb", 80);
+        ui.SameLine(0f, 10f * s);
+        ui.TextColored(PoeMuted, "Item lvl");
+        ui.SameLine(0f, 6f * s);
+        int levelOp = Math.Clamp(_quickItemLevelOp, 0, QuickItemLevelOps.Length - 1);
+        ui.SetNextItemWidth(58f * s);
+        ui.Combo("##quick_ilevel_op", ref levelOp, ["Any", ">=", "<=", "="]);
+        _quickItemLevelOp = levelOp;
+        ui.SameLine(0f, 4f * s);
+        int itemLevel = _quickItemLevel;
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_ilevel", ref itemLevel, 0);
+        _quickItemLevel = Math.Clamp(itemLevel, 0, 100);
+
+        int quality = _quickQuality, sockets = _quickSockets;
+        int links = _quickLinks, stack = _quickStack;
+        ui.TextColored(PoeMuted, "Quality >=");
+        ui.SameLine(0f, 4f * s);
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_quality", ref quality, 0);
+        ui.SameLine(0f, 8f * s);
+        ui.TextColored(PoeMuted, "Sockets >=");
+        ui.SameLine(0f, 4f * s);
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_sockets", ref sockets, 0);
+        ui.SameLine(0f, 8f * s);
+        ui.TextColored(PoeMuted, "Links >=");
+        ui.SameLine(0f, 4f * s);
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_links", ref links, 0);
+        ui.SameLine(0f, 8f * s);
+        ui.TextColored(PoeMuted, "Stack >=");
+        ui.SameLine(0f, 4f * s);
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_stack", ref stack, 0);
+        _quickQuality = Math.Clamp(quality, 0, 100);
+        _quickSockets = Math.Clamp(sockets, 0, 6);
+        _quickLinks = Math.Clamp(links, 0, 6);
+        _quickStack = Math.Clamp(stack, 0, 999);
+
+        string itemClass = classIndex == 0 ? "" : QuickClasses[classIndex];
         string rarityCondition = QuickRarityConditions[rarityIndex];
-        ui.TextColored(PoeText,
-            TruncateDisplay(QuickRulePreview(_quickHide, itemClass, rarityCondition), 96));
+        string preview = QuickRulePreviewText(itemClass, rarityCondition);
+        ui.TextColored(PoeText, TruncateDisplay(preview, 110));
         if (PoeButton(ui, "ADD QUICK RULE", key + "add", 170f * s, 28f * s,
                 PoeButtonKind.Primary))
         {
-            FilterCustomization target = _customizations!.GetOrCreate(entry.Id);
-            if (_editingRuleIndex >= 0) _editingRuleIndex++;
-            target.Rules.Insert(0, new UserFilterRule
+            if (QuickTargetCondition(itemClass).Length == 0)
             {
-                Text = BuildQuickRule(_quickHide, itemClass, rarityCondition),
-                Enabled = true,
-            });
-            SaveCustomizations();
-            RerenderFilter(entry.Id);
+                Toast("Pick a class or type a base name first.", ToastSeverity.Warning);
+            }
+            else
+            {
+                FilterCustomization target = _customizations!.GetOrCreate(entry.Id);
+                if (_editingRuleIndex >= 0) _editingRuleIndex++;
+                target.Rules.Insert(0, new UserFilterRule
+                {
+                    Text = BuildQuickRuleText(itemClass, rarityCondition),
+                    Enabled = true,
+                });
+                SaveCustomizations();
+                RerenderFilter(entry.Id);
+            }
         }
     }
 
