@@ -66,16 +66,18 @@ public sealed class ServerFiltersClientMod : IClientMod
     static readonly string[] QuickClasses =
     [
         "Any class",
-        "One Hand Swords", "Two Hand Swords", "Thrusting One Hand Swords",
+        "One Hand Swords", "Thrusting One Hand Swords", "Two Hand Swords",
         "One Hand Axes", "Two Hand Axes",
-        "One Hand Maces", "Two Hand Maces",
-        "Sceptres", "Daggers", "Claws", "Wands", "Staves", "Bows",
+        "One Hand Maces", "Two Hand Maces", "Sceptres",
+        "Rune Daggers", "Daggers", "Claws", "Wands", "Staves", "Warstaves", "Bows",
         "Quivers", "Shields",
         "Helmets", "Body Armours", "Gloves", "Boots",
-        "Belts", "Amulets", "Rings", "Jewels",
-        "Life Flasks", "Mana Flasks", "Utility Flasks",
+        "Belts", "Amulets", "Rings", "Jewels", "Abyss Jewels",
+        "Life Flasks", "Mana Flasks", "Hybrid Flasks", "Utility Flasks",
+        "Critical Utility Flasks", "Tinctures",
         "Skill Gems", "Support Gems",
-        "Divination Cards", "Currency", "Maps", "Omen",
+        "Divination Cards", "Stackable Currency", "Maps", "Map Fragments", "Shards",
+        "Relics", "Sanctified Relics", "Contracts", "Blueprints", "Expedition Logbooks",
     ];
 
     static readonly string[] QuickItemLevelOps = ["", ">=", "<=", "="];
