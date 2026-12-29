@@ -20,7 +20,8 @@ files. Server updates are picked up on the next sync and the active filter is re
 - `/filter sync` — ask the server to push the catalog and subscription state again.
 - `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters,
   subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
-  every server update.
+  every server update. Buttons and the rule toggle use the game's own UI sprites, loaded from the player's
+  client at runtime (nothing is shipped with the mod; a plain fallback is drawn if the sheets are missing).
 
 ## Build and check
 

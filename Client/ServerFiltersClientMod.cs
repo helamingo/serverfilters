@@ -48,6 +48,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     static readonly uint PoeScrollGrabHover = OverlayColors.Rgba(138, 92, 44, 255);
     static readonly uint PoeScrollGrabActive = OverlayColors.Rgba(172, 118, 56, 255);
     static readonly uint PoeGold = OverlayColors.Rgba(238, 192, 112, 255);
+    static readonly uint PoeWhite = OverlayColors.Rgba(255, 246, 228, 255);
     static readonly uint PoeGoldDim = OverlayColors.Rgba(182, 140, 82, 255);
     static readonly uint PoeOrange = OverlayColors.Rgba(236, 148, 58, 255);
     static readonly uint PoeOrangeSoft = OverlayColors.Rgba(172, 102, 42, 230);
@@ -63,6 +64,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     static readonly uint PoeCardBorder = OverlayColors.Rgba(88, 58, 30, 215);
 
     IClientContext? _ctx;
+    PoeGameArt? _art;
     LocalFilterStateStore? _store;
     CustomizationStore? _customizations;
     string _dataDirectory = "";
@@ -99,6 +101,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         _ctx = context;
         _unloading = false;
+        _art = new PoeGameArt(context.Game.Overlay, message => context.Logger.Warn(message));
         _dataDirectory = context.ModDataDirectory;
         if (string.IsNullOrWhiteSpace(_dataDirectory))
             _dataDirectory = Path.Combine(
@@ -157,6 +160,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             _ctx.Game.ItemFilter.FilterReloaded -= OnFilterReloaded;
         }
         _ctx = null;
+        _art = null;
         _catalog.Clear();
         _orderedCatalog.Clear();
         _subscribed.Clear();
@@ -772,35 +776,85 @@ public sealed class ServerFiltersClientMod : IClientMod
         return (colors, vars);
     }
 
-    static bool PoeButton(IOverlayDraw ui, string label, float width, float height,
+    bool PoeButton(IOverlayDraw ui, string label, float width, float height,
         PoeButtonKind kind = PoeButtonKind.Neutral) =>
         PoeCanvasButton(ui, label, width, height, kind);
 
-    static bool PoeSmallButton(IOverlayDraw ui, string label,
+    bool PoeSmallButton(IOverlayDraw ui, string label,
         PoeButtonKind kind = PoeButtonKind.Neutral)
     {
         float scale = Math.Max(0.75f, ui.Scale);
         OverlayVec2 text = ui.CalcTextSize(label);
-        float width = text.X + (18f * scale);
-        float height = Math.Max(20f * scale, text.Y + (6f * scale));
+        float width = text.X + (24f * scale);
+        float height = Math.Max(24f * scale, text.Y + (10f * scale));
         return PoeCanvasButton(ui, label, width, height, kind);
     }
 
-    static bool PoeCanvasButton(IOverlayDraw ui, string label, float width, float height,
+    bool PoeCanvasButton(IOverlayDraw ui, string label, float width, float height,
         PoeButtonKind kind)
     {
         float scale = Math.Max(0.75f, ui.Scale);
         OverlayVec2 textSize = ui.CalcTextSize(label);
         OverlayCanvasInput input = ui.BeginCanvas("poe_btn_" + label, width, height, 0u);
-        DrawPoeButtonFrame(ui, width, height, scale, kind, input.IsHovered);
-        uint textColor = kind switch
+        bool art = _art is { Ready: true };
+        uint textColor;
+        if (art)
         {
-            PoeButtonKind.Primary => OverlayColors.Rgba(26, 13, 6, 255),
-            PoeButtonKind.Danger => OverlayColors.Rgba(244, 206, 176, 255),
-            _ => OverlayColors.Rgba(242, 224, 188, 255),
-        };
+            string bar = input.IsHovered ? "ButtonGenericHover" : "ButtonGenericNormal";
+            uint tint = kind switch
+            {
+                PoeButtonKind.Primary => OverlayColors.Rgba(255, 234, 190, 255),
+                PoeButtonKind.Danger => OverlayColors.Rgba(255, 188, 168, 255),
+                _ => 0xFFFFFFFFu,
+            };
+            _art!.Bar(ui, bar, 0f, 0f, width, height, tint);
+            textColor = input.IsHovered ? PoeWhite
+                : (kind == PoeButtonKind.Danger ? OverlayColors.Rgba(250, 202, 164, 255) : PoeGold);
+        }
+        else
+        {
+            DrawPoeButtonFrame(ui, width, height, scale, kind, input.IsHovered);
+            textColor = kind switch
+            {
+                PoeButtonKind.Primary => OverlayColors.Rgba(26, 13, 6, 255),
+                PoeButtonKind.Danger => OverlayColors.Rgba(244, 206, 176, 255),
+                _ => OverlayColors.Rgba(242, 224, 188, 255),
+            };
+        }
         float textX = Math.Max(4f * scale, (width - textSize.X) * 0.5f);
         float textY = Math.Max(1f * scale, (height - textSize.Y) * 0.5f);
+        ui.CanvasText(textX + 1f, textY + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
+        ui.CanvasText(textX, textY, textColor, label);
+        ui.EndCanvas();
+        return input.LeftClicked;
+    }
+
+    bool PoeToggle(IOverlayDraw ui, string label, bool value)
+    {
+        float scale = Math.Max(0.75f, ui.Scale);
+        OverlayVec2 textSize = ui.CalcTextSize(label);
+        float width = Math.Max(78f * scale, textSize.X + (34f * scale));
+        float height = Math.Max(24f * scale, textSize.Y + (10f * scale));
+        OverlayCanvasInput input = ui.BeginCanvas("poe_chk_" + label, width, height, 0u);
+        if (_art is { Ready: true })
+        {
+            string bar = value ? "CheckBoxChecked2" : "CheckBoxUnchecked2";
+            uint tint = value || input.IsHovered ? 0xFFFFFFFFu : OverlayColors.Rgba(208, 192, 172, 255);
+            _art.Bar(ui, bar, 0f, 0f, width, height, tint);
+        }
+        else
+        {
+            uint fill = value ? OverlayColors.Rgba(180, 108, 36, 255) : OverlayColors.Rgba(28, 19, 15, 255);
+            if (input.IsHovered)
+                fill = value ? OverlayColors.Rgba(216, 146, 58, 255) : OverlayColors.Rgba(48, 32, 22, 255);
+            ui.CanvasRect(0f, 0f, width, height, fill, filled: true);
+            DrawPoeChamfer(ui, width, height, Math.Min(height * 0.3f, 5f * scale),
+                value ? PoeGold : PoeBorder, 1.4f);
+        }
+        uint textColor = value ? PoeWhite : (input.IsHovered ? PoeGold : PoeMuted);
+        float textX = Math.Max(4f * scale, (width - textSize.X) * 0.5f);
+        float textY = Math.Max(1f * scale, (height - textSize.Y) * 0.5f);
+        ui.CanvasText(textX + 1f, textY + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
         ui.CanvasText(textX, textY, textColor, label);
         ui.EndCanvas();
         return input.LeftClicked;
@@ -928,8 +982,10 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawPanel(IOverlayDraw ui)
     {
-        if (_unloading || _ctx is not { } ctx || !_panelOpen) return;
+        if (_unloading || _ctx is not { } ctx) return;
         if (!ctx.Game.Overlay.IsAvailable) return;
+        _art?.LoadNext();
+        if (!_panelOpen) return;
 
         float s = Math.Max(0.75f, ui.Scale);
         float dispW = ui.State.DisplayWidth > 100f ? ui.State.DisplayWidth : 1600f;
@@ -1166,9 +1222,9 @@ public sealed class ServerFiltersClientMod : IClientMod
                 UserFilterRule rule = custom.Rules[i];
                 ui.PushId(i);
                 bool enabled = rule.Enabled;
-                if (ui.Checkbox("Enabled", ref enabled))
+                if (PoeToggle(ui, "Enabled", enabled))
                 {
-                    rule.Enabled = enabled;
+                    rule.Enabled = !enabled;
                     SaveCustomizations();
                     RerenderFilter(entry.Id);
                 }
