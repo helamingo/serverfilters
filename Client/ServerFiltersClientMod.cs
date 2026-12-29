@@ -27,6 +27,10 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     enum PoeButtonKind { Neutral, Primary, Danger }
 
+    readonly record struct QuickRuleFields(
+        bool Hide, int ClassIndex, int RarityIndex, string Base,
+        int ItemLevelOp, int ItemLevel, int Quality, int Sockets, int Links, int Stack, bool Corrupted);
+
     // PoE-inspired stone, bronze and parchment palette for the overlay panel.
     static readonly uint PoeWindowBg = OverlayColors.Rgba(10, 7, 6, 252);
     static readonly uint PoeChildBg = OverlayColors.Rgba(17, 10, 8, 242);
@@ -96,6 +100,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     IClientContext? _ctx;
     PoeGameArt? _art;
+    readonly GameCursor _gameCursor = new();
     OverlayFontHandle _bodyFont;
     OverlayFontHandle _titleFont;
     LocalFilterStateStore? _store;
@@ -127,6 +132,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     uint _panelDispW;
     uint _panelDispH;
     bool _quickHide = true;
+    bool _quickEditing;
     int _quickClassIndex = 1;
     int _quickRarityIndex;
     string _quickBase = "";
@@ -260,6 +266,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _buttonsSeenThisFrame.Clear();
         _focusablesThisFrame.Clear();
         _keyboardCaptured = false;
+        _gameCursor.Restore();
         _panelX = float.NaN;
         _panelY = float.NaN;
     }
@@ -772,6 +779,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     void ClosePanel()
     {
         _panelOpen = false;
+        _gameCursor.Restore();
         _armedButtonKey = null;
         _focusedKey = null;
         _pendingActivate = false;
@@ -1050,38 +1058,6 @@ public sealed class ServerFiltersClientMod : IClientMod
         return clicked;
     }
 
-    bool PoeIconButton(IOverlayDraw ui, string key, float width, float height,
-        string normalSprite, string hoverSprite)
-    {
-        OverlayCanvasInput input = ui.BeginCanvas("poe_icon_" + key, width, height, 0u);
-        _focusablesThisFrame.Add(key);
-        bool active = ui.IsItemActive();
-        bool held = _armedButtonKey == key || (_armedButtonKey is null && input.LeftClicked);
-        bool clicked = TrackPoePress(input, key, active);
-        held = held && active;
-        bool focused = _focusedKey == key;
-        bool hot = input.IsHovered || held || focused;
-        if (_art is { Ready: true })
-        {
-            float side = MathF.Min(width, height) * 0.72f;
-            float sx = (width - side) * 0.5f, sy = (height - side) * 0.5f;
-            _art.Draw(ui, hot ? hoverSprite : normalSprite, sx, sy, sx + side, sy + side);
-        }
-        else
-        {
-            uint fill = hot ? OverlayColors.Rgba(100, 35, 26, 255) : OverlayColors.Rgba(40, 22, 16, 250);
-            ui.CanvasRect(2f, 2f, width - 2f, height - 2f, fill, filled: true);
-            uint ink = hot ? PoeWhite : PoeGold;
-            float pad = MathF.Min(width, height) * 0.28f;
-            ui.CanvasLine(pad, pad, width - pad, height - pad, ink, 1.6f);
-            ui.CanvasLine(width - pad, pad, pad, height - pad, ink, 1.6f);
-        }
-        if (focused) ui.CanvasRect(1f, 1f, width - 1f, height - 1f, PoeGold, filled: false, 1.5f);
-        ui.EndCanvas();
-        if (focused && _activateThisFrame) clicked = true;
-        return clicked;
-    }
-
     void PoeChip(IOverlayDraw ui, string key, string label, uint textColor)
     {
         float scale = Math.Max(0.75f, ui.Scale);
@@ -1237,11 +1213,14 @@ public sealed class ServerFiltersClientMod : IClientMod
         _art?.LoadNext(dispH >= 1440f || dispW >= 2560f);
         if (!_panelOpen)
         {
+            _gameCursor.Restore();
             _focusablesThisFrame.Clear();
             _activateThisFrame = false;
             _pendingActivate = false;
             return;
         }
+        if (_art is { Ready: true }) _gameCursor.Hide();
+        else _gameCursor.Restore();
 
         float maxWinW = Math.Max(240f, dispW - 16f);
         float maxWinH = Math.Max(240f, dispH - 16f);
@@ -1299,10 +1278,15 @@ public sealed class ServerFiltersClientMod : IClientMod
                     frameW = winSize.X;
                     frameH = winSize.Y;
                 }
-                float contentW = ui.GetContentRegionAvail().X;
-                if (DrawPanelTitleBar(ui, s, contentW, dispW, dispH)) ClosePanel();
+                float winW = frameW > 1f ? frameW : panelW;
+                ui.SetCursorPosX(0f);
+                ui.SetCursorPosY(0f);
+                if (DrawPanelTitleBar(ui, s, winW, dispW, dispH, out float titleH)) ClosePanel();
                 if (_panelOpen)
                 {
+                    ui.SetCursorPosX(14f * s);
+                    ui.SetCursorPosY(titleH + (6f * s));
+                    float contentW = ui.GetContentRegionAvail().X;
                     DrawPanelHeader(ui, ctx, s, contentW);
                     float footerH = 28f * s;
                     ui.BeginChild("##serverfilters_body", 0f, -footerH, OverlayChildFlags.None,
@@ -1357,28 +1341,54 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.PopStyleVar(theme.Vars);
             ui.PopStyleColor(theme.Colors);
         }
+        if (_panelOpen && _art is { Ready: true }) DrawCustomCursor(ui, ctx, s);
     }
 
-    bool DrawPanelTitleBar(IOverlayDraw ui, float s, float contentW, float dispW, float dispH)
+    void DrawCustomCursor(IOverlayDraw ui, IClientContext ctx, float s)
     {
-        float titleH = MathF.Min(68f * s, MathF.Max(42f * s, contentW / 7.8f));
-        float closeW = 32f * s;
-        float titleW = Math.Max(80f * s, contentW - closeW - (6f * s));
+        try
+        {
+            (int X, int Y) mouse = ctx.Game.Input.MousePosition;
+            CameraState cam = ctx.Game.Camera.GetState();
+            float vw = cam.ViewportWidth > 1f ? cam.ViewportWidth : ui.State.DisplayWidth;
+            float vh = cam.ViewportHeight > 1f ? cam.ViewportHeight : ui.State.DisplayHeight;
+            float scaleX = ui.State.DisplayWidth / MathF.Max(1f, vw);
+            float scaleY = ui.State.DisplayHeight / MathF.Max(1f, vh);
+            float mx = mouse.X * scaleX;
+            float my = mouse.Y * scaleY;
+            float side = MathF.Max(24f, 32f * s);
+            ui.BeginScreenDraw(OverlayDrawLayer.Foreground);
+            try { _art!.Draw(ui, "FakeCursor", mx, my, mx + side, my + side); }
+            finally { ui.EndScreenDraw(); }
+        }
+        catch
+        {
+            _gameCursor.Restore();
+        }
+    }
+
+    bool DrawPanelTitleBar(IOverlayDraw ui, float s, float winW, float dispW, float dispH,
+        out float titleH)
+    {
+        titleH = MathF.Min(84f * s, MathF.Max(56f * s, winW / 8.2f));
         const string title = "Server Filters";
         bool art = _art is { Ready: true };
-        ui.PushFont(TitleFont, 21f);
+        float closeSide = titleH * 0.42f;
+        float closeX = winW - closeSide - (10f * s);
+        float closeY = (titleH - closeSide) * 0.48f;
+        ui.PushFont(TitleFont, 22f);
         OverlayVec2 textSize = ui.CalcTextSize(title);
-        OverlayCanvasInput input = ui.BeginCanvas("serverfilters_titlebar", titleW, titleH, 0u);
+        OverlayCanvasInput input = ui.BeginCanvas("serverfilters_titlebar", winW, titleH, 0u);
         if (art)
         {
-            _art!.Draw(ui, "PanelTitleBar", 0f, 0f, titleW, titleH);
+            _art!.Draw(ui, "PanelTitleBar", 0f, 0f, winW, titleH);
         }
         else
         {
-            ui.CanvasRect(0f, 0f, titleW, titleH, PoeTitleActive, filled: true);
-            DrawPoeChamfer(ui, titleW, titleH, Math.Min(5f * s, titleH * 0.3f), PoeBorder, 1.4f);
+            ui.CanvasRect(0f, 0f, winW, titleH, PoeTitleActive, filled: true);
+            DrawPoeChamfer(ui, winW, titleH, Math.Min(5f * s, titleH * 0.3f), PoeBorder, 1.4f);
         }
-        float tx = MathF.Max(10f * s, (titleW - textSize.X) * 0.5f);
+        float tx = MathF.Max(10f * s, (winW - textSize.X) * 0.5f);
         float centerY = art ? titleH * 0.77f : titleH * 0.5f;
         float ty = MathF.Max(1f, centerY - textSize.Y * 0.5f);
         if (art)
@@ -1391,18 +1401,56 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.CanvasText(tx + 1f, ty + 1f, OverlayColors.Rgba(0, 0, 0, 170), title);
             ui.CanvasText(tx, ty, PoeGold, title);
         }
+        bool closeHover = input.IsHovered
+            && input.MouseX >= closeX && input.MouseX < closeX + closeSide
+            && input.MouseY >= closeY && input.MouseY < closeY + closeSide;
+        bool active = ui.IsItemActive();
+        OverlayCanvasInput closeInput = input with
+        {
+            IsHovered = closeHover,
+            LeftClicked = closeHover && input.LeftClicked,
+            RightClicked = false,
+            MiddleClicked = false,
+            DoubleClicked = false,
+        };
+        bool closeHeld = _armedButtonKey == "panel/close"
+            || (_armedButtonKey is null && closeInput.LeftClicked);
+        bool closeClicked = TrackPoePress(closeInput, "panel/close", active);
+        closeHeld = closeHeld && active;
+        _focusablesThisFrame.Add("panel/close");
+        bool closeFocused = _focusedKey == "panel/close";
+        bool hot = closeHover || closeHeld || closeFocused;
+        if (art)
+        {
+            _art!.Draw(ui, hot ? "ButtonCloseHover" : "ButtonCloseNormal",
+                closeX, closeY, closeX + closeSide, closeY + closeSide);
+        }
+        else
+        {
+            ui.CanvasRect(closeX, closeY, closeX + closeSide, closeY + closeSide,
+                hot ? OverlayColors.Rgba(100, 35, 26, 255) : OverlayColors.Rgba(40, 22, 16, 250),
+                filled: true);
+            float pad = closeSide * 0.28f;
+            uint ink = hot ? PoeWhite : PoeGold;
+            ui.CanvasLine(closeX + pad, closeY + pad, closeX + closeSide - pad, closeY + closeSide - pad,
+                ink, 1.6f);
+            ui.CanvasLine(closeX + closeSide - pad, closeY + pad, closeX + pad, closeY + closeSide - pad,
+                ink, 1.6f);
+        }
+        if (closeFocused)
+        {
+            ui.CanvasRect(closeX - 2f, closeY - 2f, closeX + closeSide + 2f, closeY + closeSide + 2f,
+                PoeGold, filled: false, 1.5f);
+        }
         ui.EndCanvas();
         ui.PopFont();
-        if (input.IsDragging)
+        if (closeFocused && _activateThisFrame) closeClicked = true;
+        if (input.IsDragging && _armedButtonKey != "panel/close" && !closeHover)
         {
             _panelX = Math.Clamp(_panelX + input.DragDeltaX, 0f, MathF.Max(0f, dispW - 180f * s));
             _panelY = Math.Clamp(_panelY + input.DragDeltaY, 0f, MathF.Max(0f, dispH - 48f * s));
         }
-        ui.SameLine(0f, 4f * s);
-        bool close = PoeIconButton(ui, "panel/close", closeW, titleH,
-            "ButtonCloseNormal", "ButtonCloseHover");
-        ui.Spacing();
-        return close;
+        return closeClicked;
     }
 
     void DrawPanelHeader(IOverlayDraw ui, IClientContext ctx, float s, float contentW)
@@ -1533,6 +1581,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             _customizingFilterId = entry.Id;
             _ruleDraft = "";
             _editingRuleIndex = -1;
+            _quickEditing = false;
             _ruleDraftNeedsSync = true;
         }
         EndPoeCard(ui);
@@ -1566,6 +1615,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             _customizingFilterId = null;
             _ruleDraft = "";
             _editingRuleIndex = -1;
+            _quickEditing = false;
             _ruleDraftNeedsSync = true;
         }
         PoeChip(ui, entry.Id + "/custom-id", TruncateDisplay(entry.Id, 28), PoeGoldDim);
@@ -1605,6 +1655,8 @@ public sealed class ServerFiltersClientMod : IClientMod
                     _editingRuleIndex = i;
                     _ruleDraft = rule.Text;
                     _ruleDraftNeedsSync = true;
+                    _quickEditing = TryParseQuickRule(rule.Text, out QuickRuleFields fields);
+                    if (_quickEditing) ApplyQuickRuleFields(fields);
                 }
                 ui.SameLine(0f, 4f * s);
                 if (PoeSmallButton(ui, "Delete", ruleKey + "delete", PoeButtonKind.Danger))
@@ -1614,6 +1666,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                     if (_editingRuleIndex == i)
                     {
                         _editingRuleIndex = -1;
+                        _quickEditing = false;
                         _ruleDraft = "";
                         _ruleDraftNeedsSync = true;
                     }
@@ -1625,9 +1678,23 @@ public sealed class ServerFiltersClientMod : IClientMod
                     ui.PopId();
                     break;
                 }
+                ui.SameLine(0f, 4f * s);
+                if (PoeSmallButton(ui, "Up", ruleKey + "up") && i > 0)
+                {
+                    MoveRule(custom, entry.Id, i, -1);
+                    ui.PopId();
+                    break;
+                }
+                ui.SameLine(0f, 4f * s);
+                if (PoeSmallButton(ui, "Down", ruleKey + "down") && i < count - 1)
+                {
+                    MoveRule(custom, entry.Id, i, 1);
+                    ui.PopId();
+                    break;
+                }
                 ui.PopId();
                 ui.SameLine(0f, 10f * s);
-                string preview = FirstRuleLinePreview(rule, 38);
+                string preview = FirstRuleLinePreview(rule, 30);
                 ui.TextColored(enabled ? PoeText : PoeMuted, $"#{i + 1}  {preview}");
                 if (i < count - 1) ui.Separator();
             }
@@ -1668,6 +1735,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 SaveCustomizations();
                 _ruleDraft = "";
                 _editingRuleIndex = -1;
+                _quickEditing = false;
                 _ruleDraftNeedsSync = true;
                 RerenderFilter(entry.Id);
             }
@@ -1677,6 +1745,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             _ruleDraft = "";
             _editingRuleIndex = -1;
+            _quickEditing = false;
             _ruleDraftNeedsSync = true;
         }
         ui.SameLine(0f, 8f * s);
@@ -1686,13 +1755,136 @@ public sealed class ServerFiltersClientMod : IClientMod
             SaveCustomizations();
             _ruleDraft = "";
             _editingRuleIndex = -1;
+            _quickEditing = false;
             _ruleDraftNeedsSync = true;
             RerenderFilter(entry.Id);
         }
     }
 
+    void MoveRule(FilterCustomization custom, string filterId, int index, int delta)
+    {
+        int target = index + delta;
+        if (target < 0 || target >= custom.Rules.Count) return;
+        (custom.Rules[index], custom.Rules[target]) = (custom.Rules[target], custom.Rules[index]);
+        if (_editingRuleIndex == index) _editingRuleIndex = target;
+        else if (_editingRuleIndex == target) _editingRuleIndex = index;
+        SaveCustomizations();
+        RerenderFilter(filterId);
+    }
+
     static string QuickNum(int value) =>
         value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    static bool HasKeyword(string line, string keyword, out string rest)
+    {
+        rest = "";
+        if (!line.StartsWith(keyword, StringComparison.OrdinalIgnoreCase)) return false;
+        if (line.Length > keyword.Length && !char.IsWhiteSpace(line[keyword.Length])) return false;
+        rest = line[keyword.Length..].Trim();
+        return true;
+    }
+
+    static bool TryMin(string prefix, string line, out int value)
+    {
+        value = 0;
+        if (!line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
+        return int.TryParse(line[prefix.Length..].Trim(), out value) && value >= 0;
+    }
+
+    static bool ParseFail(out QuickRuleFields fields)
+    {
+        fields = default;
+        return false;
+    }
+
+    bool TryParseQuickRule(string text, out QuickRuleFields fields)
+    {
+        bool hide = false, action = false, corrupted = false;
+        int classIndex = 0, rarity = 0, ilevelOp = 0, ilevel = 70;
+        int quality = 0, sockets = 0, links = 0, stack = 0;
+        string baseName = "";
+        foreach (string raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0) continue;
+            if (!action)
+            {
+                if (line.Equals("Hide", StringComparison.OrdinalIgnoreCase))
+                {
+                    hide = true;
+                    action = true;
+                    continue;
+                }
+                if (line.Equals("Show", StringComparison.OrdinalIgnoreCase))
+                {
+                    hide = false;
+                    action = true;
+                    continue;
+                }
+                return ParseFail(out fields);
+            }
+            if (HasKeyword(line, "Class", out string value))
+            {
+                if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
+                    return ParseFail(out fields);
+                int idx = Array.FindIndex(QuickClasses,
+                    c => string.Equals(c, value[1..^1], StringComparison.OrdinalIgnoreCase));
+                if (idx <= 0) return ParseFail(out fields);
+                classIndex = idx;
+            }
+            else if (HasKeyword(line, "BaseType", out value))
+            {
+                if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
+                    return ParseFail(out fields);
+                baseName = value[1..^1];
+            }
+            else if (HasKeyword(line, "Rarity", out value))
+            {
+                string cond = "Rarity " + value;
+                int idx = Array.FindIndex(QuickRarityConditions,
+                    c => string.Equals(c, cond, StringComparison.OrdinalIgnoreCase));
+                if (idx < 0) return ParseFail(out fields);
+                rarity = idx;
+            }
+            else if (HasKeyword(line, "ItemLevel", out value))
+            {
+                string[] parts = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 2 || !int.TryParse(parts[1], out int lvl) || lvl < 0 || lvl > 100)
+                    return ParseFail(out fields);
+                int op = Array.FindIndex(QuickItemLevelOps,
+                    o => o.Length > 0 && o.Equals(parts[0], StringComparison.Ordinal));
+                if (op <= 0) return ParseFail(out fields);
+                ilevelOp = op;
+                ilevel = lvl;
+            }
+            else if (TryMin("Quality >=", line, out int n)) quality = Math.Clamp(n, 0, 100);
+            else if (TryMin("Sockets >=", line, out n)) sockets = Math.Clamp(n, 0, 6);
+            else if (TryMin("LinkedSockets >=", line, out n)) links = Math.Clamp(n, 0, 6);
+            else if (TryMin("StackSize >=", line, out n)) stack = Math.Clamp(n, 0, 999);
+            else if (line.Equals("Corrupted True", StringComparison.OrdinalIgnoreCase)) corrupted = true;
+            else return ParseFail(out fields);
+        }
+        if (!action || (classIndex == 0 && baseName.Length == 0))
+            return ParseFail(out fields);
+        fields = new QuickRuleFields(hide, classIndex, rarity, baseName, ilevelOp, ilevel,
+            quality, sockets, links, stack, corrupted);
+        return true;
+    }
+
+    void ApplyQuickRuleFields(QuickRuleFields fields)
+    {
+        _quickHide = fields.Hide;
+        _quickClassIndex = fields.ClassIndex;
+        _quickRarityIndex = fields.RarityIndex;
+        _quickBase = fields.Base;
+        _quickItemLevelOp = fields.ItemLevelOp;
+        _quickItemLevel = fields.ItemLevel == 0 ? 70 : fields.ItemLevel;
+        _quickQuality = fields.Quality;
+        _quickSockets = fields.Sockets;
+        _quickLinks = fields.Links;
+        _quickStack = fields.Stack;
+        _quickCorrupted = fields.Corrupted;
+    }
 
     static void AppendRuleCondition(StringBuilder sb, string condition)
     {
@@ -1756,10 +1948,18 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawQuickRuleBuilder(IOverlayDraw ui, FilterSummary entry, float s)
     {
+        bool editingQuick = _quickEditing && _editingRuleIndex >= 0;
         ui.PushFont(TitleFont, 14f);
-        ui.TextColored(PoeOrange, "QUICK RULE");
+        ui.TextColored(PoeOrange, editingQuick ? $"EDIT QUICK RULE #{_editingRuleIndex + 1}" : "QUICK RULE");
         ui.PopFont();
-        ui.TextDisabled("Pick an action and conditions; no filter syntax needed.");
+        ui.TextDisabled(editingQuick
+            ? "Change with buttons or fields, then press Update."
+            : "Pick an action and conditions; no filter syntax needed.");
+        if (_editingRuleIndex >= 0 && !editingQuick)
+        {
+            ui.TextColored(PoeWarn,
+                $"Rule #{_editingRuleIndex + 1} uses advanced syntax: edit it in RAW below, or add a new quick rule.");
+        }
 
         string key = entry.Id + "/quick/";
         if (PoeButton(ui, "HIDE", key + "hide", 74f * s, 26f * s,
@@ -1834,8 +2034,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         string rarityCondition = QuickRarityConditions[rarityIndex];
         string preview = QuickRulePreviewText(itemClass, rarityCondition);
         ui.TextColored(PoeText, TruncateDisplay(preview, 110));
-        if (PoeButton(ui, "ADD QUICK RULE", key + "add", 170f * s, 28f * s,
-                PoeButtonKind.Primary))
+        if (PoeButton(ui, editingQuick ? "UPDATE QUICK RULE" : "ADD QUICK RULE", key + "add",
+                184f * s, 28f * s, PoeButtonKind.Primary))
         {
             if (QuickTargetCondition(itemClass).Length == 0)
             {
@@ -1844,14 +2044,33 @@ public sealed class ServerFiltersClientMod : IClientMod
             else
             {
                 FilterCustomization target = _customizations!.GetOrCreate(entry.Id);
-                if (_editingRuleIndex >= 0) _editingRuleIndex++;
-                target.Rules.Insert(0, new UserFilterRule
+                string ruleText = BuildQuickRuleText(itemClass, rarityCondition);
+                if (editingQuick && _editingRuleIndex < target.Rules.Count)
                 {
-                    Text = BuildQuickRuleText(itemClass, rarityCondition),
-                    Enabled = true,
-                });
+                    target.Rules[_editingRuleIndex].Text = ruleText;
+                    _editingRuleIndex = -1;
+                    _quickEditing = false;
+                    _ruleDraft = "";
+                    _ruleDraftNeedsSync = true;
+                }
+                else
+                {
+                    if (_editingRuleIndex >= 0) _editingRuleIndex++;
+                    target.Rules.Insert(0, new UserFilterRule { Text = ruleText, Enabled = true });
+                }
                 SaveCustomizations();
                 RerenderFilter(entry.Id);
+            }
+        }
+        if (editingQuick)
+        {
+            ui.SameLine(0f, 8f * s);
+            if (PoeButton(ui, "CANCEL EDIT", key + "cancel", 116f * s, 28f * s))
+            {
+                _editingRuleIndex = -1;
+                _quickEditing = false;
+                _ruleDraft = "";
+                _ruleDraftNeedsSync = true;
             }
         }
     }
