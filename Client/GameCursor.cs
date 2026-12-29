@@ -19,6 +19,12 @@ sealed class GameCursor
     [DllImport("user32.dll")]
     static extern IntPtr SetCursor(IntPtr cursor);
 
+    [DllImport("user32.dll")]
+    static extern int ShowCursor(bool show);
+
+    // 16 px per ratio unit at the 1600-high UI base, calibrated on 4K against the game's own cursor.
+    const float BaseCursorPx = 17.3f;
+
     static readonly uint[] CrcTable = BuildCrcTable();
 
     CursorTex _default, _click, _hover;
@@ -30,6 +36,8 @@ sealed class GameCursor
     float _configRatio = 2f;
     int _frames;
     bool _loaded;
+    bool _displayHidden;
+    int _hideBalance;
 
     public bool Ready => _default.Handle.IsValid;
     public float Scale { get; private set; } = 1f;
@@ -120,15 +128,15 @@ sealed class GameCursor
             _hover = _default.Handle.IsValid ? LoadState(ctx, "Default", "_Hover") : default;
         }
         // mouse_cursor_size is the Ratio column of MouseCursorSizeSettings (1.5 / 2.0 / 4.0).
-        // The game renders the cursor at Ratio * 16 px at the 2560x1600 UI base resolution and scales
-        // it with the display height (the overlay UI scale is unrelated to it).
+        // The game renders the cursor relative to the 2560x1600 UI base resolution and scales it
+        // with the display height (the overlay UI scale is unrelated to it).
         Scale = _default.Handle.IsValid
-            ? Math.Clamp(_configRatio, 0.5f, 8f) * 16f / MathF.Max(1f, _default.Width)
+            ? Math.Clamp(_configRatio, 0.5f, 8f) * BaseCursorPx / MathF.Max(1f, _default.Width)
             : 1f;
         if (_default.Handle.IsValid)
         {
             ctx.Logger.Info($"cursor art: {_cursorName} ratio {_configRatio:0.##}"
-                + $" {_default.Width}x{_default.Height} target {_configRatio * 16f:0}px@1600"
+                + $" {_default.Width}x{_default.Height} target {_configRatio * BaseCursorPx:0.#}px@1600"
                 + $" hover={_hover.Handle.IsValid} click={_click.Handle.IsValid}");
         }
         else
@@ -274,6 +282,7 @@ sealed class GameCursor
 
     public void Dispose(IClientContext? ctx)
     {
+        Restore();
         if (ctx is not null) DisposeTextures(ctx);
         else _default = _click = _hover = default;
         _loaded = false;
@@ -282,7 +291,23 @@ sealed class GameCursor
     public void Hide()
     {
         if (!OperatingSystem.IsWindows()) return;
-        try { SetCursor(IntPtr.Zero); }
+        try
+        {
+            if (!_displayHidden)
+            {
+                // ImGui/WndProc keeps resetting the Windows cursor to the arrow between frames;
+                // lowering the display count keeps it hidden until the panel closes.
+                int count = ShowCursor(false);
+                _hideBalance = 1;
+                while (count >= 0)
+                {
+                    count = ShowCursor(false);
+                    _hideBalance++;
+                }
+                _displayHidden = true;
+            }
+            SetCursor(IntPtr.Zero);
+        }
         catch
         {
         }
@@ -290,6 +315,19 @@ sealed class GameCursor
 
     public void Restore()
     {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            if (_displayHidden)
+            {
+                for (int i = 0; i < _hideBalance; i++) ShowCursor(true);
+                _hideBalance = 0;
+                _displayHidden = false;
+            }
+        }
+        catch
+        {
+        }
     }
 
     static uint[] BuildCrcTable()
