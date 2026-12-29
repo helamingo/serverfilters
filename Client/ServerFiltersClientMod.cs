@@ -868,15 +868,17 @@ public sealed class ServerFiltersClientMod : IClientMod
         float s = Math.Max(0.75f, ui.Scale);
         float dispW = ui.State.DisplayWidth > 100f ? ui.State.DisplayWidth : 1600f;
         float dispH = ui.State.DisplayHeight > 100f ? ui.State.DisplayHeight : 900f;
+        float maxWinW = Math.Max(240f, dispW - 16f);
+        float maxWinH = Math.Max(240f, dispH - 16f);
         float panelW = Math.Clamp(dispW * 0.34f, 700f * s, 880f * s);
-        float panelH = Math.Clamp(dispH * 0.82f, 660f * s, 900f * s);
-        panelW = Math.Min(panelW, Math.Max(520f * s, dispW - 24f));
-        panelH = Math.Min(panelH, Math.Max(460f * s, dispH - 24f));
+        float panelH = Math.Clamp(dispH * 0.86f, 660f * s, 900f * s);
+        panelW = Math.Min(panelW, Math.Max(240f, dispW - 24f));
+        panelH = Math.Min(panelH, Math.Max(240f, dispH - 24f));
 
         ui.SetNextWindowPos((dispW - panelW) * 0.5f, (dispH - panelH) * 0.5f, OverlayCond.FirstUseEver);
         ui.SetNextWindowSize(panelW, panelH, OverlayCond.FirstUseEver);
-        ui.SetNextWindowSizeConstraints(620f * s, 520f * s,
-            Math.Max(620f * s, dispW - 16f), Math.Max(520f * s, dispH - 16f));
+        ui.SetNextWindowSizeConstraints(
+            Math.Min(620f * s, maxWinW), Math.Min(520f * s, maxWinH), maxWinW, maxWinH);
 
         var theme = PushPoeTheme(ui, s);
         try
@@ -926,7 +928,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
         ui.Spacing();
         const string title = "SERVER FILTERS";
-        ui.PushFont(OverlayFontHandle.Default, 24f * s);
+        ui.PushFont(OverlayFontHandle.Default, 24f);
         float titleW = ui.CalcTextSize(title).X;
         ui.SetCursorPosX(padX + Math.Max(0f, (contentW - titleW) * 0.5f));
         ui.TextColored(PoeGold, title);
@@ -947,7 +949,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawFiltersSection(IOverlayDraw ui, IClientContext ctx, float s)
     {
-        ui.PushFont(OverlayFontHandle.Default, 15f * s);
+        ui.PushFont(OverlayFontHandle.Default, 15f);
         ui.TextColored(PoeOrange, "AVAILABLE FILTERS");
         ui.PopFont();
         ui.SameLine(0f, 8f * s);
@@ -1003,19 +1005,20 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
 
         string description = TruncateDisplay(entry.Description, 150);
-        float cardH = (description.Length > 0 ? 112f : 86f) * s;
+        float innerW = Math.Max(120f, ui.GetContentRegionAvail().X - 28f * s);
+        float descH = description.Length > 0 ? ui.CalcTextSize(description, innerW).Y : 0f;
+        float cardH = 106f * s + descH;
         bool selected = _customizingFilterId == entry.Id;
         BeginPoeCard(ui, $"##filter_card_{entry.Id}", cardH, s,
             highlight: selected, subscribed: subscribed);
 
-        ui.PushFont(OverlayFontHandle.Default, 15f * s);
+        ui.PushFont(OverlayFontHandle.Default, 15f);
         ui.TextColored(selected ? PoeOrange : (subscribed ? PoeGold : PoeText),
-            TruncateDisplay(entry.Name, 56));
+            TruncateDisplay(entry.Name, 52));
         ui.PopFont();
         ui.SameLine(0f, 8f * s);
-        ui.BadgeChip($"v{TruncateDisplay(entry.Version, 12)}", PoeChipBg, PoeGoldDim);
-        ui.SameLine(0f, 6f * s);
-        ui.TextDisabled($"[{entry.Id}]");
+        ui.BadgeChip($"v{TruncateDisplay(entry.Version, 10)}", PoeChipBg, PoeGoldDim);
+        ui.TextDisabled($"[{TruncateDisplay(entry.Id, 24)}]");
         ui.SameLine(0f, 8f * s);
         ui.BadgeChip(stateText, stateBg, stateFg);
         if (upToDate && ruleCount > 0)
@@ -1047,7 +1050,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawCustomizationHint(IOverlayDraw ui, float s)
     {
-        ui.PushFont(OverlayFontHandle.Default, 15f * s);
+        ui.PushFont(OverlayFontHandle.Default, 15f);
         ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
         ui.PopFont();
         ui.Separator();
@@ -1063,14 +1066,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         FilterCustomization? custom = _customizations?.Get(entry.Id);
         int count = custom?.Rules.Count ?? 0;
 
-        ui.PushFont(OverlayFontHandle.Default, 15f * s);
+        ui.PushFont(OverlayFontHandle.Default, 15f);
         ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
         ui.PopFont();
-        ui.SameLine(0f, 8f * s);
-        ui.BadgeChip(entry.Id, PoeChipBg, PoeGoldDim);
-        ui.SameLine(0f, 6f * s);
-        ui.TextColored(PoeGold, TruncateDisplay(entry.Name, 48));
-        ui.SameLine(0f, 14f * s);
+        ui.SameLine(0f, 10f * s);
         if (PoeButton(ui, "CLOSE", 76f * s, 26f * s))
         {
             _customizingFilterId = null;
@@ -1078,10 +1077,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             _editingRuleIndex = -1;
             _ruleDraftNeedsSync = true;
         }
+        ui.BadgeChip(TruncateDisplay(entry.Id, 28), PoeChipBg, PoeGoldDim);
+        ui.SameLine(0f, 6f * s);
+        ui.TextColored(PoeGold, TruncateDisplay(entry.Name, 42));
         ui.TextWrapped("Your rules are prepended to server content. First matching rule wins; "
             + "they survive every server update.", PoeMuted);
 
-        ui.PushFont(OverlayFontHandle.Default, 14f * s);
+        ui.PushFont(OverlayFontHandle.Default, 14f);
         ui.TextColored(PoeOrange, $"YOUR RULES ({count})");
         ui.PopFont();
         if (count == 0 || custom is null)
