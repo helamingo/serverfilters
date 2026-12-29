@@ -120,15 +120,15 @@ sealed class GameCursor
             _hover = _default.Handle.IsValid ? LoadState(ctx, "Default", "_Hover") : default;
         }
         // mouse_cursor_size is the Ratio column of MouseCursorSizeSettings (1.5 / 2.0 / 4.0).
-        // The native cursor bitmap is authored at 128 px for ratio 4.0, so one ratio unit is 32 px;
-        // the size is absolute (not multiplied by the overlay UI scale).
+        // The game renders the cursor at Ratio * 16 px at the 2560x1600 UI base resolution and scales
+        // it with the display height (the overlay UI scale is unrelated to it).
         Scale = _default.Handle.IsValid
-            ? Math.Clamp(_configRatio, 0.5f, 8f) * 32f / MathF.Max(1f, _default.Width)
+            ? Math.Clamp(_configRatio, 0.5f, 8f) * 16f / MathF.Max(1f, _default.Width)
             : 1f;
         if (_default.Handle.IsValid)
         {
             ctx.Logger.Info($"cursor art: {_cursorName} ratio {_configRatio:0.##}"
-                + $" {_default.Width}x{_default.Height} target {_configRatio * 32f:0}px"
+                + $" {_default.Width}x{_default.Height} target {_configRatio * 16f:0}px@1600"
                 + $" hover={_hover.Handle.IsValid} click={_click.Handle.IsValid}");
         }
         else
@@ -246,7 +246,10 @@ sealed class GameCursor
         float scaleY = ui.State.DisplayHeight / MathF.Max(1f, vh);
         float mx = mouse.X * scaleX;
         float my = mouse.Y * scaleY;
-        float k = Scale;
+        float screenH = ui.State.DisplayHeight > 1f
+            ? ui.State.DisplayHeight
+            : (vh > 1f ? vh : 1600f);
+        float k = Scale * (screenH / 1600f);
         float w = _default.Width * k;
         float h = _default.Height * k;
         ui.BeginScreenDraw(OverlayDrawLayer.Foreground);
