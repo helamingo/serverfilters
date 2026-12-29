@@ -20,9 +20,11 @@ files. Server updates are picked up on the next sync and the active filter is re
 - `/filter sync` — ask the server to push the catalog and subscription state again.
 - `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters,
   subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
-  every server update. Buttons and the rule toggle are drawn with the game's own UI sprites loaded from the
-  player's client at runtime (nothing is shipped with the mod); the rest of the panel uses custom overlay
-  styling, and if those sheets are unavailable the panel draws its own bronze chamfered canvas buttons.
+  every server update. The Customize section includes a Quick Rule builder (Hide/Show, item class,
+  rarity) as well as a raw PoE-syntax editor. Buttons, the rule checkbox, and chips are drawn with the
+  game's own UI sprites and Fontin fonts loaded from the player's client at runtime (nothing is shipped
+  with the mod); the rest of the panel uses custom overlay styling, and if those sheets are unavailable the
+  panel draws its own bronze chamfered canvas buttons.
 
 ## Build and check
 

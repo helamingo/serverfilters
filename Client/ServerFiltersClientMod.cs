@@ -22,6 +22,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     const string BaseFolderName = "base";
     const int MaxFileNameLength = 96;
     const string ToggleKeybindId = "serverfilters.toggle_panel";
+    const string BodyFontPath = "Art/2DArt/Fonts/Fontin-Regular.ttf";
+    const string TitleFontPath = "Art/2DArt/Fonts/Fontin-SmallCaps.ttf";
 
     enum PoeButtonKind { Neutral, Primary, Danger }
 
@@ -55,16 +57,42 @@ public sealed class ServerFiltersClientMod : IClientMod
     static readonly uint PoeText = OverlayColors.Rgba(232, 214, 188, 255);
     static readonly uint PoeMuted = OverlayColors.Rgba(158, 134, 106, 255);
     static readonly uint PoeOk = OverlayColors.Rgba(146, 190, 120, 255);
-    static readonly uint PoeOkBg = OverlayColors.Rgba(30, 44, 23, 235);
     static readonly uint PoeWarn = OverlayColors.Rgba(238, 184, 92, 255);
-    static readonly uint PoeWarnBg = OverlayColors.Rgba(68, 43, 20, 235);
     static readonly uint PoeChipBg = OverlayColors.Rgba(32, 20, 16, 245);
     static readonly uint PoeCardBg = OverlayColors.Rgba(21, 12, 9, 248);
     static readonly uint PoeCardSelectedBg = OverlayColors.Rgba(34, 19, 12, 250);
     static readonly uint PoeCardBorder = OverlayColors.Rgba(88, 58, 30, 215);
 
+    static readonly string[] QuickClasses =
+    [
+        "One Hand Swords", "Two Hand Swords", "Thrusting One Hand Swords",
+        "One Hand Axes", "Two Hand Axes",
+        "One Hand Maces", "Two Hand Maces",
+        "Sceptres", "Daggers", "Claws", "Wands", "Staves", "Bows",
+        "Quivers", "Shields",
+        "Helmets", "Body Armours", "Gloves", "Boots",
+        "Belts", "Amulets", "Rings", "Jewels",
+        "Life Flasks", "Mana Flasks", "Utility Flasks",
+        "Skill Gems", "Support Gems",
+        "Divination Cards", "Currency", "Maps", "Omen",
+    ];
+
+    static readonly string[] QuickRarityLabels =
+    [
+        "Any rarity", "Normal only", "Magic only", "Rare only", "Unique only",
+        "Normal or Magic", "Rare or Unique",
+    ];
+
+    static readonly string[] QuickRarityConditions =
+    [
+        "", "Rarity Normal", "Rarity Magic", "Rarity Rare", "Rarity Unique",
+        "Rarity <= Magic", "Rarity >= Rare",
+    ];
+
     IClientContext? _ctx;
     PoeGameArt? _art;
+    OverlayFontHandle _bodyFont;
+    OverlayFontHandle _titleFont;
     LocalFilterStateStore? _store;
     CustomizationStore? _customizations;
     string _dataDirectory = "";
@@ -82,6 +110,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _ruleDraftNeedsSync;
     string? _armedButtonKey;
     readonly HashSet<string> _buttonsSeenThisFrame = new(StringComparer.Ordinal);
+    bool _quickHide = true;
+    int _quickClassIndex;
+    int _quickRarityIndex;
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -104,6 +135,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _ctx = context;
         _unloading = false;
         _art = new PoeGameArt(context.Game.Overlay, message => context.Logger.Warn(message));
+        LoadPoeFonts(context);
         _dataDirectory = context.ModDataDirectory;
         if (string.IsNullOrWhiteSpace(_dataDirectory))
             _dataDirectory = Path.Combine(
@@ -153,6 +185,29 @@ public sealed class ServerFiltersClientMod : IClientMod
         context.Logger.Info("Server Filters client loaded.");
     }
 
+    void LoadPoeFonts(IClientContext context)
+    {
+        try
+        {
+            _bodyFont = context.Game.Overlay.LoadFontFromFile(BodyFontPath, 32f);
+        }
+        catch (Exception e)
+        {
+            context.Logger.Warn($"loading game font {BodyFontPath} failed: {e.Message}");
+        }
+        try
+        {
+            _titleFont = context.Game.Overlay.LoadFontFromFile(TitleFontPath, 32f);
+        }
+        catch (Exception e)
+        {
+            context.Logger.Warn($"loading game font {TitleFontPath} failed: {e.Message}");
+        }
+    }
+
+    OverlayFontHandle BodyFont => _bodyFont.IsValid ? _bodyFont : OverlayFontHandle.Default;
+    OverlayFontHandle TitleFont => _titleFont.IsValid ? _titleFont : BodyFont;
+
     public void Unload()
     {
         _unloading = true;
@@ -160,7 +215,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             _ctx.Net.HandshakeCompleted -= OnHandshakeCompleted;
             _ctx.Game.ItemFilter.FilterReloaded -= OnFilterReloaded;
+            if (_bodyFont.IsValid) _ctx.Game.Overlay.DestroyFont(_bodyFont);
+            if (_titleFont.IsValid) _ctx.Game.Overlay.DestroyFont(_titleFont);
         }
+        _bodyFont = default;
+        _titleFont = default;
         _ctx = null;
         _art = null;
         _catalog.Clear();
@@ -860,36 +919,61 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         float scale = Math.Max(0.75f, ui.Scale);
         OverlayVec2 textSize = ui.CalcTextSize(label);
-        float width = Math.Max(78f * scale, textSize.X + (34f * scale));
-        float height = Math.Max(24f * scale, textSize.Y + (10f * scale));
+        float box = MathF.Round(20f * scale);
+        float gap = 8f * scale;
+        float width = box + gap + textSize.X + (4f * scale);
+        float height = Math.Max(box + (4f * scale), textSize.Y + (8f * scale));
         OverlayCanvasInput input = ui.BeginCanvas("poe_chk_" + label, width, height, 0u);
         bool active = ui.IsItemActive();
         bool held = _armedButtonKey == key || (_armedButtonKey is null && input.LeftClicked);
         bool clicked = TrackPoePress(input, key, active);
         held = held && active;
+        float boxY = (height - box) * 0.5f;
         if (_art is { Ready: true })
         {
-            string bar = value ? "CheckBoxChecked2" : "CheckBoxUnchecked2";
-            uint tint = value || input.IsHovered || held ? 0xFFFFFFFFu : OverlayColors.Rgba(208, 192, 172, 255);
-            _art.Bar(ui, bar, 0f, 0f, width, height, tint);
+            string sprite = value ? "CheckBoxChecked" : "CheckBoxUnchecked";
+            uint tint = value || input.IsHovered || held
+                ? 0xFFFFFFFFu : OverlayColors.Rgba(205, 195, 180, 255);
+            _art.Draw(ui, sprite, 0f, boxY, box, boxY + box, tint);
         }
         else
         {
             uint fill = value ? OverlayColors.Rgba(180, 108, 36, 255) : OverlayColors.Rgba(28, 19, 15, 255);
             if (input.IsHovered || held)
                 fill = value ? OverlayColors.Rgba(216, 146, 58, 255) : OverlayColors.Rgba(48, 32, 22, 255);
-            float c = Math.Min(height * 0.30f, 5f * scale);
-            ui.CanvasRect(c, 0f, width - c, height, fill, filled: true);
-            ui.CanvasRect(0f, c, width, height - c, fill, filled: true);
-            DrawPoeChamfer(ui, width, height, c, value ? PoeGold : PoeBorder, 1.4f);
+            ui.CanvasRect(0f, boxY, box, boxY + box, fill, filled: true);
+            ui.CanvasRect(0f, boxY, box, boxY + box, value ? PoeGold : PoeBorder, filled: false, 1.4f);
         }
         uint textColor = value ? PoeWhite : (input.IsHovered || held ? PoeGold : PoeMuted);
-        float textX = Math.Max(4f * scale, (width - textSize.X) * 0.5f);
+        float textX = box + gap;
         float textY = Math.Max(1f * scale, (height - textSize.Y) * 0.5f);
         ui.CanvasText(textX + 1f, textY + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
         ui.CanvasText(textX, textY, textColor, label);
         ui.EndCanvas();
         return clicked;
+    }
+
+    void PoeChip(IOverlayDraw ui, string key, string label, uint textColor)
+    {
+        float scale = Math.Max(0.75f, ui.Scale);
+        OverlayVec2 textSize = ui.CalcTextSize(label);
+        float width = textSize.X + (16f * scale);
+        float height = Math.Max(20f * scale, textSize.Y + (6f * scale));
+        ui.BeginCanvas("poe_chip_" + key, width, height, 0u);
+        if (_art is { Ready: true })
+        {
+            _art.Chip(ui, 0f, 0f, width, height);
+        }
+        else
+        {
+            ui.CanvasRect(0f, 0f, width, height, PoeChipBg, filled: true);
+            ui.CanvasRect(0f, 0f, width, height, PoeBorder, filled: false, 1f);
+        }
+        float textX = Math.Max(2f * scale, (width - textSize.X) * 0.5f);
+        float textY = Math.Max(1f * scale, (height - textSize.Y) * 0.5f);
+        ui.CanvasText(textX + 1f, textY + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
+        ui.CanvasText(textX, textY, textColor, label);
+        ui.EndCanvas();
     }
 
     static void DrawPoeButtonFrame(IOverlayDraw ui, float w, float h, float scale,
@@ -1035,6 +1119,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             Math.Min(620f * s, maxWinW), Math.Min(520f * s, maxWinH), maxWinW, maxWinH);
 
         var theme = PushPoeTheme(ui, s);
+        ui.PushFont(BodyFont, 14f);
         try
         {
             bool open = true;
@@ -1066,6 +1151,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         finally
         {
+            ui.PopFont();
             ui.PopStyleVar(theme.Vars);
             ui.PopStyleColor(theme.Colors);
         }
@@ -1077,16 +1163,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         float padX = 16f * s;
         ui.TextDisabled("LIBRARY");
         ui.SameLine(0f, 10f * s);
-        ui.BadgeChip(connected ? "BRIDGE ONLINE" : "BRIDGE CONNECTING",
-            connected ? PoeOkBg : PoeWarnBg, connected ? PoeOk : PoeWarn);
+        PoeChip(ui, "header/bridge", connected ? "BRIDGE ONLINE" : "BRIDGE CONNECTING",
+            connected ? PoeOk : PoeWarn);
         ui.SameLine(0f, 5f * s);
-        ui.BadgeChip($"{_subscribed.Count} SUBSCRIBED",
-            _subscribed.Count > 0 ? PoeOkBg : PoeChipBg,
+        PoeChip(ui, "header/subs", $"{_subscribed.Count} SUBSCRIBED",
             _subscribed.Count > 0 ? PoeOk : PoeMuted);
 
         ui.Spacing();
         const string title = "SERVER FILTERS";
-        ui.PushFont(OverlayFontHandle.Default, 24f);
+        ui.PushFont(TitleFont, 24f);
         float titleW = ui.CalcTextSize(title).X;
         ui.SetCursorPosX(padX + Math.Max(0f, (contentW - titleW) * 0.5f));
         ui.TextColored(PoeGold, title);
@@ -1107,7 +1192,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawFiltersSection(IOverlayDraw ui, IClientContext ctx, float s)
     {
-        ui.PushFont(OverlayFontHandle.Default, 15f);
+        ui.PushFont(TitleFont, 15f);
         ui.TextColored(PoeOrange, "AVAILABLE FILTERS");
         ui.PopFont();
         ui.SameLine(0f, 8f * s);
@@ -1139,12 +1224,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool upToDate = false;
         int ruleCount = _customizations?.Get(entry.Id)?.Rules.Count ?? 0;
         string stateText;
-        uint stateBg;
         uint stateFg;
         if (!subscribed)
         {
             stateText = "NOT SUBSCRIBED";
-            stateBg = PoeChipBg;
             stateFg = PoeMuted;
         }
         else if (_store is not null && _store.Items.TryGetValue(entry.Id, out LocalFilterState? local))
@@ -1152,37 +1235,36 @@ public sealed class ServerFiltersClientMod : IClientMod
             upToDate = string.Equals(local.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase)
                 && File.Exists(Path.Combine(filterFolder, local.FileName));
             stateText = upToDate ? "UP TO DATE" : "SYNCING...";
-            stateBg = upToDate ? PoeOkBg : PoeWarnBg;
             stateFg = upToDate ? PoeOk : PoeWarn;
         }
         else
         {
             stateText = "DOWNLOADING...";
-            stateBg = PoeWarnBg;
             stateFg = PoeWarn;
         }
 
         string description = TruncateDisplay(entry.Description, 150);
         float innerW = Math.Max(120f, ui.GetContentRegionAvail().X - 28f * s);
         float descH = description.Length > 0 ? ui.CalcTextSize(description, innerW).Y : 0f;
-        float cardH = 106f * s + descH;
+        float cardH = 128f * s + descH;
         bool selected = _customizingFilterId == entry.Id;
         BeginPoeCard(ui, $"##filter_card_{entry.Id}", cardH, s,
             highlight: selected, subscribed: subscribed);
 
-        ui.PushFont(OverlayFontHandle.Default, 15f);
+        ui.PushFont(TitleFont, 15f);
         ui.TextColored(selected ? PoeOrange : (subscribed ? PoeGold : PoeText),
             TruncateDisplay(entry.Name, 52));
         ui.PopFont();
         ui.SameLine(0f, 8f * s);
-        ui.BadgeChip($"v{TruncateDisplay(entry.Version, 10)}", PoeChipBg, PoeGoldDim);
+        PoeChip(ui, entry.Id + "/version", $"v{TruncateDisplay(entry.Version, 10)}", PoeGoldDim);
         ui.TextDisabled($"[{TruncateDisplay(entry.Id, 24)}]");
         ui.SameLine(0f, 8f * s);
-        ui.BadgeChip(stateText, stateBg, stateFg);
+        PoeChip(ui, entry.Id + "/state", stateText, stateFg);
         if (upToDate && ruleCount > 0)
         {
             ui.SameLine(0f, 5f * s);
-            ui.BadgeChip($"{ruleCount} RULE{(ruleCount == 1 ? "" : "S")}", PoeChipBg, PoeGoldDim);
+            PoeChip(ui, entry.Id + "/rules",
+                $"{ruleCount} RULE{(ruleCount == 1 ? "" : "S")}", PoeGoldDim);
         }
         if (description.Length > 0)
             ui.TextWrapped(description, PoeMuted);
@@ -1210,14 +1292,15 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawCustomizationHint(IOverlayDraw ui, float s)
     {
-        ui.PushFont(OverlayFontHandle.Default, 15f);
+        ui.PushFont(TitleFont, 15f);
         ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
         ui.PopFont();
         ui.Separator();
         BeginPoeCard(ui, "##custom_hint", 96f * s, s);
         ui.TextColored(PoeText, "Make the filter yours.");
-        ui.TextWrapped("Select CUSTOMIZE on a filter to add your own PoE rules. "
-            + "They stay in your local mod data and are re-applied after every server update.", PoeMuted);
+        ui.TextWrapped("Select CUSTOMIZE on a filter to add quick rules (hide swords, show currency, ...) "
+            + "or raw PoE syntax. They stay in your local mod data and are re-applied after every server update.",
+            PoeMuted);
         EndPoeCard(ui);
     }
 
@@ -1226,7 +1309,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         FilterCustomization? custom = _customizations?.Get(entry.Id);
         int count = custom?.Rules.Count ?? 0;
 
-        ui.PushFont(OverlayFontHandle.Default, 15f);
+        ui.PushFont(TitleFont, 15f);
         ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
         ui.PopFont();
         ui.SameLine(0f, 10f * s);
@@ -1237,13 +1320,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             _editingRuleIndex = -1;
             _ruleDraftNeedsSync = true;
         }
-        ui.BadgeChip(TruncateDisplay(entry.Id, 28), PoeChipBg, PoeGoldDim);
+        PoeChip(ui, entry.Id + "/custom-id", TruncateDisplay(entry.Id, 28), PoeGoldDim);
         ui.SameLine(0f, 6f * s);
         ui.TextColored(PoeGold, TruncateDisplay(entry.Name, 42));
         ui.TextWrapped("Your rules are prepended to server content. First matching rule wins; "
             + "they survive every server update.", PoeMuted);
 
-        ui.PushFont(OverlayFontHandle.Default, 14f);
+        ui.PushFont(TitleFont, 14f);
         ui.TextColored(PoeOrange, $"YOUR RULES ({count})");
         ui.PopFont();
         if (count == 0 || custom is null)
@@ -1304,8 +1387,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
 
         ui.Spacing();
+        DrawQuickRuleBuilder(ui, entry, s);
+        ui.Spacing();
         ui.TextColored(PoeOrange,
-            _editingRuleIndex >= 0 ? $"EDITING RULE #{_editingRuleIndex + 1}" : "NEW RULE");
+            _editingRuleIndex >= 0 ? $"EDITING RULE #{_editingRuleIndex + 1}" : "ADVANCED RULE (RAW)");
         ui.TextDisabled("PoE filter syntax. Example: Show / BaseType \"Chaos Orb\" / SetFontSize 50.");
         float inputW = Math.Max(220f, ui.GetContentRegionAvail().X);
         ui.PushStyleColor(OverlayStyleColor.FrameBg, OverlayColors.Rgba(11, 7, 6, 252));
@@ -1354,6 +1439,75 @@ public sealed class ServerFiltersClientMod : IClientMod
             _ruleDraft = "";
             _editingRuleIndex = -1;
             _ruleDraftNeedsSync = true;
+            RerenderFilter(entry.Id);
+        }
+    }
+
+    static string BuildQuickRule(bool hide, string itemClass, string rarityCondition)
+    {
+        var sb = new StringBuilder();
+        sb.Append(hide ? "Hide" : "Show");
+        sb.Append('\n');
+        sb.Append("    Class \"").Append(itemClass).Append('"');
+        if (rarityCondition.Length > 0)
+        {
+            sb.Append('\n');
+            sb.Append("    ").Append(rarityCondition);
+        }
+        return sb.ToString();
+    }
+
+    static string QuickRulePreview(bool hide, string itemClass, string rarityCondition) =>
+        (hide ? "Hide" : "Show") + "  |  Class \"" + itemClass + "\""
+        + (rarityCondition.Length > 0 ? "  |  " + rarityCondition : "");
+
+    void DrawQuickRuleBuilder(IOverlayDraw ui, FilterSummary entry, float s)
+    {
+        ui.PushFont(TitleFont, 14f);
+        ui.TextColored(PoeOrange, "QUICK RULE");
+        ui.PopFont();
+        ui.TextDisabled("Pick an action, class and rarity; no filter syntax needed.");
+
+        string key = entry.Id + "/quick/";
+        if (PoeButton(ui, "HIDE", key + "hide", 74f * s, 26f * s,
+                _quickHide ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
+            _quickHide = true;
+        ui.SameLine(0f, 6f * s);
+        if (PoeButton(ui, "SHOW", key + "show", 74f * s, 26f * s,
+                _quickHide ? PoeButtonKind.Neutral : PoeButtonKind.Primary))
+            _quickHide = false;
+        ui.SameLine(0f, 10f * s);
+        ui.TextDisabled(_quickHide ? "Hide matching items." : "Show matching items.");
+
+        int classIndex = Math.Clamp(_quickClassIndex, 0, QuickClasses.Length - 1);
+        int rarityIndex = Math.Clamp(_quickRarityIndex, 0, QuickRarityLabels.Length - 1);
+        ui.TextColored(PoeMuted, "Class");
+        ui.SameLine(0f, 6f * s);
+        ui.SetNextItemWidth(236f * s);
+        ui.Combo("##quick_class", ref classIndex, QuickClasses);
+        ui.SameLine(0f, 10f * s);
+        ui.TextColored(PoeMuted, "Rarity");
+        ui.SameLine(0f, 6f * s);
+        ui.SetNextItemWidth(150f * s);
+        ui.Combo("##quick_rarity", ref rarityIndex, QuickRarityLabels);
+        _quickClassIndex = classIndex;
+        _quickRarityIndex = rarityIndex;
+
+        string itemClass = QuickClasses[classIndex];
+        string rarityCondition = QuickRarityConditions[rarityIndex];
+        ui.TextColored(PoeText,
+            TruncateDisplay(QuickRulePreview(_quickHide, itemClass, rarityCondition), 96));
+        if (PoeButton(ui, "ADD QUICK RULE", key + "add", 170f * s, 28f * s,
+                PoeButtonKind.Primary))
+        {
+            FilterCustomization target = _customizations!.GetOrCreate(entry.Id);
+            if (_editingRuleIndex >= 0) _editingRuleIndex++;
+            target.Rules.Insert(0, new UserFilterRule
+            {
+                Text = BuildQuickRule(_quickHide, itemClass, rarityCondition),
+                Enabled = true,
+            });
+            SaveCustomizations();
             RerenderFilter(entry.Id);
         }
     }

@@ -22,12 +22,9 @@ sealed class PoeGameArt
         "ButtonGenericPressedLeft" => new(3, 823, 625, 32, 58),
         "ButtonGenericPressedMiddle" => new(3, 375, 641, 32, 58),
         "ButtonGenericPressedRight" => new(3, 748, 666, 31, 58),
-        "CheckBoxUnchecked2Left" => new(3, 450, 575, 32, 58),
-        "CheckBoxUnchecked2Middle" => new(3, 401, 575, 32, 58),
-        "CheckBoxUnchecked2Right" => new(3, 513, 574, 32, 58),
-        "CheckBoxChecked2Left" => new(3, 106, 576, 32, 58),
-        "CheckBoxChecked2Middle" => new(3, 57, 576, 32, 58),
-        "CheckBoxChecked2Right" => new(3, 8, 576, 32, 58),
+        "CheckBoxChecked" => new(3, 351, 400, 60, 60),
+        "CheckBoxUnchecked" => new(3, 558, 400, 60, 60),
+        "FourDropPanel" => new(1, 529, 1973, 32, 32),
         _ => throw new KeyNotFoundException($"unknown game UI sprite: {name}"),
     };
 
@@ -141,5 +138,20 @@ sealed class PoeGameArt
         if (bw > 2f * e) Draw(ui, name + "Middle", x0 + e, y0, x1 - e, y1, tint);
         Draw(ui, name + "Left", x0, y0, x0 + e, y1, tint);
         Draw(ui, name + "Right", x1 - e, y0, x1, y1, tint);
+    }
+
+    /// <summary>A small framed chip (a three-part slice of FourDropPanel), snapped to whole pixels.</summary>
+    public void Chip(IOverlayDraw ui, float x, float y, float w, float h,
+        uint tint = 0xFFFFFFFFu)
+    {
+        if (!Ready || w <= 0f || h <= 0f) return;
+        float x0 = MathF.Round(x), y0 = MathF.Round(y);
+        float x1 = MathF.Round(x + w), y1 = MathF.Round(y + h);
+        float bw = x1 - x0, bh = y1 - y0;
+        if (bw < 1f || bh < 1f) return;
+        float e = MathF.Min(MathF.Round(bw * 0.5f), 8f);
+        if (bw > 2f * e) Draw(ui, "FourDropPanel", x0 + e, y0, x1 - e, y1, tint, 0.25f, 0.75f);
+        Draw(ui, "FourDropPanel", x0, y0, x0 + e, y1, tint, 0f, 0.25f);
+        Draw(ui, "FourDropPanel", x1 - e, y0, x1, y1, tint, 0.75f, 1f);
     }
 }
