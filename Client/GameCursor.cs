@@ -22,8 +22,9 @@ sealed class GameCursor
     [DllImport("user32.dll")]
     static extern int ShowCursor(bool show);
 
-    // 16 px per ratio unit at the 1600-high UI base, calibrated on 4K against the game's own cursor.
-    const float BaseCursorPx = 17.3f;
+    // 16 px per ratio unit at a 1440-high display (24 px on 4K), matching the game's cursor scale.
+    const float BaseCursorPx = 16f;
+    const float BaseDisplayHeight = 1440f;
 
     static readonly uint[] CrcTable = BuildCrcTable();
 
@@ -128,15 +129,15 @@ sealed class GameCursor
             _hover = _default.Handle.IsValid ? LoadState(ctx, "Default", "_Hover") : default;
         }
         // mouse_cursor_size is the Ratio column of MouseCursorSizeSettings (1.5 / 2.0 / 4.0).
-        // The game renders the cursor relative to the 2560x1600 UI base resolution and scales it
-        // with the display height (the overlay UI scale is unrelated to it).
+        // The game scales the cursor with the display height relative to a 1440-high screen
+        // (the overlay UI scale is unrelated to it).
         Scale = _default.Handle.IsValid
             ? Math.Clamp(_configRatio, 0.5f, 8f) * BaseCursorPx / MathF.Max(1f, _default.Width)
             : 1f;
         if (_default.Handle.IsValid)
         {
             ctx.Logger.Info($"cursor art: {_cursorName} ratio {_configRatio:0.##}"
-                + $" {_default.Width}x{_default.Height} target {_configRatio * BaseCursorPx:0.#}px@1600"
+                + $" {_default.Width}x{_default.Height} target {_configRatio * BaseCursorPx:0.#}px@1440"
                 + $" hover={_hover.Handle.IsValid} click={_click.Handle.IsValid}");
         }
         else
@@ -257,7 +258,7 @@ sealed class GameCursor
         float screenH = ui.State.DisplayHeight > 1f
             ? ui.State.DisplayHeight
             : (vh > 1f ? vh : 1600f);
-        float k = Scale * (screenH / 1600f);
+        float k = Scale * (screenH / BaseDisplayHeight);
         float w = _default.Width * k;
         float h = _default.Height * k;
         ui.BeginScreenDraw(OverlayDrawLayer.Foreground);
