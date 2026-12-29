@@ -47,7 +47,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     static readonly uint PoeScrollGrab = OverlayColors.Rgba(92, 60, 30, 235);
     static readonly uint PoeScrollGrabHover = OverlayColors.Rgba(138, 92, 44, 255);
     static readonly uint PoeScrollGrabActive = OverlayColors.Rgba(172, 118, 56, 255);
-    static readonly uint PoeGold = OverlayColors.Rgba(238, 192, 112, 255);
+    static readonly uint PoeGold = OverlayColors.Rgba(244, 192, 118, 255);
     static readonly uint PoeWhite = OverlayColors.Rgba(255, 246, 228, 255);
     static readonly uint PoeGoldDim = OverlayColors.Rgba(182, 140, 82, 255);
     static readonly uint PoeOrange = OverlayColors.Rgba(236, 148, 58, 255);
@@ -80,6 +80,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     string _ruleDraft = "";
     int _editingRuleIndex = -1;
     bool _ruleDraftNeedsSync;
+    string? _armedButtonKey;
+    readonly HashSet<string> _buttonsSeenThisFrame = new(StringComparer.Ordinal);
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -170,6 +172,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         _ruleDraft = "";
         _editingRuleIndex = -1;
         _pendingRollback = null;
+        _armedButtonKey = null;
+        _buttonsSeenThisFrame.Clear();
     }
 
     void OnGameThread(Action action)
@@ -689,6 +693,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             return;
         }
         _panelOpen = !_panelOpen;
+        _armedButtonKey = null;
         if (_panelOpen) RequestSync();
     }
 
@@ -704,6 +709,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             return;
         }
         _panelOpen = true;
+        _armedButtonKey = null;
         RequestSync();
     }
 
@@ -776,31 +782,52 @@ public sealed class ServerFiltersClientMod : IClientMod
         return (colors, vars);
     }
 
-    bool PoeButton(IOverlayDraw ui, string label, float width, float height,
+    bool PoeButton(IOverlayDraw ui, string label, string key, float width, float height,
         PoeButtonKind kind = PoeButtonKind.Neutral) =>
-        PoeCanvasButton(ui, label, width, height, kind);
+        PoeCanvasButton(ui, label, key, width, height, kind);
 
-    bool PoeSmallButton(IOverlayDraw ui, string label,
+    bool PoeSmallButton(IOverlayDraw ui, string label, string key,
         PoeButtonKind kind = PoeButtonKind.Neutral)
     {
         float scale = Math.Max(0.75f, ui.Scale);
         OverlayVec2 text = ui.CalcTextSize(label);
         float width = text.X + (24f * scale);
         float height = Math.Max(24f * scale, text.Y + (10f * scale));
-        return PoeCanvasButton(ui, label, width, height, kind);
+        return PoeCanvasButton(ui, label, key, width, height, kind);
     }
 
-    bool PoeCanvasButton(IOverlayDraw ui, string label, float width, float height,
+    /// <summary>Arms on mouse-down and fires only on release while still hovered, so dragging off cancels.</summary>
+    bool TrackPoePress(OverlayCanvasInput input, string key, bool active)
+    {
+        _buttonsSeenThisFrame.Add(key);
+        if (_armedButtonKey == key)
+        {
+            if (active) return false;
+            _armedButtonKey = null;
+            return input.IsHovered;
+        }
+        if (_armedButtonKey is null && input.LeftClicked)
+            _armedButtonKey = key;
+        return false;
+    }
+
+    bool PoeCanvasButton(IOverlayDraw ui, string label, string key, float width, float height,
         PoeButtonKind kind)
     {
         float scale = Math.Max(0.75f, ui.Scale);
         OverlayVec2 textSize = ui.CalcTextSize(label);
         OverlayCanvasInput input = ui.BeginCanvas("poe_btn_" + label, width, height, 0u);
+        bool active = ui.IsItemActive();
+        bool held = _armedButtonKey == key || (_armedButtonKey is null && input.LeftClicked);
+        bool clicked = TrackPoePress(input, key, active);
+        held = held && active;
         bool art = _art is { Ready: true };
         uint textColor;
         if (art)
         {
-            string bar = input.IsHovered ? "ButtonGenericHover" : "ButtonGenericNormal";
+            string bar = held && _art!.Ready ? "ButtonGenericPressed"
+                : input.IsHovered && _art!.CanHover ? "ButtonGenericHover"
+                : "ButtonGenericNormal";
             uint tint = kind switch
             {
                 PoeButtonKind.Primary => OverlayColors.Rgba(255, 234, 190, 255),
@@ -808,12 +835,12 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _ => 0xFFFFFFFFu,
             };
             _art!.Bar(ui, bar, 0f, 0f, width, height, tint);
-            textColor = input.IsHovered ? PoeWhite
+            textColor = input.IsHovered || held ? PoeWhite
                 : (kind == PoeButtonKind.Danger ? OverlayColors.Rgba(250, 202, 164, 255) : PoeGold);
         }
         else
         {
-            DrawPoeButtonFrame(ui, width, height, scale, kind, input.IsHovered);
+            DrawPoeButtonFrame(ui, width, height, scale, kind, input.IsHovered || held);
             textColor = kind switch
             {
                 PoeButtonKind.Primary => OverlayColors.Rgba(26, 13, 6, 255),
@@ -826,38 +853,43 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.CanvasText(textX + 1f, textY + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
         ui.CanvasText(textX, textY, textColor, label);
         ui.EndCanvas();
-        return input.LeftClicked;
+        return clicked;
     }
 
-    bool PoeToggle(IOverlayDraw ui, string label, bool value)
+    bool PoeToggle(IOverlayDraw ui, string key, string label, bool value)
     {
         float scale = Math.Max(0.75f, ui.Scale);
         OverlayVec2 textSize = ui.CalcTextSize(label);
         float width = Math.Max(78f * scale, textSize.X + (34f * scale));
         float height = Math.Max(24f * scale, textSize.Y + (10f * scale));
         OverlayCanvasInput input = ui.BeginCanvas("poe_chk_" + label, width, height, 0u);
+        bool active = ui.IsItemActive();
+        bool held = _armedButtonKey == key || (_armedButtonKey is null && input.LeftClicked);
+        bool clicked = TrackPoePress(input, key, active);
+        held = held && active;
         if (_art is { Ready: true })
         {
             string bar = value ? "CheckBoxChecked2" : "CheckBoxUnchecked2";
-            uint tint = value || input.IsHovered ? 0xFFFFFFFFu : OverlayColors.Rgba(208, 192, 172, 255);
+            uint tint = value || input.IsHovered || held ? 0xFFFFFFFFu : OverlayColors.Rgba(208, 192, 172, 255);
             _art.Bar(ui, bar, 0f, 0f, width, height, tint);
         }
         else
         {
             uint fill = value ? OverlayColors.Rgba(180, 108, 36, 255) : OverlayColors.Rgba(28, 19, 15, 255);
-            if (input.IsHovered)
+            if (input.IsHovered || held)
                 fill = value ? OverlayColors.Rgba(216, 146, 58, 255) : OverlayColors.Rgba(48, 32, 22, 255);
-            ui.CanvasRect(0f, 0f, width, height, fill, filled: true);
-            DrawPoeChamfer(ui, width, height, Math.Min(height * 0.3f, 5f * scale),
-                value ? PoeGold : PoeBorder, 1.4f);
+            float c = Math.Min(height * 0.30f, 5f * scale);
+            ui.CanvasRect(c, 0f, width - c, height, fill, filled: true);
+            ui.CanvasRect(0f, c, width, height - c, fill, filled: true);
+            DrawPoeChamfer(ui, width, height, c, value ? PoeGold : PoeBorder, 1.4f);
         }
-        uint textColor = value ? PoeWhite : (input.IsHovered ? PoeGold : PoeMuted);
+        uint textColor = value ? PoeWhite : (input.IsHovered || held ? PoeGold : PoeMuted);
         float textX = Math.Max(4f * scale, (width - textSize.X) * 0.5f);
         float textY = Math.Max(1f * scale, (height - textSize.Y) * 0.5f);
         ui.CanvasText(textX + 1f, textY + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
         ui.CanvasText(textX, textY, textColor, label);
         ui.EndCanvas();
-        return input.LeftClicked;
+        return clicked;
     }
 
     static void DrawPoeButtonFrame(IOverlayDraw ui, float w, float h, float scale,
@@ -1010,6 +1042,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 OverlayWindowFlags.NoCollapse);
             if (visible)
             {
+                _buttonsSeenThisFrame.Clear();
                 float contentW = ui.GetContentRegionAvail().X;
                 DrawPanelHeader(ui, ctx, s, contentW);
                 float footerH = 28f * s;
@@ -1027,6 +1060,9 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             ui.EndWindow();
             if (!open) _panelOpen = false;
+            if (_armedButtonKey is not null && !_buttonsSeenThisFrame.Contains(_armedButtonKey))
+                _armedButtonKey = null;
+            if (!_panelOpen) _armedButtonKey = null;
         }
         finally
         {
@@ -1062,7 +1098,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.Spacing();
 
         ui.TextWrapped("Automatic filter updates from the server. Local rules always survive.", PoeMuted);
-        if (PoeButton(ui, "SYNC CATALOG", 138f * s, 30f * s, PoeButtonKind.Primary))
+        if (PoeButton(ui, "SYNC CATALOG", "header/sync", 138f * s, 30f * s, PoeButtonKind.Primary))
             RequestSync();
         ui.SameLine(0f, 10f * s);
         ui.TextDisabled(connected ? "Bridge connected." : "Waiting for the server bridge...");
@@ -1152,14 +1188,16 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.TextWrapped(description, PoeMuted);
 
         ui.Spacing();
-        if (PoeButton(ui, subscribed ? "UNSUBSCRIBE" : "SUBSCRIBE", 132f * s, 28f * s,
+        string filterKey = entry.Id + "/";
+        if (PoeButton(ui, subscribed ? "UNSUBSCRIBE" : "SUBSCRIBE", filterKey + "follow",
+                132f * s, 28f * s,
                 subscribed ? PoeButtonKind.Danger : PoeButtonKind.Primary))
         {
             if (subscribed) SendToServer(ctx, new UnfollowRequest(entry.Id), ServerFiltersProtocol.MsgUnfollow);
             else SendToServer(ctx, new FollowRequest(entry.Id), ServerFiltersProtocol.MsgFollow);
         }
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "CUSTOMIZE", 116f * s, 28f * s,
+        if (PoeButton(ui, "CUSTOMIZE", filterKey + "customize", 116f * s, 28f * s,
                 _customizingFilterId == entry.Id ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
         {
             _customizingFilterId = entry.Id;
@@ -1192,7 +1230,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
         ui.PopFont();
         ui.SameLine(0f, 10f * s);
-        if (PoeButton(ui, "CLOSE", 76f * s, 26f * s))
+        if (PoeButton(ui, "CLOSE", entry.Id + "/close", 76f * s, 26f * s))
         {
             _customizingFilterId = null;
             _ruleDraft = "";
@@ -1214,29 +1252,31 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         else
         {
-            float listH = Math.Min(180f * s, (count * 34f + 17f) * s);
+            float listH = Math.Min(260f * s, (count * 38f + 18f) * s);
             BeginPoeCard(ui, "##custom_rules", listH, s);
             for (int i = 0; i < count; i++)
             {
                 if (i >= custom.Rules.Count) break;
                 UserFilterRule rule = custom.Rules[i];
                 ui.PushId(i);
+                string ruleKey = entry.Id + "/rule/"
+                    + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/";
                 bool enabled = rule.Enabled;
-                if (PoeToggle(ui, "Enabled", enabled))
+                if (PoeToggle(ui, ruleKey + "enabled", "Enabled", enabled))
                 {
                     rule.Enabled = !enabled;
                     SaveCustomizations();
                     RerenderFilter(entry.Id);
                 }
                 ui.SameLine(0f, 6f * s);
-                if (PoeSmallButton(ui, "Edit"))
+                if (PoeSmallButton(ui, "Edit", ruleKey + "edit"))
                 {
                     _editingRuleIndex = i;
                     _ruleDraft = rule.Text;
                     _ruleDraftNeedsSync = true;
                 }
                 ui.SameLine(0f, 4f * s);
-                if (PoeSmallButton(ui, "Delete", PoeButtonKind.Danger))
+                if (PoeSmallButton(ui, "Delete", ruleKey + "delete", PoeButtonKind.Danger))
                 {
                     custom.Rules.RemoveAt(i);
                     SaveCustomizations();
@@ -1277,8 +1317,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PopStyleColor(2);
         _ruleDraftNeedsSync = false;
 
-        if (PoeButton(ui, _editingRuleIndex >= 0 ? "SAVE RULE" : "ADD RULE", 126f * s, 30f * s,
-                PoeButtonKind.Primary))
+        if (PoeButton(ui, _editingRuleIndex >= 0 ? "SAVE RULE" : "ADD RULE", entry.Id + "/save",
+                126f * s, 30f * s, PoeButtonKind.Primary))
         {
             string text = _ruleDraft.Trim();
             if (text.Length == 0)
@@ -1300,14 +1340,14 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
         }
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "CLEAR TEXT", 112f * s, 30f * s))
+        if (PoeButton(ui, "CLEAR TEXT", entry.Id + "/clear", 112f * s, 30f * s))
         {
             _ruleDraft = "";
             _editingRuleIndex = -1;
             _ruleDraftNeedsSync = true;
         }
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "RESET FILTER", 128f * s, 30f * s, PoeButtonKind.Danger))
+        if (PoeButton(ui, "RESET FILTER", entry.Id + "/reset", 128f * s, 30f * s, PoeButtonKind.Danger))
         {
             _customizations?.Items.Remove(entry.Id);
             SaveCustomizations();
