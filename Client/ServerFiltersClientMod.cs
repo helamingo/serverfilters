@@ -23,6 +23,51 @@ public sealed class ServerFiltersClientMod : IClientMod
     const int MaxFileNameLength = 96;
     const string ToggleKeybindId = "serverfilters.toggle_panel";
 
+    enum PoeButtonKind { Neutral, Primary, Danger }
+
+    // PoE-inspired stone, bronze and parchment palette for the overlay panel.
+    static readonly uint PoeWindowBg = OverlayColors.Rgba(10, 7, 6, 252);
+    static readonly uint PoeChildBg = OverlayColors.Rgba(17, 10, 8, 242);
+    static readonly uint PoePopupBg = OverlayColors.Rgba(15, 9, 7, 252);
+    static readonly uint PoeBorder = OverlayColors.Rgba(128, 86, 42, 235);
+    static readonly uint PoeBorderSoft = OverlayColors.Rgba(88, 57, 29, 205);
+    static readonly uint PoeTitleBg = OverlayColors.Rgba(23, 13, 9, 255);
+    static readonly uint PoeTitleActive = OverlayColors.Rgba(38, 22, 14, 255);
+    static readonly uint PoeFrameBg = OverlayColors.Rgba(24, 15, 12, 255);
+    static readonly uint PoeFrameHover = OverlayColors.Rgba(42, 26, 18, 255);
+    static readonly uint PoeFrameActive = OverlayColors.Rgba(62, 38, 23, 255);
+    static readonly uint PoeButtonBg = OverlayColors.Rgba(42, 27, 19, 250);
+    static readonly uint PoeButtonHover = OverlayColors.Rgba(75, 47, 27, 255);
+    static readonly uint PoeButtonActive = OverlayColors.Rgba(100, 64, 34, 255);
+    static readonly uint PoePrimary = OverlayColors.Rgba(202, 126, 46, 255);
+    static readonly uint PoePrimaryHover = OverlayColors.Rgba(230, 154, 64, 255);
+    static readonly uint PoePrimaryActive = OverlayColors.Rgba(168, 102, 36, 255);
+    static readonly uint PoeDanger = OverlayColors.Rgba(76, 27, 21, 250);
+    static readonly uint PoeDangerHover = OverlayColors.Rgba(108, 38, 28, 255);
+    static readonly uint PoeDangerActive = OverlayColors.Rgba(128, 48, 34, 255);
+    static readonly uint PoeHeader = OverlayColors.Rgba(50, 29, 18, 240);
+    static readonly uint PoeHeaderHover = OverlayColors.Rgba(82, 50, 27, 250);
+    static readonly uint PoeHeaderActive = OverlayColors.Rgba(110, 68, 34, 255);
+    static readonly uint PoeSeparator = OverlayColors.Rgba(108, 70, 34, 205);
+    static readonly uint PoeScrollBg = OverlayColors.Rgba(12, 8, 7, 235);
+    static readonly uint PoeScrollGrab = OverlayColors.Rgba(92, 60, 30, 235);
+    static readonly uint PoeScrollGrabHover = OverlayColors.Rgba(138, 92, 44, 255);
+    static readonly uint PoeScrollGrabActive = OverlayColors.Rgba(172, 118, 56, 255);
+    static readonly uint PoeGold = OverlayColors.Rgba(238, 192, 112, 255);
+    static readonly uint PoeGoldDim = OverlayColors.Rgba(182, 140, 82, 255);
+    static readonly uint PoeOrange = OverlayColors.Rgba(236, 148, 58, 255);
+    static readonly uint PoeOrangeSoft = OverlayColors.Rgba(172, 102, 42, 230);
+    static readonly uint PoeText = OverlayColors.Rgba(232, 214, 188, 255);
+    static readonly uint PoeMuted = OverlayColors.Rgba(158, 134, 106, 255);
+    static readonly uint PoeOk = OverlayColors.Rgba(146, 190, 120, 255);
+    static readonly uint PoeOkBg = OverlayColors.Rgba(30, 44, 23, 235);
+    static readonly uint PoeWarn = OverlayColors.Rgba(238, 184, 92, 255);
+    static readonly uint PoeWarnBg = OverlayColors.Rgba(68, 43, 20, 235);
+    static readonly uint PoeChipBg = OverlayColors.Rgba(32, 20, 16, 245);
+    static readonly uint PoeCardBg = OverlayColors.Rgba(21, 12, 9, 248);
+    static readonly uint PoeCardSelectedBg = OverlayColors.Rgba(34, 19, 12, 250);
+    static readonly uint PoeCardBorder = OverlayColors.Rgba(88, 58, 30, 215);
+
     IClientContext? _ctx;
     LocalFilterStateStore? _store;
     CustomizationStore? _customizations;
@@ -664,117 +709,392 @@ public sealed class ServerFiltersClientMod : IClientMod
         RequestSync();
     }
 
+    static (int Colors, int Vars) PushPoeTheme(IOverlayDraw ui, float s)
+    {
+        int colors = 0;
+        int vars = 0;
+        void C(OverlayStyleColor color, uint value)
+        {
+            ui.PushStyleColor(color, value);
+            colors++;
+        }
+        void V1(OverlayStyleVar styleVar, float value)
+        {
+            ui.PushStyleVar(styleVar, value);
+            vars++;
+        }
+        void V2(OverlayStyleVar styleVar, float x, float y)
+        {
+            ui.PushStyleVar(styleVar, x, y);
+            vars++;
+        }
+
+        C(OverlayStyleColor.WindowBg, PoeWindowBg);
+        C(OverlayStyleColor.ChildBg, PoeChildBg);
+        C(OverlayStyleColor.PopupBg, PoePopupBg);
+        C(OverlayStyleColor.Border, PoeBorder);
+        C(OverlayStyleColor.TitleBg, PoeTitleBg);
+        C(OverlayStyleColor.TitleBgActive, PoeTitleActive);
+        C(OverlayStyleColor.TitleBgCollapsed, PoeTitleBg);
+        C(OverlayStyleColor.FrameBg, PoeFrameBg);
+        C(OverlayStyleColor.FrameBgHovered, PoeFrameHover);
+        C(OverlayStyleColor.FrameBgActive, PoeFrameActive);
+        C(OverlayStyleColor.Button, PoeButtonBg);
+        C(OverlayStyleColor.ButtonHovered, PoeButtonHover);
+        C(OverlayStyleColor.ButtonActive, PoeButtonActive);
+        C(OverlayStyleColor.Header, PoeHeader);
+        C(OverlayStyleColor.HeaderHovered, PoeHeaderHover);
+        C(OverlayStyleColor.HeaderActive, PoeHeaderActive);
+        C(OverlayStyleColor.Separator, PoeSeparator);
+        C(OverlayStyleColor.SeparatorHovered, PoeGoldDim);
+        C(OverlayStyleColor.SeparatorActive, PoeGold);
+        C(OverlayStyleColor.ScrollbarBg, PoeScrollBg);
+        C(OverlayStyleColor.ScrollbarGrab, PoeScrollGrab);
+        C(OverlayStyleColor.ScrollbarGrabHovered, PoeScrollGrabHover);
+        C(OverlayStyleColor.ScrollbarGrabActive, PoeScrollGrabActive);
+        C(OverlayStyleColor.CheckMark, PoeGold);
+        C(OverlayStyleColor.CheckboxSelectedBg, PoePrimary);
+        C(OverlayStyleColor.Text, PoeText);
+        C(OverlayStyleColor.TextDisabled, PoeMuted);
+        C(OverlayStyleColor.InputTextCursor, PoeGold);
+        C(OverlayStyleColor.TextSelectedBg, OverlayColors.Rgba(92, 68, 36, 180));
+
+        V1(OverlayStyleVar.WindowRounding, 3f);
+        V1(OverlayStyleVar.WindowBorderSize, 1.5f);
+        V2(OverlayStyleVar.WindowPadding, 16f * s, 12f * s);
+        V2(OverlayStyleVar.WindowTitleAlign, 0f, 0.5f);
+        V1(OverlayStyleVar.ChildRounding, 2f);
+        V1(OverlayStyleVar.ChildBorderSize, 1f);
+        V1(OverlayStyleVar.FrameRounding, 2f);
+        V1(OverlayStyleVar.FrameBorderSize, 1f);
+        V2(OverlayStyleVar.FramePadding, 10f * s, 6f * s);
+        V2(OverlayStyleVar.ItemSpacing, 8f * s, 6f * s);
+        V2(OverlayStyleVar.ItemInnerSpacing, 6f * s, 4f * s);
+        V1(OverlayStyleVar.ScrollbarSize, 10f * s);
+        V1(OverlayStyleVar.ScrollbarRounding, 4f);
+        V1(OverlayStyleVar.GrabRounding, 3f);
+        V1(OverlayStyleVar.PopupRounding, 3f);
+        V1(OverlayStyleVar.SeparatorSize, 1f);
+        return (colors, vars);
+    }
+
+    static bool PoeButton(IOverlayDraw ui, string label, float width, float height,
+        PoeButtonKind kind = PoeButtonKind.Neutral)
+    {
+        var (bg, hover, active, border, text) = kind switch
+        {
+            PoeButtonKind.Primary => (PoePrimary, PoePrimaryHover, PoePrimaryActive,
+                OverlayColors.Rgba(244, 186, 104, 245), OverlayColors.Rgba(22, 13, 8, 255)),
+            PoeButtonKind.Danger => (PoeDanger, PoeDangerHover, PoeDangerActive,
+                OverlayColors.Rgba(154, 84, 54, 225), OverlayColors.Rgba(242, 202, 172, 255)),
+            _ => (PoeButtonBg, PoeButtonHover, PoeButtonActive, PoeBorder, PoeText),
+        };
+        ui.PushStyleColor(OverlayStyleColor.Button, bg);
+        ui.PushStyleColor(OverlayStyleColor.ButtonHovered, hover);
+        ui.PushStyleColor(OverlayStyleColor.ButtonActive, active);
+        ui.PushStyleColor(OverlayStyleColor.Border, border);
+        ui.PushStyleColor(OverlayStyleColor.Text, text);
+        ui.PushStyleVar(OverlayStyleVar.FrameBorderSize, 1.4f);
+        ui.PushStyleVar(OverlayStyleVar.ButtonTextAlign, 0.5f, 0.5f);
+        bool clicked = ui.Button(label, width, height);
+        ui.PopStyleVar(2);
+        ui.PopStyleColor(5);
+        return clicked;
+    }
+
+    static bool PoeSmallButton(IOverlayDraw ui, string label,
+        PoeButtonKind kind = PoeButtonKind.Neutral)
+    {
+        var (bg, hover, active, border, text) = kind switch
+        {
+            PoeButtonKind.Primary => (PoePrimary, PoePrimaryHover, PoePrimaryActive,
+                OverlayColors.Rgba(244, 186, 104, 245), OverlayColors.Rgba(22, 13, 8, 255)),
+            PoeButtonKind.Danger => (PoeDanger, PoeDangerHover, PoeDangerActive,
+                OverlayColors.Rgba(154, 84, 54, 225), OverlayColors.Rgba(242, 202, 172, 255)),
+            _ => (PoeButtonBg, PoeButtonHover, PoeButtonActive, PoeBorder, PoeText),
+        };
+        ui.PushStyleColor(OverlayStyleColor.Button, bg);
+        ui.PushStyleColor(OverlayStyleColor.ButtonHovered, hover);
+        ui.PushStyleColor(OverlayStyleColor.ButtonActive, active);
+        ui.PushStyleColor(OverlayStyleColor.Border, border);
+        ui.PushStyleColor(OverlayStyleColor.Text, text);
+        ui.PushStyleVar(OverlayStyleVar.FrameBorderSize, 1.2f);
+        bool clicked = ui.SmallButton(label);
+        ui.PopStyleVar();
+        ui.PopStyleColor(5);
+        return clicked;
+    }
+
+    static void BeginPoeCard(IOverlayDraw ui, string id, float height, float s,
+        bool highlight = false, bool subscribed = false)
+    {
+        ui.PushStyleColor(OverlayStyleColor.ChildBg, highlight ? PoeCardSelectedBg : PoeCardBg);
+        ui.PushStyleColor(OverlayStyleColor.Border,
+            highlight ? PoeOrange : (subscribed ? PoeGoldDim : PoeCardBorder));
+        ui.PushStyleVar(OverlayStyleVar.WindowPadding, 13f * s, 9f * s);
+        ui.BeginChild(id, 0f, height,
+            OverlayChildFlags.Borders | OverlayChildFlags.AlwaysUseWindowPadding);
+    }
+
+    static void EndPoeCard(IOverlayDraw ui)
+    {
+        ui.EndChild();
+        ui.PopStyleVar();
+        ui.PopStyleColor(2);
+    }
+
+    static string TruncateDisplay(string? text, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        string flat = string.Join(' ',
+            text.Replace('\r', ' ').Replace('\n', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return flat.Length <= maxLength ? flat : flat[..(maxLength - 3)].TrimEnd() + "...";
+    }
+
+    static string FirstRuleLinePreview(UserFilterRule rule, int maxLength)
+    {
+        string[] lines = rule.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        string[] meaningful = lines.Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+        string preview = meaningful.Length == 0 ? "(empty)" : string.Join(" / ", meaningful);
+        if (preview.Length > maxLength) preview = preview[..(maxLength - 3)].TrimEnd() + "...";
+        return preview;
+    }
+
     void DrawPanel(IOverlayDraw ui)
     {
         if (_unloading || _ctx is not { } ctx || !_panelOpen) return;
         if (!ctx.Game.Overlay.IsAvailable) return;
-        bool open = true;
-        ui.SetNextWindowSize(600f, 680f, OverlayCond.FirstUseEver);
-        bool visible = ui.BeginWindow("Server Filters###serverfilters_window", ref open, OverlayWindowFlags.None);
-        if (visible)
+
+        float s = Math.Max(0.75f, ui.Scale);
+        float dispW = ui.State.DisplayWidth > 100f ? ui.State.DisplayWidth : 1600f;
+        float dispH = ui.State.DisplayHeight > 100f ? ui.State.DisplayHeight : 900f;
+        float panelW = Math.Clamp(dispW * 0.34f, 700f * s, 880f * s);
+        float panelH = Math.Clamp(dispH * 0.82f, 660f * s, 900f * s);
+        panelW = Math.Min(panelW, Math.Max(520f * s, dispW - 24f));
+        panelH = Math.Min(panelH, Math.Max(460f * s, dispH - 24f));
+
+        ui.SetNextWindowPos((dispW - panelW) * 0.5f, (dispH - panelH) * 0.5f, OverlayCond.FirstUseEver);
+        ui.SetNextWindowSize(panelW, panelH, OverlayCond.FirstUseEver);
+        ui.SetNextWindowSizeConstraints(620f * s, 520f * s,
+            Math.Max(620f * s, dispW - 16f), Math.Max(520f * s, dispH - 16f));
+
+        var theme = PushPoeTheme(ui, s);
+        try
         {
-            ui.TextWrapped(
-                "Server-hosted filters. Subscribe to receive automatic updates. "
-                + "Your custom rules are saved locally and re-applied after every server update.");
-            if (ui.Button("Refresh / Sync", 140f))
-                RequestSync();
-            ui.SameLine();
-            ui.TextDisabled(ctx.Net.IsHandshakeComplete ? "Server bridge: connected" : "Server bridge: connecting...");
-            ui.Separator();
-
-            if (_catalog.Count == 0)
+            bool open = true;
+            bool visible = ui.BeginWindow("Server Filters###serverfilters_panel", ref open,
+                OverlayWindowFlags.NoCollapse);
+            if (visible)
             {
-                ui.TextDisabled("No filters received yet. Connect to the server and click Refresh / Sync.");
-            }
-            else
-            {
-                string filterFolder = GetFilterFolder();
-                ui.BeginChild("##serverfilters_list", 0f, 270f);
-                foreach (FilterSummary entry in _orderedCatalog)
-                {
-                    ui.PushId(entry.Id);
-                    DrawFilterRow(ui, ctx, entry, filterFolder);
-                    ui.PopId();
-                }
-                ui.EndChild();
-            }
-
-            if (_customizingFilterId is string cid && _catalog.TryGetValue(cid, out FilterSummary? customEntry))
-            {
-                ui.SeparatorText($"Customize: {customEntry.Name} [{customEntry.Id}]");
-                DrawCustomization(ui, customEntry);
-            }
-            else
-            {
+                float contentW = ui.GetContentRegionAvail().X;
+                DrawPanelHeader(ui, ctx, s, contentW);
+                float footerH = 28f * s;
+                ui.BeginChild("##serverfilters_body", 0f, -footerH, OverlayChildFlags.None);
+                DrawFiltersSection(ui, ctx, s);
                 ui.Separator();
-                ui.TextDisabled("Click Customize on a subscribed filter to add rules that survive server updates.");
+                if (_customizingFilterId is string cid
+                    && _catalog.TryGetValue(cid, out FilterSummary? customEntry))
+                    DrawCustomization(ui, customEntry, s);
+                else
+                    DrawCustomizationHint(ui, s);
+                ui.EndChild();
+                ui.Separator();
+                ui.TextDisabled("Alt+Shift+F  toggle   |   /filters   /filter follow <id>   /filter sync");
             }
-
-            ui.Separator();
-            ui.TextDisabled(
-                "Chat: /filters, /filter follow <id>, /filter unfollow <id>, /filter sync, /filter ui.  "
-                + "Toggle panel: Alt+Shift+F");
+            ui.EndWindow();
+            if (!open) _panelOpen = false;
         }
-        ui.EndWindow();
-        if (!open) _panelOpen = false;
+        finally
+        {
+            ui.PopStyleVar(theme.Vars);
+            ui.PopStyleColor(theme.Colors);
+        }
     }
 
-    void DrawFilterRow(IOverlayDraw ui, IClientContext ctx, FilterSummary entry, string filterFolder)
+    void DrawPanelHeader(IOverlayDraw ui, IClientContext ctx, float s, float contentW)
+    {
+        bool connected = ctx.Net.IsHandshakeComplete;
+        float padX = 16f * s;
+        ui.TextDisabled("LIBRARY");
+        ui.SameLine(0f, 10f * s);
+        ui.BadgeChip(connected ? "BRIDGE ONLINE" : "BRIDGE CONNECTING",
+            connected ? PoeOkBg : PoeWarnBg, connected ? PoeOk : PoeWarn);
+        ui.SameLine(0f, 5f * s);
+        ui.BadgeChip($"{_subscribed.Count} SUBSCRIBED",
+            _subscribed.Count > 0 ? PoeOkBg : PoeChipBg,
+            _subscribed.Count > 0 ? PoeOk : PoeMuted);
+
+        ui.Spacing();
+        const string title = "SERVER FILTERS";
+        ui.PushFont(OverlayFontHandle.Default, 24f * s);
+        float titleW = ui.CalcTextSize(title).X;
+        ui.SetCursorPosX(padX + Math.Max(0f, (contentW - titleW) * 0.5f));
+        ui.TextColored(PoeGold, title);
+        ui.PopFont();
+        const string subtitle = "SERVER-HOSTED LOOT FILTERS";
+        float subtitleW = ui.CalcTextSize(subtitle).X;
+        ui.SetCursorPosX(padX + Math.Max(0f, (contentW - subtitleW) * 0.5f));
+        ui.TextDisabled(subtitle);
+        ui.Spacing();
+
+        ui.TextWrapped("Automatic filter updates from the server. Local rules always survive.", PoeMuted);
+        if (PoeButton(ui, "SYNC CATALOG", 138f * s, 30f * s, PoeButtonKind.Primary))
+            RequestSync();
+        ui.SameLine(0f, 10f * s);
+        ui.TextDisabled(connected ? "Bridge connected." : "Waiting for the server bridge...");
+        ui.Spacing();
+    }
+
+    void DrawFiltersSection(IOverlayDraw ui, IClientContext ctx, float s)
+    {
+        ui.PushFont(OverlayFontHandle.Default, 15f * s);
+        ui.TextColored(PoeOrange, "AVAILABLE FILTERS");
+        ui.PopFont();
+        ui.SameLine(0f, 8f * s);
+        ui.TextDisabled($"({_orderedCatalog.Count})");
+        ui.Separator();
+        string folder = GetFilterFolder();
+        if (_orderedCatalog.Count == 0)
+        {
+            BeginPoeCard(ui, "##empty_filters", 88f * s, s);
+            ui.TextColored(PoeText, "No filters received yet");
+            ui.TextWrapped("Connect to the server and press SYNC CATALOG to load the current collection.",
+                PoeMuted);
+            EndPoeCard(ui);
+            return;
+        }
+        foreach (FilterSummary entry in _orderedCatalog)
+        {
+            ui.PushId(entry.Id);
+            DrawFilterCard(ui, ctx, entry, folder, s);
+            ui.PopId();
+            ui.Spacing();
+        }
+    }
+
+    void DrawFilterCard(IOverlayDraw ui, IClientContext ctx, FilterSummary entry,
+        string filterFolder, float s)
     {
         bool subscribed = _subscribed.Contains(entry.Id);
-        ui.TextColored(OverlayColors.Gold, $"{entry.Name}  [{entry.Id}]  v{entry.Version}");
-        if (!string.IsNullOrWhiteSpace(entry.Description))
-            ui.TextDisabled(entry.Description);
+        bool upToDate = false;
+        int ruleCount = _customizations?.Get(entry.Id)?.Rules.Count ?? 0;
+        string stateText;
+        uint stateBg;
+        uint stateFg;
+        if (!subscribed)
+        {
+            stateText = "NOT SUBSCRIBED";
+            stateBg = PoeChipBg;
+            stateFg = PoeMuted;
+        }
+        else if (_store is not null && _store.Items.TryGetValue(entry.Id, out LocalFilterState? local))
+        {
+            upToDate = string.Equals(local.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase)
+                && File.Exists(Path.Combine(filterFolder, local.FileName));
+            stateText = upToDate ? "UP TO DATE" : "SYNCING...";
+            stateBg = upToDate ? PoeOkBg : PoeWarnBg;
+            stateFg = upToDate ? PoeOk : PoeWarn;
+        }
+        else
+        {
+            stateText = "DOWNLOADING...";
+            stateBg = PoeWarnBg;
+            stateFg = PoeWarn;
+        }
 
-        if (ui.Button(subscribed ? "Unsubscribe" : "Subscribe", 130f))
+        string description = TruncateDisplay(entry.Description, 150);
+        float cardH = (description.Length > 0 ? 112f : 86f) * s;
+        bool selected = _customizingFilterId == entry.Id;
+        BeginPoeCard(ui, $"##filter_card_{entry.Id}", cardH, s,
+            highlight: selected, subscribed: subscribed);
+
+        ui.PushFont(OverlayFontHandle.Default, 15f * s);
+        ui.TextColored(selected ? PoeOrange : (subscribed ? PoeGold : PoeText),
+            TruncateDisplay(entry.Name, 56));
+        ui.PopFont();
+        ui.SameLine(0f, 8f * s);
+        ui.BadgeChip($"v{TruncateDisplay(entry.Version, 12)}", PoeChipBg, PoeGoldDim);
+        ui.SameLine(0f, 6f * s);
+        ui.TextDisabled($"[{entry.Id}]");
+        ui.SameLine(0f, 8f * s);
+        ui.BadgeChip(stateText, stateBg, stateFg);
+        if (upToDate && ruleCount > 0)
+        {
+            ui.SameLine(0f, 5f * s);
+            ui.BadgeChip($"{ruleCount} RULE{(ruleCount == 1 ? "" : "S")}", PoeChipBg, PoeGoldDim);
+        }
+        if (description.Length > 0)
+            ui.TextWrapped(description, PoeMuted);
+
+        ui.Spacing();
+        if (PoeButton(ui, subscribed ? "UNSUBSCRIBE" : "SUBSCRIBE", 132f * s, 28f * s,
+                subscribed ? PoeButtonKind.Danger : PoeButtonKind.Primary))
         {
             if (subscribed) SendToServer(ctx, new UnfollowRequest(entry.Id), ServerFiltersProtocol.MsgUnfollow);
             else SendToServer(ctx, new FollowRequest(entry.Id), ServerFiltersProtocol.MsgFollow);
         }
-        ui.SameLine();
-        if (ui.Button("Customize", 110f))
+        ui.SameLine(0f, 8f * s);
+        if (PoeButton(ui, "CUSTOMIZE", 116f * s, 28f * s,
+                _customizingFilterId == entry.Id ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
         {
             _customizingFilterId = entry.Id;
             _ruleDraft = "";
             _editingRuleIndex = -1;
             _ruleDraftNeedsSync = true;
         }
-        ui.SameLine();
-
-        string status;
-        if (!subscribed)
-        {
-            status = "Not subscribed";
-        }
-        else if (_store is not null && _store.Items.TryGetValue(entry.Id, out LocalFilterState? local))
-        {
-            bool upToDate = string.Equals(local.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase)
-                && File.Exists(Path.Combine(filterFolder, local.FileName));
-            int ruleCount = _customizations?.Get(entry.Id)?.Rules.Count ?? 0;
-            status = upToDate
-                ? $"Subscribed, up to date{(ruleCount > 0 ? $", {ruleCount} rule(s)" : "")}"
-                : "Subscribed, syncing...";
-        }
-        else
-        {
-            status = "Subscribed, downloading...";
-        }
-        ui.TextDisabled(status);
+        EndPoeCard(ui);
     }
 
-    void DrawCustomization(IOverlayDraw ui, FilterSummary entry)
+    void DrawCustomizationHint(IOverlayDraw ui, float s)
+    {
+        ui.PushFont(OverlayFontHandle.Default, 15f * s);
+        ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
+        ui.PopFont();
+        ui.Separator();
+        BeginPoeCard(ui, "##custom_hint", 96f * s, s);
+        ui.TextColored(PoeText, "Make the filter yours.");
+        ui.TextWrapped("Select CUSTOMIZE on a filter to add your own PoE rules. "
+            + "They stay in your local mod data and are re-applied after every server update.", PoeMuted);
+        EndPoeCard(ui);
+    }
+
+    void DrawCustomization(IOverlayDraw ui, FilterSummary entry, float s)
     {
         FilterCustomization? custom = _customizations?.Get(entry.Id);
         int count = custom?.Rules.Count ?? 0;
-        if (count == 0)
+
+        ui.PushFont(OverlayFontHandle.Default, 15f * s);
+        ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
+        ui.PopFont();
+        ui.SameLine(0f, 8f * s);
+        ui.BadgeChip(entry.Id, PoeChipBg, PoeGoldDim);
+        ui.SameLine(0f, 6f * s);
+        ui.TextColored(PoeGold, TruncateDisplay(entry.Name, 48));
+        ui.SameLine(0f, 14f * s);
+        if (PoeButton(ui, "CLOSE", 76f * s, 26f * s))
         {
-            ui.TextDisabled("No custom rules yet.");
+            _customizingFilterId = null;
+            _ruleDraft = "";
+            _editingRuleIndex = -1;
+            _ruleDraftNeedsSync = true;
+        }
+        ui.TextWrapped("Your rules are prepended to server content. First matching rule wins; "
+            + "they survive every server update.", PoeMuted);
+
+        ui.PushFont(OverlayFontHandle.Default, 14f * s);
+        ui.TextColored(PoeOrange, $"YOUR RULES ({count})");
+        ui.PopFont();
+        if (count == 0 || custom is null)
+        {
+            ui.TextDisabled("No custom rules yet. Add your first rule below.");
         }
         else
         {
+            float listH = Math.Min(180f * s, (count * 34f + 17f) * s);
+            BeginPoeCard(ui, "##custom_rules", listH, s);
             for (int i = 0; i < count; i++)
             {
-                if (custom is null || i >= custom.Rules.Count) break;
+                if (i >= custom.Rules.Count) break;
                 UserFilterRule rule = custom.Rules[i];
                 ui.PushId(i);
                 bool enabled = rule.Enabled;
@@ -784,37 +1104,57 @@ public sealed class ServerFiltersClientMod : IClientMod
                     SaveCustomizations();
                     RerenderFilter(entry.Id);
                 }
-                ui.SameLine();
-                if (ui.SmallButton("Edit"))
+                ui.SameLine(0f, 6f * s);
+                if (PoeSmallButton(ui, "Edit"))
                 {
                     _editingRuleIndex = i;
                     _ruleDraft = rule.Text;
                     _ruleDraftNeedsSync = true;
                 }
-                ui.SameLine();
-                if (ui.SmallButton("Delete"))
+                ui.SameLine(0f, 4f * s);
+                if (PoeSmallButton(ui, "Delete", PoeButtonKind.Danger))
                 {
                     custom.Rules.RemoveAt(i);
                     SaveCustomizations();
-                    if (_editingRuleIndex == i) { _editingRuleIndex = -1; _ruleDraft = ""; _ruleDraftNeedsSync = true; }
-                    else if (_editingRuleIndex > i) _editingRuleIndex--;
+                    if (_editingRuleIndex == i)
+                    {
+                        _editingRuleIndex = -1;
+                        _ruleDraft = "";
+                        _ruleDraftNeedsSync = true;
+                    }
+                    else if (_editingRuleIndex > i)
+                    {
+                        _editingRuleIndex--;
+                    }
                     RerenderFilter(entry.Id);
                     ui.PopId();
                     break;
                 }
                 ui.PopId();
-                string firstLine = rule.Text.Split('\n')[0].TrimEnd('\r');
-                if (firstLine.Length > 70) firstLine = firstLine[..67] + "...";
-                ui.TextDisabled("  " + firstLine);
+                ui.SameLine(0f, 10f * s);
+                string preview = FirstRuleLinePreview(rule, 38);
+                ui.TextColored(enabled ? PoeText : PoeMuted, $"#{i + 1}  {preview}");
+                if (i < count - 1) ui.Separator();
             }
+            EndPoeCard(ui);
         }
 
-        ui.TextDisabled("New rule in PoE filter syntax (first matching rule wins):");
-        ui.InputTextMultiline("##serverfilters_rule_text", ref _ruleDraft, 560f, 110f, 4096,
+        ui.Spacing();
+        ui.TextColored(PoeOrange,
+            _editingRuleIndex >= 0 ? $"EDITING RULE #{_editingRuleIndex + 1}" : "NEW RULE");
+        ui.TextDisabled("PoE filter syntax. Example: Show / BaseType \"Chaos Orb\" / SetFontSize 50.");
+        float inputW = Math.Max(220f, ui.GetContentRegionAvail().X);
+        ui.PushStyleColor(OverlayStyleColor.FrameBg, OverlayColors.Rgba(11, 7, 6, 252));
+        ui.PushStyleColor(OverlayStyleColor.Border, PoeOrangeSoft);
+        ui.PushStyleVar(OverlayStyleVar.FrameBorderSize, 1.4f);
+        ui.InputTextMultiline("##serverfilters_rule_text", ref _ruleDraft, inputW, 84f * s, 4096,
             OverlayInputTextFlags.None, forceSetBuffer: _ruleDraftNeedsSync);
+        ui.PopStyleVar();
+        ui.PopStyleColor(2);
         _ruleDraftNeedsSync = false;
 
-        if (ui.Button(_editingRuleIndex >= 0 ? "Save rule" : "Add rule", 120f))
+        if (PoeButton(ui, _editingRuleIndex >= 0 ? "SAVE RULE" : "ADD RULE", 126f * s, 30f * s,
+                PoeButtonKind.Primary))
         {
             string text = _ruleDraft.Trim();
             if (text.Length == 0)
@@ -835,15 +1175,15 @@ public sealed class ServerFiltersClientMod : IClientMod
                 RerenderFilter(entry.Id);
             }
         }
-        ui.SameLine();
-        if (ui.Button("Clear rule text", 130f))
+        ui.SameLine(0f, 8f * s);
+        if (PoeButton(ui, "CLEAR TEXT", 112f * s, 30f * s))
         {
             _ruleDraft = "";
             _editingRuleIndex = -1;
             _ruleDraftNeedsSync = true;
         }
-        ui.SameLine();
-        if (ui.Button("Reset filter", 120f))
+        ui.SameLine(0f, 8f * s);
+        if (PoeButton(ui, "RESET FILTER", 128f * s, 30f * s, PoeButtonKind.Danger))
         {
             _customizations?.Items.Remove(entry.Id);
             SaveCustomizations();
@@ -851,14 +1191,6 @@ public sealed class ServerFiltersClientMod : IClientMod
             _editingRuleIndex = -1;
             _ruleDraftNeedsSync = true;
             RerenderFilter(entry.Id);
-        }
-        ui.SameLine();
-        if (ui.Button("Close", 80f))
-        {
-            _customizingFilterId = null;
-            _ruleDraft = "";
-            _editingRuleIndex = -1;
-            _ruleDraftNeedsSync = true;
         }
     }
 
