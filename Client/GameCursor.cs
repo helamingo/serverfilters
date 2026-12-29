@@ -220,7 +220,7 @@ sealed class GameCursor
         return false;
     }
 
-    public bool Draw(IOverlayDraw ui, IClientContext ctx, bool interactive, float uiScale)
+    public bool Draw(IOverlayDraw ui, IClientContext ctx, bool interactive)
     {
         if (!_default.Handle.IsValid) return false;
         OverlayTextureHandle tex = _default.Handle;
@@ -237,7 +237,9 @@ sealed class GameCursor
         float scaleY = ui.State.DisplayHeight / MathF.Max(1f, vh);
         float mx = mouse.X * scaleX;
         float my = mouse.Y * scaleY;
-        float k = Scale * uiScale;
+        // mouse_cursor_size is an absolute pixel size (16 px per step), not relative to the overlay
+        // UI scale: the game does not enlarge the cursor with the interface.
+        float k = Scale;
         float w = _default.Width * k;
         float h = _default.Height * k;
         ui.BeginScreenDraw(OverlayDrawLayer.Foreground);

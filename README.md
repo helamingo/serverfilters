@@ -23,8 +23,10 @@ files. Server updates are picked up on the next sync and the active filter is re
   every server update. The Customize section includes a Quick Rule builder (Hide/Show; class or exact base
   type; rarity; item level comparison; quality/sockets/links/stack minimums; Corrupted) as well as a raw
   PoE-syntax editor. **Tab**/Shift+Tab cycle through the panel buttons, **Enter**/Space activates the focused
-  control, and **Esc** closes the panel. Each rule has Enabled/Edit/Up/Down/Delete buttons; Edit loads a
-  quick-generated rule back into the button builder for updating, while raw rules stay in the raw box.
+  control, and **Esc** closes the panel. Rules are compact aligned rows (enabled checkbox, index, QUICK/RAW
+  badge, preview, Edit/Up/Down/Delete); pressing **Edit** expands the matching editor (button builder for
+  quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it.
+  Adding a new rule is a collapsible section (quick builder plus an optional raw syntax section).
   Buttons, the rule checkbox, chips, the panel frame/title bar, the configured game cursor art (read from
   `production_Config.ini` and `Art/2DArt/Cursors/*.bmp`, with `FakeCursor` fallback) and Fontin fonts are
   loaded from the player's client at runtime (nothing is shipped with the mod; 4K sprite sheets are used on
