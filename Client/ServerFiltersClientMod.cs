@@ -30,7 +30,6 @@ public sealed class ServerFiltersClientMod : IClientMod
     static readonly uint PoeChildBg = OverlayColors.Rgba(17, 10, 8, 242);
     static readonly uint PoePopupBg = OverlayColors.Rgba(15, 9, 7, 252);
     static readonly uint PoeBorder = OverlayColors.Rgba(128, 86, 42, 235);
-    static readonly uint PoeBorderSoft = OverlayColors.Rgba(88, 57, 29, 205);
     static readonly uint PoeTitleBg = OverlayColors.Rgba(23, 13, 9, 255);
     static readonly uint PoeTitleActive = OverlayColors.Rgba(38, 22, 14, 255);
     static readonly uint PoeFrameBg = OverlayColors.Rgba(24, 15, 12, 255);
@@ -40,11 +39,6 @@ public sealed class ServerFiltersClientMod : IClientMod
     static readonly uint PoeButtonHover = OverlayColors.Rgba(75, 47, 27, 255);
     static readonly uint PoeButtonActive = OverlayColors.Rgba(100, 64, 34, 255);
     static readonly uint PoePrimary = OverlayColors.Rgba(202, 126, 46, 255);
-    static readonly uint PoePrimaryHover = OverlayColors.Rgba(230, 154, 64, 255);
-    static readonly uint PoePrimaryActive = OverlayColors.Rgba(168, 102, 36, 255);
-    static readonly uint PoeDanger = OverlayColors.Rgba(76, 27, 21, 250);
-    static readonly uint PoeDangerHover = OverlayColors.Rgba(108, 38, 28, 255);
-    static readonly uint PoeDangerActive = OverlayColors.Rgba(128, 48, 34, 255);
     static readonly uint PoeHeader = OverlayColors.Rgba(50, 29, 18, 240);
     static readonly uint PoeHeaderHover = OverlayColors.Rgba(82, 50, 27, 250);
     static readonly uint PoeHeaderActive = OverlayColors.Rgba(110, 68, 34, 255);
@@ -779,50 +773,122 @@ public sealed class ServerFiltersClientMod : IClientMod
     }
 
     static bool PoeButton(IOverlayDraw ui, string label, float width, float height,
-        PoeButtonKind kind = PoeButtonKind.Neutral)
-    {
-        var (bg, hover, active, border, text) = kind switch
-        {
-            PoeButtonKind.Primary => (PoePrimary, PoePrimaryHover, PoePrimaryActive,
-                OverlayColors.Rgba(244, 186, 104, 245), OverlayColors.Rgba(22, 13, 8, 255)),
-            PoeButtonKind.Danger => (PoeDanger, PoeDangerHover, PoeDangerActive,
-                OverlayColors.Rgba(154, 84, 54, 225), OverlayColors.Rgba(242, 202, 172, 255)),
-            _ => (PoeButtonBg, PoeButtonHover, PoeButtonActive, PoeBorder, PoeText),
-        };
-        ui.PushStyleColor(OverlayStyleColor.Button, bg);
-        ui.PushStyleColor(OverlayStyleColor.ButtonHovered, hover);
-        ui.PushStyleColor(OverlayStyleColor.ButtonActive, active);
-        ui.PushStyleColor(OverlayStyleColor.Border, border);
-        ui.PushStyleColor(OverlayStyleColor.Text, text);
-        ui.PushStyleVar(OverlayStyleVar.FrameBorderSize, 1.4f);
-        ui.PushStyleVar(OverlayStyleVar.ButtonTextAlign, 0.5f, 0.5f);
-        bool clicked = ui.Button(label, width, height);
-        ui.PopStyleVar(2);
-        ui.PopStyleColor(5);
-        return clicked;
-    }
+        PoeButtonKind kind = PoeButtonKind.Neutral) =>
+        PoeCanvasButton(ui, label, width, height, kind);
 
     static bool PoeSmallButton(IOverlayDraw ui, string label,
         PoeButtonKind kind = PoeButtonKind.Neutral)
     {
-        var (bg, hover, active, border, text) = kind switch
+        float scale = Math.Max(0.75f, ui.Scale);
+        OverlayVec2 text = ui.CalcTextSize(label);
+        float width = text.X + (18f * scale);
+        float height = Math.Max(20f * scale, text.Y + (6f * scale));
+        return PoeCanvasButton(ui, label, width, height, kind);
+    }
+
+    static bool PoeCanvasButton(IOverlayDraw ui, string label, float width, float height,
+        PoeButtonKind kind)
+    {
+        float scale = Math.Max(0.75f, ui.Scale);
+        OverlayVec2 textSize = ui.CalcTextSize(label);
+        OverlayCanvasInput input = ui.BeginCanvas("poe_btn_" + label, width, height, 0u);
+        DrawPoeButtonFrame(ui, width, height, scale, kind, input.IsHovered);
+        uint textColor = kind switch
         {
-            PoeButtonKind.Primary => (PoePrimary, PoePrimaryHover, PoePrimaryActive,
-                OverlayColors.Rgba(244, 186, 104, 245), OverlayColors.Rgba(22, 13, 8, 255)),
-            PoeButtonKind.Danger => (PoeDanger, PoeDangerHover, PoeDangerActive,
-                OverlayColors.Rgba(154, 84, 54, 225), OverlayColors.Rgba(242, 202, 172, 255)),
-            _ => (PoeButtonBg, PoeButtonHover, PoeButtonActive, PoeBorder, PoeText),
+            PoeButtonKind.Primary => OverlayColors.Rgba(26, 13, 6, 255),
+            PoeButtonKind.Danger => OverlayColors.Rgba(244, 206, 176, 255),
+            _ => OverlayColors.Rgba(242, 224, 188, 255),
         };
-        ui.PushStyleColor(OverlayStyleColor.Button, bg);
-        ui.PushStyleColor(OverlayStyleColor.ButtonHovered, hover);
-        ui.PushStyleColor(OverlayStyleColor.ButtonActive, active);
-        ui.PushStyleColor(OverlayStyleColor.Border, border);
-        ui.PushStyleColor(OverlayStyleColor.Text, text);
-        ui.PushStyleVar(OverlayStyleVar.FrameBorderSize, 1.2f);
-        bool clicked = ui.SmallButton(label);
-        ui.PopStyleVar();
-        ui.PopStyleColor(5);
-        return clicked;
+        float textX = Math.Max(4f * scale, (width - textSize.X) * 0.5f);
+        float textY = Math.Max(1f * scale, (height - textSize.Y) * 0.5f);
+        ui.CanvasText(textX, textY, textColor, label);
+        ui.EndCanvas();
+        return input.LeftClicked;
+    }
+
+    static void DrawPoeButtonFrame(IOverlayDraw ui, float w, float h, float scale,
+        PoeButtonKind kind, bool hovered)
+    {
+        uint fill, fillHover, topTint, bottomTint, border, inner;
+        switch (kind)
+        {
+            case PoeButtonKind.Primary:
+                fill = OverlayColors.Rgba(180, 108, 36, 255);
+                fillHover = OverlayColors.Rgba(216, 146, 58, 255);
+                topTint = OverlayColors.Rgba(255, 226, 158, 66);
+                bottomTint = OverlayColors.Rgba(62, 24, 6, 88);
+                border = OverlayColors.Rgba(250, 214, 146, 255);
+                inner = OverlayColors.Rgba(78, 38, 14, 235);
+                break;
+            case PoeButtonKind.Danger:
+                fill = OverlayColors.Rgba(60, 24, 18, 255);
+                fillHover = OverlayColors.Rgba(88, 34, 25, 255);
+                topTint = OverlayColors.Rgba(255, 178, 146, 22);
+                bottomTint = OverlayColors.Rgba(0, 0, 0, 80);
+                border = OverlayColors.Rgba(170, 96, 62, 255);
+                inner = OverlayColors.Rgba(82, 36, 25, 225);
+                break;
+            default:
+                fill = OverlayColors.Rgba(28, 19, 15, 255);
+                fillHover = OverlayColors.Rgba(48, 32, 22, 255);
+                topTint = OverlayColors.Rgba(238, 198, 132, 22);
+                bottomTint = OverlayColors.Rgba(0, 0, 0, 80);
+                border = OverlayColors.Rgba(176, 126, 64, 255);
+                inner = OverlayColors.Rgba(78, 52, 28, 230);
+                break;
+        }
+        if (hovered) fill = fillHover;
+        float c = Math.Min(h * 0.30f, 5f * scale);
+        // Chamfered body: PoE-style clipped corners instead of plain rectangles.
+        ui.CanvasRect(c, 0f, w - c, h, fill, filled: true);
+        ui.CanvasRect(0f, c, w, h - c, fill, filled: true);
+        if (h > 8f * scale)
+        {
+            ui.CanvasRect(c + 2f * scale, 2f * scale, w - c - 2f * scale, h * 0.48f,
+                topTint, filled: true);
+            ui.CanvasRect(c + 2f * scale, h * 0.62f, w - c - 2f * scale, h - 2f * scale,
+                bottomTint, filled: true);
+        }
+        DrawPoeChamfer(ui, w, h, c, border, 1.6f);
+        DrawPoeChamferInset(ui, w, h, c, 2.6f * scale, inner, 1f);
+        // Small bronze studs at the chamfered corners.
+        float stud = Math.Min(2.2f * scale, c * 0.55f);
+        uint studColor = border;
+        ui.CanvasRect(c * 0.35f, c * 0.35f, c * 0.35f + stud, c * 0.35f + stud, studColor, true);
+        ui.CanvasRect(w - c * 0.35f - stud, c * 0.35f, w - c * 0.35f, c * 0.35f + stud,
+            studColor, true);
+        ui.CanvasRect(c * 0.35f, h - c * 0.35f - stud, c * 0.35f + stud, h - c * 0.35f,
+            studColor, true);
+        ui.CanvasRect(w - c * 0.35f - stud, h - c * 0.35f - stud, w - c * 0.35f, h - c * 0.35f,
+            studColor, true);
+    }
+
+    static void DrawPoeChamfer(IOverlayDraw ui, float w, float h, float c, uint color, float thickness)
+    {
+        float b = (thickness * 0.5f) + 0.5f;
+        ui.CanvasLine(c, b, w - c, b, color, thickness);
+        ui.CanvasLine(w - c, b, w - b, c, color, thickness);
+        ui.CanvasLine(w - b, c, w - b, h - c, color, thickness);
+        ui.CanvasLine(w - b, h - c, w - c, h - b, color, thickness);
+        ui.CanvasLine(w - c, h - b, c, h - b, color, thickness);
+        ui.CanvasLine(c, h - b, b, h - c, color, thickness);
+        ui.CanvasLine(b, h - c, b, c, color, thickness);
+        ui.CanvasLine(b, c, c, b, color, thickness);
+    }
+
+    static void DrawPoeChamferInset(IOverlayDraw ui, float w, float h, float c, float pad,
+        uint color, float thickness)
+    {
+        float x0 = pad, y0 = pad, x1 = w - pad, y1 = h - pad;
+        float cc = Math.Max(1f, Math.Min(c - (pad * 0.5f), Math.Min(x1 - x0, y1 - y0) * 0.4f));
+        ui.CanvasLine(x0 + cc, y0, x1 - cc, y0, color, thickness);
+        ui.CanvasLine(x1 - cc, y0, x1, y0 + cc, color, thickness);
+        ui.CanvasLine(x1, y0 + cc, x1, y1 - cc, color, thickness);
+        ui.CanvasLine(x1, y1 - cc, x1 - cc, y1, color, thickness);
+        ui.CanvasLine(x1 - cc, y1, x0 + cc, y1, color, thickness);
+        ui.CanvasLine(x0 + cc, y1, x0, y1 - cc, color, thickness);
+        ui.CanvasLine(x0, y1 - cc, x0, y0 + cc, color, thickness);
+        ui.CanvasLine(x0, y0 + cc, x0 + cc, y0, color, thickness);
     }
 
     static void BeginPoeCard(IOverlayDraw ui, string id, float height, float s,
