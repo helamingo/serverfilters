@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using LocalExile.Client.Sdk;
@@ -26,7 +27,7 @@ sealed class GameCursor
     string _cursorName = "";
     bool _hoverEnabled = true;
     bool _pressedEnabled = true;
-    int _configSize = 2;
+    float _configRatio = 2f;
     int _frames;
     bool _loaded;
 
@@ -72,7 +73,7 @@ sealed class GameCursor
     {
         string cursor = "Default";
         bool hover = true, pressed = true;
-        int size = 2;
+        float ratio = 2f;
         try
         {
             if (_configPath.Length > 0)
@@ -94,8 +95,8 @@ sealed class GameCursor
                         StringComparison.OrdinalIgnoreCase))
                         pressed = !value.Equals("false", StringComparison.OrdinalIgnoreCase);
                     else if (key.Equals("mouse_cursor_size", StringComparison.OrdinalIgnoreCase)
-                        && int.TryParse(value, out int parsed))
-                        size = Math.Clamp(parsed, 1, 4);
+                        && TryParseRatio(value, out float parsed))
+                        ratio = Math.Clamp(parsed, 0.5f, 8f);
                 }
             }
         }
@@ -104,7 +105,7 @@ sealed class GameCursor
         }
         _hoverEnabled = hover;
         _pressedEnabled = pressed;
-        _configSize = size;
+        _configRatio = ratio;
         string baseName = CursorFile(cursor);
         DisposeTextures(ctx);
         _loaded = true;
@@ -118,18 +119,26 @@ sealed class GameCursor
             _click = _default.Handle.IsValid ? LoadState(ctx, "Default", "_Click") : default;
             _hover = _default.Handle.IsValid ? LoadState(ctx, "Default", "_Hover") : default;
         }
-        Scale = _configSize > 0 ? _configSize * 16f / MathF.Max(1f, _default.Width) : 1f;
+        // mouse_cursor_size is the Ratio column of MouseCursorSizeSettings (1.5 / 2.0 / 4.0).
+        // The native cursor bitmap is authored at 128 px for ratio 4.0, so one ratio unit is 32 px;
+        // the size is absolute (not multiplied by the overlay UI scale).
+        Scale = _default.Handle.IsValid
+            ? Math.Clamp(_configRatio, 0.5f, 8f) * 32f / MathF.Max(1f, _default.Width)
+            : 1f;
         if (_default.Handle.IsValid)
         {
-            ctx.Logger.Info($"cursor art: {_cursorName} {_default.Width}x{_default.Height}"
-                + $" target {_configSize * 16f:0}px hover={_hover.Handle.IsValid}"
-                + $" click={_click.Handle.IsValid}");
+            ctx.Logger.Info($"cursor art: {_cursorName} ratio {_configRatio:0.##}"
+                + $" {_default.Width}x{_default.Height} target {_configRatio * 32f:0}px"
+                + $" hover={_hover.Handle.IsValid} click={_click.Handle.IsValid}");
         }
         else
         {
             ctx.Logger.Warn($"cursor art \"{_cursorName}\" could not be loaded; using FakeCursor");
         }
     }
+
+    static bool TryParseRatio(string value, out float ratio) =>
+        float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out ratio);
 
     static string CursorFile(string name) => name.Trim().ToLowerInvariant() switch
     {
@@ -237,8 +246,6 @@ sealed class GameCursor
         float scaleY = ui.State.DisplayHeight / MathF.Max(1f, vh);
         float mx = mouse.X * scaleX;
         float my = mouse.Y * scaleY;
-        // mouse_cursor_size is an absolute pixel size (16 px per step), not relative to the overlay
-        // UI scale: the game does not enlarge the cursor with the interface.
         float k = Scale;
         float w = _default.Width * k;
         float h = _default.Height * k;
