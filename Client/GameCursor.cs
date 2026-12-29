@@ -16,11 +16,23 @@ sealed class GameCursor
 {
     readonly record struct CursorTex(OverlayTextureHandle Handle, int Width, int Height);
 
+    delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
     [DllImport("user32.dll")]
     static extern IntPtr SetCursor(IntPtr cursor);
 
-    [DllImport("user32.dll")]
-    static extern int ShowCursor(bool show);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "CallWindowProcW")]
+    static extern IntPtr CallWindowProc(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg,
+        IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+    static extern IntPtr DefWindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    const int GwlWndProc = -4;
+    const uint MsgSetCursor = 0x0020;
 
     // 16 px per ratio unit at a 1440-high display (24 px on 4K), matching the game's cursor scale.
     const float BaseCursorPx = 16f;
@@ -37,8 +49,10 @@ sealed class GameCursor
     float _configRatio = 2f;
     int _frames;
     bool _loaded;
-    bool _displayHidden;
-    int _hideBalance;
+    volatile bool _suppressCursor;
+    WndProcDelegate? _wndProc;
+    IntPtr _subclassHwnd;
+    IntPtr _oldWndProc;
 
     public bool Ready => _default.Handle.IsValid;
     public float Scale { get; private set; } = 1f;
@@ -289,17 +303,13 @@ sealed class GameCursor
         _loaded = false;
     }
 
-    public void Hide()
+    public void Hide(ulong windowHandle)
     {
         if (!OperatingSystem.IsWindows()) return;
         try
         {
-            // ImGui/WndProc keeps resetting the Windows cursor to the arrow between frames, and
-            // the game can bump the display count back up; lower it every frame and undo our calls
-            // on close so the system cursor stays hidden while the panel is open.
-            ShowCursor(false);
-            _hideBalance++;
-            _displayHidden = true;
+            _suppressCursor = true;
+            SubclassWindow(new IntPtr((long)windowHandle));
             SetCursor(IntPtr.Zero);
         }
         catch
@@ -307,20 +317,46 @@ sealed class GameCursor
         }
     }
 
+    void SubclassWindow(IntPtr hwnd)
+    {
+        if (_oldWndProc != IntPtr.Zero || hwnd == IntPtr.Zero || IntPtr.Size != 8) return;
+        _wndProc ??= WindowProc;
+        IntPtr old = SetWindowLongPtr(hwnd, GwlWndProc,
+            Marshal.GetFunctionPointerForDelegate(_wndProc));
+        if (old == IntPtr.Zero) return;
+        _subclassHwnd = hwnd;
+        _oldWndProc = old;
+    }
+
+    IntPtr WindowProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        // The LECE overlay WndProc answers WM_SETCURSOR with the ImGui arrow; while our panel is
+        // open, keep the hardware cursor hidden instead so the drawn game cursor is the only one.
+        if (_suppressCursor && msg == MsgSetCursor)
+        {
+            SetCursor(IntPtr.Zero);
+            return (IntPtr)1;
+        }
+        IntPtr old = _oldWndProc;
+        return old != IntPtr.Zero
+            ? CallWindowProc(old, hwnd, msg, wParam, lParam)
+            : DefWindowProc(hwnd, msg, wParam, lParam);
+    }
+
     public void Restore()
     {
         if (!OperatingSystem.IsWindows()) return;
-        try
+        _suppressCursor = false;
+        IntPtr hwnd = _subclassHwnd;
+        IntPtr old = _oldWndProc;
+        _subclassHwnd = IntPtr.Zero;
+        _oldWndProc = IntPtr.Zero;
+        if (hwnd != IntPtr.Zero && old != IntPtr.Zero)
         {
-            if (_displayHidden)
+            try { SetWindowLongPtr(hwnd, GwlWndProc, old); }
+            catch
             {
-                for (int i = 0; i < _hideBalance; i++) ShowCursor(true);
-                _hideBalance = 0;
-                _displayHidden = false;
             }
-        }
-        catch
-        {
         }
     }
 

@@ -1241,7 +1241,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_art is { Ready: true })
         {
             _gameCursor.Ensure(ctx);
-            _gameCursor.Hide();
+            _gameCursor.Hide(ui.State.WindowHandle);
         }
         else
         {
