@@ -294,19 +294,12 @@ sealed class GameCursor
         if (!OperatingSystem.IsWindows()) return;
         try
         {
-            if (!_displayHidden)
-            {
-                // ImGui/WndProc keeps resetting the Windows cursor to the arrow between frames;
-                // lowering the display count keeps it hidden until the panel closes.
-                int count = ShowCursor(false);
-                _hideBalance = 1;
-                while (count >= 0)
-                {
-                    count = ShowCursor(false);
-                    _hideBalance++;
-                }
-                _displayHidden = true;
-            }
+            // ImGui/WndProc keeps resetting the Windows cursor to the arrow between frames, and
+            // the game can bump the display count back up; lower it every frame and undo our calls
+            // on close so the system cursor stays hidden while the panel is open.
+            ShowCursor(false);
+            _hideBalance++;
+            _displayHidden = true;
             SetCursor(IntPtr.Zero);
         }
         catch
