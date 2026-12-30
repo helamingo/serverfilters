@@ -12,6 +12,14 @@ files. Server updates are picked up on the next sync and the active filter is re
   - `catalog/catalog.json` and `catalog/*.filter` — published filters; a sample is created on first load.
   - `subscriptions.json` — account -> subscribed filter ids.
 
+## Install
+
+Download `serverfilters-<version>.zip` from the GitHub release and install it with Waypoint's mod browser, or by hand:
+
+- server half: put `mod.json` and `serverfilters.dll` into the LocalExile `Mods/Binaries/serverfilters/` folder;
+- LECE client half (optional, for the in-game panel): put `mod.json` and `serverfilters.Client.dll` into the client's
+  `Mods/serverfilters/` folder.
+
 ## Chat commands
 
 - `/filters` — list server filters and your subscriptions.
