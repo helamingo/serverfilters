@@ -15,5 +15,7 @@
     <ProjectReference Include="$(LocalExileRoot)/src/GameServer.Modding/GameServer.Modding.csproj" Private="false" />
     <ProjectReference Include="$(LocalExileRoot)/src/GameServer.Gateway/GameServer.Gateway.csproj" Private="false" />
     <ProjectReference Include="$(LocalExileRoot)/src/GameServer.Core/GameServer.Core.csproj" Private="false" />
+    <EmbeddedResource Include="Defaults\catalog.json" LogicalName="ServerFiltersDefaults.catalog.json" />
+    <EmbeddedResource Include="Defaults\*.filter" LogicalName="ServerFiltersDefaults.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

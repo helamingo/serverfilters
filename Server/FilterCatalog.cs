@@ -26,7 +26,19 @@ public sealed class FilterCatalog
     public const string Root = "data/mods/serverfilters";
     public const string CatalogDir = Root + "/catalog";
     public const string CatalogFile = CatalogDir + "/catalog.json";
+    const string DefaultsPrefix = "ServerFiltersDefaults.";
     const string SampleFile = "sample.filter";
+
+    static readonly string[] DefaultFilterFiles =
+    [
+        "neversink-0-soft.filter",
+        "neversink-1-regular.filter",
+        "neversink-2-semi-strict.filter",
+        "neversink-3-strict.filter",
+        "neversink-4-very-strict.filter",
+        "neversink-5-uber-strict.filter",
+        "neversink-6-uber-plus-strict.filter",
+    ];
 
     static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -59,22 +71,49 @@ public sealed class FilterCatalog
         public string? File { get; set; }
     }
 
-    /// <summary>Creates the catalog folder and a small valid sample filter if it does not exist yet.</summary>
+    /// <summary>
+    /// Creates the catalog folder and seeds the bundled default filters (NeverSink 8.20.2 presets)
+    /// when the server has no catalog.json yet. Existing catalogs are never overwritten.
+    /// </summary>
     public void EnsureDefaults()
     {
         try
         {
             Directory.CreateDirectory(CatalogDir);
-            if (!File.Exists(CatalogFile))
+            if (File.Exists(CatalogFile)) return;
+
+            byte[]? catalog = ReadDefault("catalog.json");
+            if (catalog is null || catalog.Length == 0)
+            {
                 File.WriteAllText(CatalogFile, DefaultCatalogJson, new UTF8Encoding(false));
-            string sample = Path.Combine(CatalogDir, SampleFile);
-            if (!File.Exists(sample))
-                File.WriteAllText(sample, DefaultFilterText, new UTF8Encoding(false));
+                string sample = Path.Combine(CatalogDir, SampleFile);
+                if (!File.Exists(sample))
+                    File.WriteAllText(sample, DefaultFilterText, new UTF8Encoding(false));
+                return;
+            }
+
+            foreach (string file in DefaultFilterFiles)
+            {
+                byte[]? content = ReadDefault(file);
+                if (content is null || content.Length == 0) continue;
+                File.WriteAllBytes(Path.Combine(CatalogDir, file), content);
+            }
+            File.WriteAllBytes(CatalogFile, catalog);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             _log($"creating default catalog failed: {e.Message}");
         }
+    }
+
+    static byte[]? ReadDefault(string fileName)
+    {
+        using Stream? stream = typeof(FilterCatalog).Assembly
+            .GetManifestResourceStream(DefaultsPrefix + fileName);
+        if (stream is null) return null;
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     /// <summary>Loads all valid catalog entries; invalid entries and missing files are logged and skipped.</summary>

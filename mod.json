@@ -1,9 +1,9 @@
-﻿{
+{
   "id": "serverfilters",
   "name": "Server Filters",
   "author": "helamingo",
   "description": "Server-hosted loot filters: subscribe in game, receive updates, and keep local rule customizations.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "compatibleClientVersions": [
     "0.10.0-beta"
   ],

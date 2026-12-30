@@ -119,6 +119,9 @@ def main():
         icon = ROOT / "icon.png"
         if icon.is_file():
             files.append((icon, icon.name))
+        license_file = ROOT / "LICENSE-NeverSink.txt"
+        if license_file.is_file():
+            files.append((license_file, license_file.name))
         files.append((server_dll, server_dll.name))
         if client_dll is not None:
             files.append((client_dll, client_assembly))

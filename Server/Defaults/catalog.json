@@ -1,0 +1,53 @@
+{
+  "filters": [
+    {
+      "id": "neversink-0-soft",
+      "name": "NeverSink 0-SOFT",
+      "description": "NeverSink's Indepth Loot Filter 8.20.2 - 0-SOFT (DEFAULT style)",
+      "version": "8.20.2",
+      "file": "neversink-0-soft.filter"
+    },
+    {
+      "id": "neversink-1-regular",
+      "name": "NeverSink 1-REGULAR",
+      "description": "NeverSink's Indepth Loot Filter 8.20.2 - 1-REGULAR (DEFAULT style)",
+      "version": "8.20.2",
+      "file": "neversink-1-regular.filter"
+    },
+    {
+      "id": "neversink-2-semi-strict",
+      "name": "NeverSink 2-SEMI-STRICT",
+      "description": "NeverSink's Indepth Loot Filter 8.20.2 - 2-SEMI-STRICT (DEFAULT style)",
+      "version": "8.20.2",
+      "file": "neversink-2-semi-strict.filter"
+    },
+    {
+      "id": "neversink-3-strict",
+      "name": "NeverSink 3-STRICT",
+      "description": "NeverSink's Indepth Loot Filter 8.20.2 - 3-STRICT (DEFAULT style)",
+      "version": "8.20.2",
+      "file": "neversink-3-strict.filter"
+    },
+    {
+      "id": "neversink-4-very-strict",
+      "name": "NeverSink 4-VERY-STRICT",
+      "description": "NeverSink's Indepth Loot Filter 8.20.2 - 4-VERY-STRICT (DEFAULT style)",
+      "version": "8.20.2",
+      "file": "neversink-4-very-strict.filter"
+    },
+    {
+      "id": "neversink-5-uber-strict",
+      "name": "NeverSink 5-UBER-STRICT",
+      "description": "NeverSink's Indepth Loot Filter 8.20.2 - 5-UBER-STRICT (DEFAULT style)",
+      "version": "8.20.2",
+      "file": "neversink-5-uber-strict.filter"
+    },
+    {
+      "id": "neversink-6-uber-plus-strict",
+      "name": "NeverSink 6-UBER-PLUS-STRICT",
+      "description": "NeverSink's Indepth Loot Filter 8.20.2 - 6-UBER-PLUS-STRICT (DEFAULT style)",
+      "version": "8.20.2",
+      "file": "neversink-6-uber-plus-strict.filter"
+    }
+  ]
+}

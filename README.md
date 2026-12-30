@@ -9,8 +9,12 @@ files. Server updates are picked up on the next sync and the active filter is re
 - `Server/` — server mod: catalog, per-account subscriptions, chat commands, ServerBridge transport.
 - `Client/` — LECE client component: sync, local manifest, `.filter` writing, reload.
 - Server data lives in `data/mods/serverfilters/`:
-  - `catalog/catalog.json` and `catalog/*.filter` — published filters; a sample is created on first load.
+  - `catalog/catalog.json` and `catalog/*.filter` — published filters; on first load (when `catalog.json` is
+    missing) the server seeds the bundled NeverSink 8.20.2 presets (0-SOFT … 6-UBER-PLUS-STRICT, DEFAULT style).
+    An existing catalog is never overwritten.
   - `subscriptions.json` — account -> subscribed filter ids.
+
+Bundled NeverSink's Indepth Loot Filter 8.20.2 is MIT licensed — see `LICENSE-NeverSink.txt`.
 
 ## Install
 
