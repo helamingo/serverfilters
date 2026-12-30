@@ -33,8 +33,12 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
 - `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters,
   subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
   every server update. The Customize section includes a Quick Rule builder (Hide/Show; class or exact base
-  type; rarity; item level comparison; quality/sockets/links/stack minimums; Corrupted) as well as a raw
-  PoE-syntax editor. **Tab**/Shift+Tab cycle through the panel buttons, **Enter**/Space activates the focused
+  type; rarity; item level comparison; quality/sockets/links/stack minimums; Corrupted; explicit stat mod at
+  a chosen minimum tier for the selected item class) as well as a raw
+  PoE-syntax editor. The explicit mod selector expands to `HasExplicitMod "Name" ...` with every mod name
+  of that stat group at the chosen tier or better for the item class (table generated from the 3.29.3
+  client data, using the same stat groups and per-class tiers as the Mod Finder example). **Tab**/Shift+Tab
+  cycle through the panel buttons, **Enter**/Space activates the focused
   control, and **Esc** closes the panel. Rules are compact aligned rows (enabled checkbox, index, QUICK/RAW
   badge, preview, Edit/Up/Down/Delete); pressing **Edit** expands the matching editor (button builder for
   quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it.

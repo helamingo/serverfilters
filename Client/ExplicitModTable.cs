@@ -1,0 +1,196 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+
+namespace LocalExile.Mods.ServerFilters.Client;
+
+/// <summary>
+/// Compact table of explicit item mods (names, stat groups and tier per item class) generated from
+/// the 3.29.3 client data. Used by the quick rule builder to turn "stat + best tier" into a
+/// <c>HasExplicitMod "Name" ...</c> condition.
+/// </summary>
+sealed class ExplicitModTable
+{
+    public const int MaxGroup = 44;
+    public const int MaxTier = 13;
+
+    const string ModsResource = "ServerFiltersClientDefaults.explicit_mods.tsv";
+    const string ClassesResource = "ServerFiltersClientDefaults.explicit_classes.tsv";
+
+    public static readonly string[] GroupLabels =
+    [
+        "None",
+        "Life", "Life Recovery", "Energy Shield", "Armour", "Evasion", "Block", "Spell Suppression",
+        "Mana", "Attributes", "Movement Speed", "All Resistances", "Fire Resistance", "Cold Resistance",
+        "Lightning Resistance", "Chaos Resistance", "Attack Speed", "Cast Speed", "Critical", "Accuracy",
+        "Item Rarity", "Physical Damage", "Fire Damage", "Cold Damage", "Lightning Damage",
+        "Elemental Damage", "Chaos Damage", "Spell Damage", "Damage over Time", "Minions", "Gem Levels",
+        "Added Spell Damage", "Increased Physical Damage", "Added Physical Damage", "Increased Fire Damage",
+        "Added Fire Damage", "Increased Cold Damage", "Added Cold Damage", "Increased Lightning Damage",
+        "Added Lightning Damage", "Increased Chaos Damage", "Added Chaos Damage",
+        "Increased Elemental Damage", "Added Elemental Damage", "Critical Chance", "Critical Multiplier",
+    ];
+
+    public static readonly string[] TierLabels = BuildTierLabels();
+
+    static string[] BuildTierLabels()
+    {
+        var labels = new List<string> { "Any tier" };
+        for (int tier = 1; tier <= MaxTier; tier++)
+            labels.Add(tier == 1 ? "T1 only" : $"T{tier} or better");
+        return [.. labels];
+    }
+
+    sealed record Entry(string Name, byte[] Groups, (int Tier, int[] Classes)[] Tiers);
+
+    static readonly Lazy<ExplicitModTable> Lazy = new(Load);
+
+    public static ExplicitModTable Instance => Lazy.Value;
+
+    readonly List<Entry> _entries = [];
+    readonly Dictionary<int, List<int>> _classes = [];
+    readonly Dictionary<(int Class, int Group, int MaxTier), string[]> _cache = [];
+
+    ExplicitModTable()
+    {
+    }
+
+    static ExplicitModTable Load()
+    {
+        var table = new ExplicitModTable();
+        Assembly assembly = typeof(ExplicitModTable).Assembly;
+        using (Stream? stream = assembly.GetManifestResourceStream(ClassesResource))
+        {
+            if (stream is not null)
+            {
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                while (reader.ReadLine() is { } line)
+                {
+                    if (line.Length == 0 || line[0] == '#') continue;
+                    string[] f = line.Split('\t');
+                    if (f.Length < 2 || !int.TryParse(f[0], out int quick)
+                        || !int.TryParse(f[1], out int row))
+                        continue;
+                    if (!table._classes.TryGetValue(quick, out List<int>? list))
+                        table._classes[quick] = list = [];
+                    list.Add(row);
+                }
+            }
+        }
+        using (Stream? stream = assembly.GetManifestResourceStream(ModsResource))
+        {
+            if (stream is not null)
+            {
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                while (reader.ReadLine() is { } line)
+                {
+                    if (line.Length == 0 || line[0] == '#') continue;
+                    string[] f = line.Split('\t');
+                    if (f.Length < 3 || f[0].Length == 0) continue;
+                    byte[] groups = ParseGroups(f[1]);
+                    if (groups.Length == 0) continue;
+                    (int Tier, int[] Classes)[] tiers = ParseTiers(f[2]);
+                    if (tiers.Length == 0) continue;
+                    table._entries.Add(new Entry(f[0], groups, tiers));
+                }
+            }
+        }
+        return table;
+    }
+
+    static byte[] ParseGroups(string text)
+    {
+        var groups = new List<byte>();
+        foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (byte.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out byte g)
+                && g <= MaxGroup)
+                groups.Add(g);
+        }
+        return [.. groups];
+    }
+
+    static (int Tier, int[] Classes)[] ParseTiers(string text)
+    {
+        var tiers = new List<(int, int[])>();
+        foreach (string part in text.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int colon = part.IndexOf(':');
+            if (colon <= 0) continue;
+            if (!int.TryParse(part[..colon], NumberStyles.Integer, CultureInfo.InvariantCulture,
+                    out int tier))
+                continue;
+            var classes = new List<int>();
+            foreach (string raw in part[(colon + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int row))
+                    classes.Add(row);
+            }
+            if (classes.Count > 0) tiers.Add((tier, [.. classes]));
+        }
+        return [.. tiers];
+    }
+
+    static int TierFor(Entry entry, List<int> classRows)
+    {
+        foreach ((int tier, int[] classes) in entry.Tiers)
+        {
+            if (classes.Length == 0) continue;
+            if (classes[0] == 0) return tier;
+            foreach (int row in classRows)
+                if (Array.IndexOf(classes, row) >= 0) return tier;
+        }
+        return int.MaxValue;
+    }
+
+    /// <summary>Names of mods in <paramref name="group"/> at tier <paramref name="maxTier"/> or better.</summary>
+    public string[] NamesFor(int quickClass, int group, int maxTier)
+    {
+        if (quickClass <= 0 || group < 0 || group > MaxGroup || !_classes.TryGetValue(quickClass, out List<int>? rows))
+            return [];
+        maxTier = Math.Clamp(maxTier, 1, MaxTier);
+        var key = (quickClass, group, maxTier);
+        if (_cache.TryGetValue(key, out string[]? cached)) return cached;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Entry entry in _entries)
+        {
+            if (entry.Groups.Length == 0 || Array.IndexOf(entry.Groups, (byte)group) < 0) continue;
+            if (TierFor(entry, rows) <= maxTier) names.Add(entry.Name);
+        }
+        string[] result = [.. names.OrderBy(n => n, StringComparer.Ordinal)];
+        _cache[key] = result;
+        return result;
+    }
+
+    public string BuildCondition(int quickClass, int group, int maxTier)
+    {
+        string[] names = NamesFor(quickClass, group, maxTier);
+        if (names.Length == 0) return "";
+        var sb = new StringBuilder("HasExplicitMod");
+        foreach (string name in names)
+            sb.Append(" \"").Append(name.Replace("\"", "'")).Append('"');
+        return sb.ToString();
+    }
+
+    /// <summary>Matches a parsed HasExplicitMod name list back to a stat group and tier.</summary>
+    public bool TryMatch(int quickClass, IReadOnlyList<string> names, out int group, out int maxTier)
+    {
+        group = -1;
+        maxTier = 0;
+        if (quickClass <= 0 || names.Count == 0) return false;
+        var target = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        for (int g = 0; g <= MaxGroup; g++)
+        {
+            for (int tier = 1; tier <= MaxTier; tier++)
+            {
+                string[] candidate = NamesFor(quickClass, g, tier);
+                if (candidate.Length != target.Count) continue;
+                if (!candidate.All(target.Contains)) continue;
+                group = g;
+                maxTier = tier;
+                return true;
+            }
+        }
+        return false;
+    }
+}

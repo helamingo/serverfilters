@@ -43,6 +43,8 @@
     <PackageReference Include="LocalExile.Client.Sdk" Version="1.6.0" Condition="'$(_ClientSdk)' == 'package'" ExcludeAssets="runtime" />
 
     <None Include="..\mod.json" Link="mod.json" Condition="Exists('..\mod.json')" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Defaults\*.tsv"
+                      LogicalName="ServerFiltersClientDefaults.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />

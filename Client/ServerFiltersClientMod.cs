@@ -29,7 +29,8 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     readonly record struct QuickRuleFields(
         bool Hide, int ClassIndex, int RarityIndex, string Base,
-        int ItemLevelOp, int ItemLevel, int Quality, int Sockets, int Links, int Stack, bool Corrupted);
+        int ItemLevelOp, int ItemLevel, int Quality, int Sockets, int Links, int Stack, bool Corrupted,
+        int ModGroup, int ModTier);
 
     // PoE-inspired stone, bronze and parchment palette for the overlay panel.
     static readonly uint PoeWindowBg = OverlayColors.Rgba(10, 7, 6, 252);
@@ -146,6 +147,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     int _quickLinks;
     int _quickStack;
     bool _quickCorrupted;
+    int _quickModGroup = -1;
+    int _quickModTier;
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -1985,9 +1988,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             string itemClass = CurrentQuickClass();
             string rarityCondition = CurrentQuickRarityCondition();
-            if (QuickTargetCondition(itemClass).Length == 0)
+            string? inputError = QuickRuleInputError(itemClass);
+            if (inputError is not null)
             {
-                Toast("Pick a class or type a base name first.", ToastSeverity.Warning);
+                Toast(inputError, ToastSeverity.Warning);
             }
             else if (_customizations?.Get(entry.Id) is { } target
                 && index >= 0 && index < target.Rules.Count)
@@ -2126,11 +2130,35 @@ public sealed class ServerFiltersClientMod : IClientMod
         return false;
     }
 
+    static bool TryParseQuotedNames(string value, out string[] names)
+    {
+        names = [];
+        var list = new List<string>();
+        int i = 0;
+        while (i < value.Length)
+        {
+            while (i < value.Length && char.IsWhiteSpace(value[i])) i++;
+            if (i >= value.Length) break;
+            if (value[i] != '"') return false;
+            int close = value.IndexOf('"', i + 1);
+            if (close < 0) return false;
+            string name = value[(i + 1)..close];
+            if (name.Length == 0) return false;
+            list.Add(name);
+            i = close + 1;
+        }
+        if (list.Count == 0) return false;
+        names = [.. list];
+        return true;
+    }
+
     bool TryParseQuickRule(string text, out QuickRuleFields fields)
     {
         bool hide = false, action = false, corrupted = false;
         int classIndex = 0, rarity = 0, ilevelOp = 0, ilevel = 70;
         int quality = 0, sockets = 0, links = 0, stack = 0;
+        int modGroup = -1, modTier = 0;
+        string[]? modNames = null;
         string baseName = "";
         foreach (string raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
@@ -2191,12 +2219,20 @@ public sealed class ServerFiltersClientMod : IClientMod
             else if (TryMin("LinkedSockets >=", line, out n)) links = Math.Clamp(n, 0, 6);
             else if (TryMin("StackSize >=", line, out n)) stack = Math.Clamp(n, 0, 999);
             else if (line.Equals("Corrupted True", StringComparison.OrdinalIgnoreCase)) corrupted = true;
+            else if (HasKeyword(line, "HasExplicitMod", out value))
+            {
+                if (modNames is not null || !TryParseQuotedNames(value, out modNames))
+                    return ParseFail(out fields);
+            }
             else return ParseFail(out fields);
         }
         if (!action || (classIndex == 0 && baseName.Length == 0))
             return ParseFail(out fields);
+        if (modNames is not null && (classIndex <= 0
+            || !ExplicitModTable.Instance.TryMatch(classIndex, modNames, out modGroup, out modTier)))
+            return ParseFail(out fields);
         fields = new QuickRuleFields(hide, classIndex, rarity, baseName, ilevelOp, ilevel,
-            quality, sockets, links, stack, corrupted);
+            quality, sockets, links, stack, corrupted, modGroup, modTier);
         return true;
     }
 
@@ -2213,6 +2249,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickLinks = fields.Links;
         _quickStack = fields.Stack;
         _quickCorrupted = fields.Corrupted;
+        _quickModGroup = fields.ModGroup;
+        _quickModTier = fields.ModTier;
     }
 
     static void AppendRuleCondition(StringBuilder sb, string condition)
@@ -2230,6 +2268,25 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (itemClass.Length > 0)
             return "Class \"" + itemClass + "\"";
         return "";
+    }
+
+    string ExplicitModCondition()
+    {
+        if (_quickModGroup < 0) return "";
+        int classIndex = Math.Clamp(_quickClassIndex, 0, QuickClasses.Length - 1);
+        int tier = _quickModTier <= 0
+            ? ExplicitModTable.MaxTier
+            : Math.Clamp(_quickModTier, 1, ExplicitModTable.MaxTier);
+        return ExplicitModTable.Instance.BuildCondition(classIndex, _quickModGroup, tier);
+    }
+
+    string? QuickRuleInputError(string itemClass)
+    {
+        if (QuickTargetCondition(itemClass).Length == 0)
+            return "Pick a class or type a base name first.";
+        if (_quickModGroup >= 0 && ExplicitModCondition().Length == 0)
+            return "Pick an item class supported by the explicit mod filter.";
+        return null;
     }
 
     string BuildQuickRuleText(string itemClass, string rarityCondition)
@@ -2253,6 +2310,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             AppendRuleCondition(sb, "StackSize >= " + QuickNum(_quickStack));
         if (_quickCorrupted)
             AppendRuleCondition(sb, "Corrupted True");
+        AppendRuleCondition(sb, ExplicitModCondition());
         return sb.ToString();
     }
 
@@ -2272,6 +2330,14 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickLinks > 0) parts.Add("LinkedSockets >= " + QuickNum(_quickLinks));
         if (_quickStack > 0) parts.Add("StackSize >= " + QuickNum(_quickStack));
         if (_quickCorrupted) parts.Add("Corrupted True");
+        if (_quickModGroup >= 0)
+        {
+            int labelIndex = Math.Clamp(_quickModGroup + 1, 1, ExplicitModTable.GroupLabels.Length - 1);
+            string tierText = _quickModTier <= 0
+                ? "any tier"
+                : (_quickModTier == 1 ? "T1" : $"T1-T{_quickModTier}");
+            parts.Add($"ExplicitMod {ExplicitModTable.GroupLabels[labelIndex]} {tierText}");
+        }
         return string.Join("  |  ", parts);
     }
 
@@ -2345,6 +2411,36 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickLinks = Math.Clamp(links, 0, 6);
         _quickStack = Math.Clamp(stack, 0, 999);
 
+        int modGroupIndex = _quickModGroup < 0
+            ? 0
+            : Math.Clamp(_quickModGroup + 1, 1, ExplicitModTable.GroupLabels.Length - 1);
+        int modTier = Math.Clamp(_quickModTier, 0, ExplicitModTable.MaxTier);
+        ui.TextColored(PoeMuted, "Explicit mod");
+        ui.SameLine(0f, 6f * s);
+        ui.SetNextItemWidth(190f * s);
+        ui.Combo("##quick_mod_group", ref modGroupIndex, ExplicitModTable.GroupLabels);
+        ui.SameLine(0f, 8f * s);
+        ui.SetNextItemWidth(110f * s);
+        ui.Combo("##quick_mod_tier", ref modTier, ExplicitModTable.TierLabels);
+        _quickModGroup = modGroupIndex <= 0 ? -1 : modGroupIndex - 1;
+        _quickModTier = modTier;
+        ui.SameLine(0f, 8f * s);
+        if (_quickModGroup < 0)
+        {
+            ui.TextDisabled("no explicit mod condition");
+        }
+        else
+        {
+            int maxTier = _quickModTier <= 0 ? ExplicitModTable.MaxTier : _quickModTier;
+            int nameCount = ExplicitModTable.Instance
+                .NamesFor(classIndex, _quickModGroup, maxTier).Length;
+            if (nameCount == 0)
+                ui.TextColored(PoeWarn,
+                    classIndex == 0 ? "pick an item class first" : "no mods for this class");
+            else
+                ui.TextColored(PoeGoldDim, $"{nameCount} mod name{(nameCount == 1 ? "" : "s")}");
+        }
+
         string itemClass = CurrentQuickClass();
         string rarityCondition = CurrentQuickRarityCondition();
         string preview = QuickRulePreviewText(itemClass, rarityCondition);
@@ -2364,9 +2460,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             string itemClass = CurrentQuickClass();
             string rarityCondition = CurrentQuickRarityCondition();
-            if (QuickTargetCondition(itemClass).Length == 0)
+            string? inputError = QuickRuleInputError(itemClass);
+            if (inputError is not null)
             {
-                Toast("Pick a class or type a base name first.", ToastSeverity.Warning);
+                Toast(inputError, ToastSeverity.Warning);
             }
             else
             {
