@@ -136,6 +136,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _quickEditing;
     bool _addRuleOpen = true;
     bool _rawRuleOpen;
+    bool _filtersCollapsed;
+    bool _scrollToEditor;
+    bool _scrollToCustomization;
     bool _pointerOverControl;
     int _quickClassIndex = 1;
     int _quickRarityIndex;
@@ -1253,8 +1256,8 @@ public sealed class ServerFiltersClientMod : IClientMod
 
         float maxWinW = Math.Max(240f, dispW - 16f);
         float maxWinH = Math.Max(240f, dispH - 16f);
-        float panelW = Math.Clamp(dispW * 0.34f, 700f * s, 880f * s);
-        float panelH = Math.Clamp(dispH * 0.86f, 660f * s, 900f * s);
+        float panelW = Math.Clamp(dispW * 0.36f, 740f * s, 920f * s);
+        float panelH = Math.Clamp(dispH * 0.88f, 660f * s, 920f * s);
         panelW = Math.Min(panelW, Math.Max(240f, dispW - 24f));
         panelH = Math.Min(panelH, Math.Max(240f, dispH - 24f));
         if (float.IsNaN(_panelX) || float.IsNaN(_panelY)
@@ -1488,8 +1491,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     void DrawPanelHeader(IOverlayDraw ui, IClientContext ctx, float s, float contentW)
     {
         bool connected = ctx.Net.IsHandshakeComplete;
-        float padX = 16f * s;
-        ui.TextDisabled("LIBRARY");
+        ui.PushFont(TitleFont, 20f);
+        ui.TextColored(PoeGold, "SERVER FILTERS");
+        ui.PopFont();
         ui.SameLine(0f, 10f * s);
         PoeChip(ui, "header/bridge", connected ? "BRIDGE ONLINE" : "BRIDGE CONNECTING",
             connected ? PoeOk : PoeWarn);
@@ -1497,25 +1501,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         PoeChip(ui, "header/subs", $"{_subscribed.Count} SUBSCRIBED",
             _subscribed.Count > 0 ? PoeOk : PoeMuted);
 
-        ui.Spacing();
-        const string title = "SERVER FILTERS";
-        ui.PushFont(TitleFont, 24f);
-        float titleW = ui.CalcTextSize(title).X;
-        ui.SetCursorPosX(padX + Math.Max(0f, (contentW - titleW) * 0.5f));
-        ui.TextColored(PoeGold, title);
-        ui.PopFont();
-        const string subtitle = "SERVER-HOSTED LOOT FILTERS";
-        float subtitleW = ui.CalcTextSize(subtitle).X;
-        ui.SetCursorPosX(padX + Math.Max(0f, (contentW - subtitleW) * 0.5f));
-        ui.TextDisabled(subtitle);
-        ui.Spacing();
-
-        ui.TextWrapped("Automatic filter updates from the server. Local rules always survive.", PoeMuted);
-        if (PoeButton(ui, "SYNC CATALOG", "header/sync", 138f * s, 30f * s, PoeButtonKind.Primary))
+        ui.TextDisabled("Automatic filter updates from the server. Local rules always survive.");
+        if (PoeButton(ui, "SYNC CATALOG", "header/sync", 138f * s, 28f * s, PoeButtonKind.Primary))
             RequestSync();
         ui.SameLine(0f, 10f * s);
         ui.TextDisabled(connected ? "Bridge connected." : "Waiting for the server bridge...");
-        ui.Spacing();
     }
 
     void DrawFiltersSection(IOverlayDraw ui, IClientContext ctx, float s)
@@ -1525,7 +1515,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PopFont();
         ui.SameLine(0f, 8f * s);
         ui.TextDisabled($"({_orderedCatalog.Count})");
+        ui.SameLine(0f, 8f * s);
+        if (PoeSmallButton(ui, _filtersCollapsed ? "Show" : "Hide", "filters/toggle"))
+            _filtersCollapsed = !_filtersCollapsed;
         ui.Separator();
+        if (_filtersCollapsed) return;
         string folder = GetFilterFolder();
         if (_orderedCatalog.Count == 0)
         {
@@ -1571,21 +1565,17 @@ public sealed class ServerFiltersClientMod : IClientMod
             stateFg = PoeWarn;
         }
 
-        string description = TruncateDisplay(entry.Description, 150);
-        float innerW = Math.Max(120f, ui.GetContentRegionAvail().X - 28f * s);
-        float descH = description.Length > 0 ? ui.CalcTextSize(description, innerW).Y : 0f;
-        float cardH = 128f * s + descH;
+        string description = TruncateDisplay(entry.Description, 110);
         bool selected = _customizingFilterId == entry.Id;
-        BeginPoeCard(ui, $"##filter_card_{entry.Id}", cardH, s,
+        BeginPoeAutoCard(ui, $"##filter_card_{entry.Id}", s,
             highlight: selected, subscribed: subscribed);
 
         ui.PushFont(TitleFont, 15f);
         ui.TextColored(selected ? PoeOrange : (subscribed ? PoeGold : PoeText),
-            TruncateDisplay(entry.Name, 52));
+            TruncateDisplay(entry.Name, 40));
         ui.PopFont();
         ui.SameLine(0f, 8f * s);
         PoeChip(ui, entry.Id + "/version", $"v{TruncateDisplay(entry.Version, 10)}", PoeGoldDim);
-        ui.TextDisabled($"[{TruncateDisplay(entry.Id, 24)}]");
         ui.SameLine(0f, 8f * s);
         PoeChip(ui, entry.Id + "/state", stateText, stateFg);
         if (upToDate && ruleCount > 0)
@@ -1595,9 +1585,8 @@ public sealed class ServerFiltersClientMod : IClientMod
                 $"{ruleCount} RULE{(ruleCount == 1 ? "" : "S")}", PoeGoldDim);
         }
         if (description.Length > 0)
-            ui.TextWrapped(description, PoeMuted);
+            ui.TextDisabled(description);
 
-        ui.Spacing();
         string filterKey = entry.Id + "/";
         if (PoeButton(ui, subscribed ? "UNSUBSCRIBE" : "SUBSCRIBE", filterKey + "follow",
                 132f * s, 28f * s,
@@ -1615,6 +1604,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             _editingRuleIndex = -1;
             _quickEditing = false;
             _ruleDraftNeedsSync = true;
+            _filtersCollapsed = true;
+            _scrollToCustomization = true;
         }
         EndPoeCard(ui);
     }
@@ -1648,6 +1639,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PushFont(TitleFont, 15f);
         ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
         ui.PopFont();
+        if (_scrollToCustomization)
+        {
+            _scrollToCustomization = false;
+            ui.SetScrollHereY(0.0f);
+        }
         ui.SameLine(0f, 10f * s);
         if (PoeButton(ui, "CLOSE", entry.Id + "/close", 76f * s, 26f * s))
         {
@@ -1918,6 +1914,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _editingRuleIndex = index;
         _ruleDraft = rule.Text;
         _ruleDraftNeedsSync = true;
+        _scrollToEditor = true;
         _quickEditing = TryParseQuickRule(rule.Text, out QuickRuleFields fields);
         if (_quickEditing) ApplyQuickRuleFields(fields);
     }
@@ -1955,6 +1952,11 @@ public sealed class ServerFiltersClientMod : IClientMod
     void DrawRuleEditor(IOverlayDraw ui, FilterSummary entry, UserFilterRule rule, int index, float s)
     {
         ui.Spacing();
+        if (_scrollToEditor)
+        {
+            _scrollToEditor = false;
+            ui.SetScrollHereY(0.15f);
+        }
         ui.Indent(14f * s);
         ui.PushStyleColor(OverlayStyleColor.ChildBg, OverlayColors.Rgba(13, 8, 6, 250));
         ui.PushStyleColor(OverlayStyleColor.Border, PoeOrangeSoft);

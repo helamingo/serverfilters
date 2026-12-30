@@ -41,7 +41,9 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   cycle through the panel buttons, **Enter**/Space activates the focused
   control, and **Esc** closes the panel. Rules are compact aligned rows (enabled checkbox, index, QUICK/RAW
   badge, preview, Edit/Up/Down/Delete); pressing **Edit** expands the matching editor (button builder for
-  quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it.
+  quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it;
+  the editor is scrolled into view. The AVAILABLE FILTERS list can be collapsed with Show/Hide and folds
+  automatically when CUSTOMIZE opens the local rules.
   Adding a new rule is a collapsible section (quick builder plus an optional raw syntax section).
   Buttons, the rule checkbox, chips, the panel frame/title bar, the configured game cursor art (read from
   `production_Config.ini` and `Art/2DArt/Cursors/*.bmp`, with `FakeCursor` fallback) and Fontin fonts are
