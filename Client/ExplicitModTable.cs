@@ -11,17 +11,19 @@ namespace LocalExile.Mods.ServerFilters.Client;
 /// </summary>
 sealed class ExplicitModTable
 {
-    public const int MaxGroup = 44;
+    public const int MaxDataGroup = 44;
+    public const int MaxGroup = 45;
     public const int MaxTier = 13;
+    public const int ElementalResistanceGroup = 45;
+    static readonly int[] ElementalResistanceSources = [11, 12, 13];
 
     const string ModsResource = "ServerFiltersClientDefaults.explicit_mods.tsv";
     const string ClassesResource = "ServerFiltersClientDefaults.explicit_classes.tsv";
 
     public static readonly string[] GroupLabels =
     [
-        "None",
         "Life", "Life Recovery", "Energy Shield", "Armour", "Evasion", "Block", "Spell Suppression",
-        "Mana", "Attributes", "Movement Speed", "All Resistances", "Fire Resistance", "Cold Resistance",
+        "Mana", "Attributes", "Movement Speed", "Any Resistance", "Fire Resistance", "Cold Resistance",
         "Lightning Resistance", "Chaos Resistance", "Attack Speed", "Cast Speed", "Critical", "Accuracy",
         "Item Rarity", "Physical Damage", "Fire Damage", "Cold Damage", "Lightning Damage",
         "Elemental Damage", "Chaos Damage", "Spell Damage", "Damage over Time", "Minions", "Gem Levels",
@@ -29,6 +31,7 @@ sealed class ExplicitModTable
         "Added Fire Damage", "Increased Cold Damage", "Added Cold Damage", "Increased Lightning Damage",
         "Added Lightning Damage", "Increased Chaos Damage", "Added Chaos Damage",
         "Increased Elemental Damage", "Added Elemental Damage", "Critical Chance", "Critical Multiplier",
+        "Elemental Resistance (any)",
     ];
 
     public static readonly string[] TierLabels = BuildTierLabels();
@@ -104,7 +107,7 @@ sealed class ExplicitModTable
         foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             if (byte.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out byte g)
-                && g <= MaxGroup)
+                && g <= MaxDataGroup)
                 groups.Add(g);
         }
         return [.. groups];
@@ -143,6 +146,10 @@ sealed class ExplicitModTable
         return int.MaxValue;
     }
 
+    static int[] GroupSources(int group) => group == ElementalResistanceGroup
+        ? ElementalResistanceSources
+        : [group];
+
     /// <summary>Names of mods in <paramref name="group"/> at tier <paramref name="maxTier"/> or better.</summary>
     public string[] NamesFor(int quickClass, int group, int maxTier)
     {
@@ -151,10 +158,15 @@ sealed class ExplicitModTable
         maxTier = Math.Clamp(maxTier, 1, MaxTier);
         var key = (quickClass, group, maxTier);
         if (_cache.TryGetValue(key, out string[]? cached)) return cached;
+        int[] sources = GroupSources(group);
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (Entry entry in _entries)
         {
-            if (entry.Groups.Length == 0 || Array.IndexOf(entry.Groups, (byte)group) < 0) continue;
+            if (entry.Groups.Length == 0) continue;
+            bool inGroup = false;
+            foreach (int source in sources)
+                if (Array.IndexOf(entry.Groups, (byte)source) >= 0) { inGroup = true; break; }
+            if (!inGroup) continue;
             if (TierFor(entry, rows) <= maxTier) names.Add(entry.Name);
         }
         string[] result = [.. names.OrderBy(n => n, StringComparer.Ordinal)];
