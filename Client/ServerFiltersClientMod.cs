@@ -2752,7 +2752,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             int nameCount = ExplicitModTable.Instance.NamesFor(classIndex, group, maxTier).Length;
             if (nameCount == 0)
                 ui.TextColored(PoeWarn,
-                    classIndex == 0 ? "pick a class first" : "no mods for this class");
+                    classIndex == 0 ? "pick a class first" : "no mod names for this class/tier");
             else
                 ui.TextColored(PoeGoldDim, $"{nameCount} mod names");
             ui.SameLine(0f, 8f * s);

@@ -47,8 +47,12 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   `res`, `life`, `armour`, `es`, ... to filter) and offers, besides every Mod Finder stat group,
   `Any Resistance` (all resistance types) and `Elemental Resistance (any)` (fire/cold/lightning
   only, no chaos); each condition expands to every mod name of that group at the chosen tier or
-  better for the item class (table generated from the 3.29.3 client data, using the same per-class
-  tiers as the Mod Finder example). **Tab**/Shift+Tab
+  better for the item class (table generated from the 3.29.3 client data by
+  `tools/gen_explicit_mods.py`, using Mod Finder's stat groups and per-class tiers, with classes
+  resolved from spawn tags for influenced/jewel mods). Because `HasExplicitMod` matches by name,
+  names shared by mods of different stats on the same item class (generic influenced names like
+  `The Elder's`, abyss-jewel names like `Heated`, ...) are omitted instead of matching unrelated
+  items; tiers are conservative so a T1-only rule never matches a worse tier. **Tab**/Shift+Tab
   cycle through the panel buttons, **Enter**/Space activates the focused
   control, and **Esc** closes the panel. Rules are compact aligned rows (enabled checkbox, index, QUICK/RAW
   badge, preview, Edit/Up/Down/Delete); pressing **Edit** expands the matching editor (button builder for
