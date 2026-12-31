@@ -256,6 +256,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             context.Net.OnGameThread<SyncStatus>(OnSyncStatus, ServerFiltersProtocol.MsgSyncStatus));
         context.TrackDisposable(
             context.Net.OnGameThread<OpenPanel>(_ => OpenPanelFromServer(), ServerFiltersProtocol.MsgOpenPanel));
+        context.TrackDisposable(
+            context.Net.OnGameThread<CursorState>(OnCursor, ServerFiltersProtocol.MsgCursor));
 
         context.Net.HandshakeCompleted += OnHandshakeCompleted;
         context.Game.ItemFilter.FilterReloaded += OnFilterReloaded;
@@ -387,6 +389,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         _requested.Clear();
         if (!status.Ok) Toast(status.Message, ToastSeverity.Warning);
         else if (!string.IsNullOrWhiteSpace(status.Message)) Toast(status.Message, ToastSeverity.Info);
+    }
+
+    void OnCursor(CursorState state)
+    {
+        if (_unloading) return;
+        _gameCursor.SetMtxCursor(state?.Art ?? "");
     }
 
     void OnFilterContent(FilterContent content)

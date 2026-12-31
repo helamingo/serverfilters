@@ -25,6 +25,7 @@ public static class ServerFiltersProtocol
     public const string MsgFilterContent = "FilterContent";
     public const string MsgSyncStatus = "SyncStatus";
     public const string MsgOpenPanel = "OpenPanel";
+    public const string MsgCursor = "Cursor";
 
     // Client -> Server message types
     public const string MsgRequestSync = "RequestSync";
@@ -75,3 +76,7 @@ public sealed record RequestSync();
 public sealed record SyncStatus(string Message, bool Ok = true);
 
 public sealed record OpenPanel();
+
+/// <summary>Active cursor art base name from the player's equipped Cursor cosmetic, or empty for the config
+/// cursor.</summary>
+public sealed record CursorState(string Art);

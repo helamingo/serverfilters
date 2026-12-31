@@ -61,11 +61,14 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   the editor is scrolled into view. The AVAILABLE FILTERS list can be collapsed with Show/Hide and folds
   automatically when CUSTOMIZE opens the local rules.
   Adding a new rule is a collapsible section (quick builder plus an optional raw syntax section).
-  Buttons, the rule checkbox, chips, the panel frame/title bar, the configured game cursor art (read from
-  `production_Config.ini` and `Art/2DArt/Cursors/*.bmp`, with `FakeCursor` fallback) and Fontin fonts are
+  Buttons, the rule checkbox, chips, the panel frame/title bar, the active game cursor art and Fontin fonts are
   loaded from the player's client at runtime (nothing is shipped with the mod; 4K sprite sheets are used on
-  high-resolution displays when available); the rest of the panel uses custom overlay styling, and if those
-  sheets are unavailable the panel draws its own bronze chamfered canvas buttons.
+  high-resolution displays when available). The cursor follows the Cursor microtransaction equipped in the
+  Cosmetics tab when the server half is loaded (sent over the bridge as its `WindowCursors` art and refreshed on
+  cosmetic changes); otherwise it uses `default_mouse_cursor` from `production_Config.ini`, with
+  `Art/2DArt/Cursors/*.bmp`, the hover/click options and `mouse_cursor_size`, and a `FakeCursor` fallback. The rest
+  of the panel uses custom overlay styling, and if those sheets are unavailable the panel draws its own bronze
+  chamfered canvas buttons.
 
 ## Build and check
 

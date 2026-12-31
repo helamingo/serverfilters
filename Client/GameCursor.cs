@@ -8,9 +8,10 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.ServerFilters.Client;
 
 /// <summary>
-/// Draws the cursor selected in the player's Path of Exile config (WindowCursors BMP art) on the
-/// foreground overlay layer while the panel is open, hiding the Windows pointer with SetCursor.
-/// Falls back to the UI FakeCursor sprite when the configured cursor art cannot be loaded.
+/// Draws the player's active cursor (the equipped Cursor microtransaction when one is worn, otherwise
+/// the Path of Exile config selection) using WindowCursors BMP art on the foreground overlay layer
+/// while the panel is open, hiding the Windows pointer with SetCursor. Falls back to the UI
+/// FakeCursor sprite when the cursor art cannot be loaded.
 /// </summary>
 sealed class GameCursor
 {
@@ -44,6 +45,8 @@ sealed class GameCursor
     string _configPath = "";
     DateTime _stamp;
     string _cursorName = "";
+    string _mtxCursor = "";
+    string _loadedMtxCursor = "";
     bool _hoverEnabled = true;
     bool _pressedEnabled = true;
     float _configRatio = 2f;
@@ -57,10 +60,18 @@ sealed class GameCursor
     public bool Ready => _default.Handle.IsValid;
     public float Scale { get; private set; } = 1f;
 
+    public void SetMtxCursor(string art)
+    {
+        art = (art ?? "").Trim();
+        if (!string.Equals(_mtxCursor, art, StringComparison.OrdinalIgnoreCase)) _mtxCursor = art;
+    }
+
     public void Ensure(IClientContext ctx)
     {
         _frames++;
-        if (_loaded && _frames % 60 != 0) return;
+        bool cursorChanged = !string.Equals(_mtxCursor, _loadedMtxCursor,
+            StringComparison.OrdinalIgnoreCase);
+        if (_loaded && !cursorChanged && _frames % 60 != 0) return;
         string path = _configPath.Length > 0 ? _configPath : FindConfig();
         DateTime stamp = default;
         if (path.Length > 0)
@@ -68,7 +79,7 @@ sealed class GameCursor
             try { stamp = File.GetLastWriteTimeUtc(path); }
             catch { stamp = default; }
         }
-        if (_loaded && path == _configPath && stamp == _stamp) return;
+        if (_loaded && !cursorChanged && path == _configPath && stamp == _stamp) return;
         _configPath = path;
         _stamp = stamp;
         Load(ctx);
@@ -129,18 +140,19 @@ sealed class GameCursor
         _hoverEnabled = hover;
         _pressedEnabled = pressed;
         _configRatio = ratio;
-        string baseName = CursorFile(cursor);
+        string configBase = CursorFile(cursor);
+        string baseName = _mtxCursor.Length > 0 ? CursorFile(_mtxCursor) : configBase;
         DisposeTextures(ctx);
         _loaded = true;
-        _cursorName = cursor;
-        _default = LoadState(ctx, baseName, "");
-        _click = _default.Handle.IsValid ? LoadState(ctx, baseName, "_Click") : default;
-        _hover = _default.Handle.IsValid ? LoadState(ctx, baseName, "_Hover") : default;
-        if (!_default.Handle.IsValid && baseName != "Default")
+        _loadedMtxCursor = _mtxCursor;
+        _cursorName = _mtxCursor.Length > 0 ? _mtxCursor : cursor;
+        LoadCursorSet(ctx, baseName, out _default, out _click, out _hover);
+        if (!_default.Handle.IsValid)
         {
-            _default = LoadState(ctx, "Default", "");
-            _click = _default.Handle.IsValid ? LoadState(ctx, "Default", "_Click") : default;
-            _hover = _default.Handle.IsValid ? LoadState(ctx, "Default", "_Hover") : default;
+            if (configBase != baseName)
+                LoadCursorSet(ctx, configBase, out _default, out _click, out _hover);
+            if (!_default.Handle.IsValid && configBase != "Default" && baseName != "Default")
+                LoadCursorSet(ctx, "Default", out _default, out _click, out _hover);
         }
         // mouse_cursor_size is the Ratio column of MouseCursorSizeSettings (1.5 / 2.0 / 4.0).
         // The game scales the cursor with the display height relative to a 1440-high screen
@@ -150,7 +162,8 @@ sealed class GameCursor
             : 1f;
         if (_default.Handle.IsValid)
         {
-            ctx.Logger.Info($"cursor art: {_cursorName} ratio {_configRatio:0.##}"
+            string source = _mtxCursor.Length > 0 ? " (mtx)" : "";
+            ctx.Logger.Info($"cursor art: {_cursorName}{source} ratio {_configRatio:0.##}"
                 + $" {_default.Width}x{_default.Height} target {_configRatio * BaseCursorPx:0.#}px@1440"
                 + $" hover={_hover.Handle.IsValid} click={_click.Handle.IsValid}");
         }
@@ -158,6 +171,14 @@ sealed class GameCursor
         {
             ctx.Logger.Warn($"cursor art \"{_cursorName}\" could not be loaded; using FakeCursor");
         }
+    }
+
+    void LoadCursorSet(IClientContext ctx, string baseName, out CursorTex main,
+        out CursorTex click, out CursorTex hover)
+    {
+        main = LoadState(ctx, baseName, "");
+        click = main.Handle.IsValid ? LoadState(ctx, baseName, "_Click") : default;
+        hover = main.Handle.IsValid ? LoadState(ctx, baseName, "_Hover") : default;
     }
 
     static bool TryParseRatio(string value, out float ratio) =>

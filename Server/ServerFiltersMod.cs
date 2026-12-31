@@ -69,6 +69,14 @@ public sealed class ServerFiltersMod : IMod
         {
             if (_bridge.IsPluginReady(player)) await PushStateAsync(player);
         }));
+        mod.Lifetime.Own(GameEvents.CosmeticChanged.Add(id, async change =>
+        {
+            if (change.Slot != CursorCosmeticSlot || _bridge.IsPluginReady(change.Player) != true) return;
+            await _bridge.TrySendAsync(
+                change.Player,
+                new CursorState(ActiveCursorArt(change.Player)),
+                ServerFiltersProtocol.MsgCursor);
+        }));
         mod.Lifetime.Own(GameEvents.Command(id, "filters", FiltersUsage, (player, _) => ListFiltersAsync(player)));
         mod.Lifetime.Own(GameEvents.Command(id, "filter", FilterUsage, HandleFilterCommandAsync));
 
@@ -77,10 +85,61 @@ public sealed class ServerFiltersMod : IMod
             mod.Log($"{SubscriptionsStore.FilePath} is unreadable; subscriptions are disabled until it is fixed.");
     }
 
+    const byte CursorCosmeticSlot = 23;
+
     static string AccountOf(Player player) =>
         !string.IsNullOrWhiteSpace(player.Character.Account)
             ? player.Character.Account!
             : global::Program.CharacterName(player);
+
+    static string ActiveCursorArt(Player player)
+    {
+        try
+        {
+            var worn = CharacterSaves.Cosmetics(global::Program.CharacterName(player));
+            if (!worn.TryGetValue(CursorCosmeticSlot, out var saved) || saved.Record == 0) return "";
+            var variations = ClientTables.TableOrNull("MicrotransactionCursorVariations");
+            var gameSpecific = ClientTables.TableOrNull("MtxTypeGameSpecific");
+            var cursors = ClientTables.TableOrNull("WindowCursors");
+            if (variations is null || gameSpecific is null || cursors is null) return "";
+            uint? hash = saved.Hash;
+            if (hash is null or 0 && ClientTables.TableOrNull("MtxTypes") is { } mtxTypes
+                && saved.Record > 0 && saved.Record <= (uint)mtxTypes.Count)
+                hash = (uint?)mtxTypes[(int)(saved.Record - 1)].LongOrNull("HASH32");
+            if (hash is null or 0) return "";
+            int gsRow = -1;
+            for (int i = 0; i < gameSpecific.Count; i++)
+            {
+                if (gameSpecific[i].LongOrNull("HASH32") is long h && (uint)h == hash.Value)
+                {
+                    gsRow = i;
+                    break;
+                }
+            }
+            if (gsRow < 0) return "";
+            int cursorRow = -1;
+            for (int i = 0; i < variations.Count; i++)
+            {
+                var row = variations[i];
+                if (row.LongOrNull("MtxTypeGameSpecific") is long gs && gs == gsRow
+                    && row.IntOrNull("CursorType") is int type)
+                {
+                    cursorRow = type;
+                    break;
+                }
+            }
+            if (cursorRow < 0 || cursorRow >= cursors.Count) return "";
+            string path = cursors[cursorRow].TextOrNull("CursorDefault") ?? "";
+            int slash = path.LastIndexOf('/');
+            string file = slash >= 0 ? path[(slash + 1)..] : path;
+            int dot = file.LastIndexOf('.');
+            return dot > 0 ? file[..dot] : file;
+        }
+        catch
+        {
+            return "";
+        }
+    }
 
     async Task Tell(Player player, string text)
     {
@@ -97,6 +156,10 @@ public sealed class ServerFiltersMod : IMod
                 .Select(e => new FilterSummary(e.Id, e.Name, e.Description, e.Version, e.Sha256, e.Size))
                 .ToList();
             await _bridge.SendAsync(player, new CatalogSnapshot(summaries), ServerFiltersProtocol.MsgCatalog);
+            await _bridge.SendAsync(
+                player,
+                new CursorState(ActiveCursorArt(player)),
+                ServerFiltersProtocol.MsgCursor);
             if (_subscriptions.IsHealthy)
             {
                 List<string> subscribed = _subscriptions.Get(AccountOf(player));
