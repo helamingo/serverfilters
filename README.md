@@ -43,7 +43,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   (id/volume) for Show rules. The explicit mod selector supports
   several conditions in one rule (`+ Add mod`): each one emits its own `HasExplicitMod "Name" ...`
   line, so they are ANDed (for example Life + Armour + Elemental Resistance (any)), with up to 8
-  conditions per rule. Each mod condition opens a searchable, alphabetically sorted picker (type
+  conditions per rule. The Class selector is a searchable popup (type `helmet`, `ring`, `wand`,
+  ...). Each mod condition opens a searchable, alphabetically sorted picker (type
   `res`, `life`, `armour`, `es`, ... to filter) and offers, besides every Mod Finder stat group,
   `Any Resistance` (all resistance types) and `Elemental Resistance (any)` (fire/cold/lightning
   only, no chaos); each condition expands to every mod name of that group at the chosen tier or

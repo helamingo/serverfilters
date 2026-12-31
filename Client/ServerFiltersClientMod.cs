@@ -199,6 +199,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     int _quickTab;
     string _modSearch = "";
     bool _modSearchFocus;
+    string _classSearch = "";
+    bool _classSearchFocus;
     QuickStyle _quickStyle = QuickStyle.Default;
 
     // If the game rejects a customized or server-updated render, restore the previous file.
@@ -2012,6 +2014,19 @@ public sealed class ServerFiltersClientMod : IClientMod
         return idx == 0 ? "" : QuickClasses[idx];
     }
 
+    static bool MatchesClass(int index, string query)
+    {
+        if (index < 0 || index >= QuickClasses.Length) return false;
+        string q = query.Trim();
+        if (q.Length == 0) return true;
+        string label = QuickClasses[index];
+        if (label.Contains(q, StringComparison.OrdinalIgnoreCase)) return true;
+        if (q.Contains("armor", StringComparison.OrdinalIgnoreCase))
+            return label.Contains(q.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase),
+                StringComparison.OrdinalIgnoreCase);
+        return false;
+    }
+
     string CurrentQuickRarityCondition()
     {
         int idx = Math.Clamp(_quickRarityIndex, 0, QuickRarityConditions.Length - 1);
@@ -2627,8 +2642,38 @@ public sealed class ServerFiltersClientMod : IClientMod
         int rarityIndex = Math.Clamp(_quickRarityIndex, 0, QuickRarityLabels.Length - 1);
         ui.TextColored(PoeMuted, "Class");
         ui.SameLine(0f, 6f * s);
-        ui.SetNextItemWidth(200f * s);
-        ui.Combo("##quick_class", ref classIndex, QuickClasses);
+        if (PoeButton(ui, QuickClasses[classIndex] + "  v", key + "class_pick",
+                200f * s, 24f * s))
+        {
+            _classSearch = "";
+            _classSearchFocus = true;
+            ui.OpenPopup("class_picker");
+        }
+        ui.BeginPopup("class_picker");
+        if (_classSearchFocus)
+        {
+            _classSearchFocus = false;
+            ui.SetKeyboardFocusHere();
+        }
+        ui.SetNextItemWidth(240f * s);
+        ui.InputText("##class_search", ref _classSearch, "search class: helmet, ring...", 40);
+        ui.Separator();
+        ui.BeginChild("##class_list", 250f * s, 190f * s, OverlayChildFlags.None,
+            OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
+        int shownClasses = 0;
+        for (int i = 0; i < QuickClasses.Length; i++)
+        {
+            if (!MatchesClass(i, _classSearch)) continue;
+            shownClasses++;
+            if (ui.Selectable(QuickClasses[i], i == classIndex))
+            {
+                classIndex = i;
+                ui.CloseCurrentPopup();
+            }
+        }
+        if (shownClasses == 0) ui.TextDisabled("no matching classes");
+        ui.EndChild();
+        ui.EndPopup();
         ui.SameLine(0f, 10f * s);
         ui.TextColored(PoeMuted, "Rarity");
         ui.SameLine(0f, 6f * s);
