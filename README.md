@@ -35,9 +35,12 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   every server update. The Customize section includes a Quick Rule builder (Hide/Show; class or exact base
   type; rarity; item level comparison; quality/sockets/links/stack minimums; Corrupted; explicit stat mod at
   a chosen minimum tier for the selected item class) as well as a raw
-  PoE-syntax editor. Quick Rule fields are split into the tabs **Type**, **Mods**, **Item** and
-  **Sockets** (active Item/Sockets values are marked with `*`), and the Edit/Up/Down/Delete row
-  actions use the same game button art as the rest of the panel. The explicit mod selector supports
+  PoE-syntax editor. Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
+  **Sockets** and **Style** (active Item/Sockets/Style values are marked with `*`), and the
+  Edit/Up/Down/Delete row actions use the same game button art as the rest of the panel. The
+  Style tab controls `SetFontSize`, `SetTextColor`, `SetBorderColor`, `SetBackgroundColor`,
+  `MinimapIcon` (size/color/shape), `PlayEffect` (color and Temp) and `PlayAlertSound`
+  (id/volume) for Show rules. The explicit mod selector supports
   several conditions in one rule (`+ Add mod`): each one emits its own `HasExplicitMod "Name" ...`
   line, so they are ANDed (for example Life + Armour + Elemental Resistance (any)), with up to 8
   conditions per rule. Each mod condition opens a searchable, alphabetically sorted picker (type

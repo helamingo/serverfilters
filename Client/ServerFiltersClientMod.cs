@@ -29,10 +29,52 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     readonly record struct QuickModCondition(int Group, int Tier);
 
+    struct QuickStyle
+    {
+        public bool FontSizeOn;
+        public int FontSize;
+        public bool TextColorOn;
+        public int TextR, TextG, TextB, TextA;
+        public bool BorderColorOn;
+        public int BorderR, BorderG, BorderB, BorderA;
+        public bool BackgroundColorOn;
+        public int BackgroundR, BackgroundG, BackgroundB, BackgroundA;
+        public bool MinimapOn;
+        public int MinimapSize, MinimapShape, MinimapColor;
+        public bool EffectOn;
+        public int EffectColor;
+        public bool EffectTemp;
+        public bool SoundOn;
+        public int SoundId, SoundVolume;
+
+        public static QuickStyle Default => new()
+        {
+            FontSize = 36,
+            TextR = 255, TextG = 255, TextB = 255, TextA = 255,
+            BorderR = 200, BorderG = 160, BorderB = 70, BorderA = 255,
+            BackgroundR = 30, BackgroundG = 24, BackgroundB = 12, BackgroundA = 230,
+            MinimapSize = 1, MinimapShape = 2, MinimapColor = 5,
+            EffectColor = 10,
+            SoundId = 3, SoundVolume = 300,
+        };
+
+        public readonly bool HasAny => FontSizeOn || TextColorOn || BorderColorOn
+            || BackgroundColorOn || MinimapOn || EffectOn || SoundOn;
+    }
+
+    static readonly string[] StyleColors =
+        ["Red", "Green", "Blue", "Brown", "White", "Yellow", "Cyan", "Grey", "Orange", "Pink", "Purple"];
+    static readonly string[] StyleShapes =
+    [
+        "Circle", "Cross", "Diamond", "Hexagon", "Kite", "Moon", "Pentagon", "Raindrop",
+        "Square", "Star", "Triangle", "UpsideDownHouse",
+    ];
+    static readonly string[] MinimapSizes = ["Small", "Medium", "Large"];
+
     readonly record struct QuickRuleFields(
         bool Hide, int ClassIndex, int RarityIndex, string Base,
         int ItemLevelOp, int ItemLevel, int Quality, int Sockets, int Links, int Stack, bool Corrupted,
-        QuickModCondition[]? Mods);
+        QuickModCondition[]? Mods, QuickStyle Style);
 
     // PoE-inspired stone, bronze and parchment palette for the overlay panel.
     static readonly uint PoeWindowBg = OverlayColors.Rgba(10, 7, 6, 252);
@@ -157,6 +199,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     int _quickTab;
     string _modSearch = "";
     bool _modSearchFocus;
+    QuickStyle _quickStyle = QuickStyle.Default;
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -1941,7 +1984,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickEditing)
         {
             ApplyQuickRuleFields(fields);
-            _quickTab = fields.Mods is { Length: > 0 } ? 1 : 0;
+            _quickTab = fields.Mods is { Length: > 0 } ? 1 : (fields.Style.HasAny ? 4 : 0);
         }
     }
 
@@ -2180,12 +2223,33 @@ public sealed class ServerFiltersClientMod : IClientMod
         return true;
     }
 
+    static bool TryParseInts(string value, out int[] numbers)
+    {
+        string[] parts = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        numbers = new int[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+            if (!int.TryParse(parts[i], out numbers[i])) return false;
+        return true;
+    }
+
+    static bool TryParseColor(string value, out int r, out int g, out int b, out int a)
+    {
+        r = g = b = a = 0;
+        if (!TryParseInts(value, out int[] n) || (n.Length != 3 && n.Length != 4)) return false;
+        for (int i = 0; i < n.Length; i++)
+            if (n[i] < 0 || n[i] > 255) return false;
+        r = n[0]; g = n[1]; b = n[2];
+        a = n.Length == 4 ? n[3] : 255;
+        return true;
+    }
+
     bool TryParseQuickRule(string text, out QuickRuleFields fields)
     {
         bool hide = false, action = false, corrupted = false;
         int classIndex = 0, rarity = 0, ilevelOp = 0, ilevel = 70;
         int quality = 0, sockets = 0, links = 0, stack = 0;
         List<string[]>? modNameLines = null;
+        QuickStyle style = QuickStyle.Default;
         string baseName = "";
         foreach (string raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
@@ -2252,6 +2316,73 @@ public sealed class ServerFiltersClientMod : IClientMod
                     return ParseFail(out fields);
                 (modNameLines ??= []).Add(names);
             }
+            else if (HasKeyword(line, "SetFontSize", out value))
+            {
+                if (!int.TryParse(value, out int fs) || fs < 1 || fs > 64)
+                    return ParseFail(out fields);
+                style.FontSizeOn = true;
+                style.FontSize = fs;
+            }
+            else if (HasKeyword(line, "SetTextColor", out value))
+            {
+                if (!TryParseColor(value, out int r, out int g, out int b, out int a))
+                    return ParseFail(out fields);
+                style.TextColorOn = true;
+                style.TextR = r; style.TextG = g; style.TextB = b; style.TextA = a;
+            }
+            else if (HasKeyword(line, "SetBorderColor", out value))
+            {
+                if (!TryParseColor(value, out int r, out int g, out int b, out int a))
+                    return ParseFail(out fields);
+                style.BorderColorOn = true;
+                style.BorderR = r; style.BorderG = g; style.BorderB = b; style.BorderA = a;
+            }
+            else if (HasKeyword(line, "SetBackgroundColor", out value))
+            {
+                if (!TryParseColor(value, out int r, out int g, out int b, out int a))
+                    return ParseFail(out fields);
+                style.BackgroundColorOn = true;
+                style.BackgroundR = r; style.BackgroundG = g; style.BackgroundB = b;
+                style.BackgroundA = a;
+            }
+            else if (HasKeyword(line, "MinimapIcon", out value))
+            {
+                string[] parts = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 3 || !int.TryParse(parts[0], out int size) || size < 0 || size > 2)
+                    return ParseFail(out fields);
+                int color = Array.FindIndex(StyleColors,
+                    c => string.Equals(c, parts[1], StringComparison.OrdinalIgnoreCase));
+                int shape = Array.FindIndex(StyleShapes,
+                    s => string.Equals(s, parts[2], StringComparison.OrdinalIgnoreCase));
+                if (color < 0 || shape < 0) return ParseFail(out fields);
+                style.MinimapOn = true;
+                style.MinimapSize = size;
+                style.MinimapColor = color;
+                style.MinimapShape = shape;
+            }
+            else if (HasKeyword(line, "PlayEffect", out value))
+            {
+                string[] parts = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                bool temp = parts.Length == 2 && parts[1].Equals("Temp", StringComparison.OrdinalIgnoreCase);
+                if (parts.Length != 1 && !temp) return ParseFail(out fields);
+                int color = Array.FindIndex(StyleColors,
+                    c => string.Equals(c, parts[0], StringComparison.OrdinalIgnoreCase));
+                if (color < 0) return ParseFail(out fields);
+                style.EffectOn = true;
+                style.EffectColor = color;
+                style.EffectTemp = temp;
+            }
+            else if (HasKeyword(line, "PlayAlertSound", out value))
+            {
+                if (!TryParseInts(value, out int[] sound) || (sound.Length != 1 && sound.Length != 2))
+                    return ParseFail(out fields);
+                int id = sound[0];
+                int volume = sound.Length == 2 ? sound[1] : 300;
+                if (id < 1 || id > 32 || volume < 0 || volume > 300) return ParseFail(out fields);
+                style.SoundOn = true;
+                style.SoundId = id;
+                style.SoundVolume = volume;
+            }
             else return ParseFail(out fields);
         }
         if (!action || (classIndex == 0 && baseName.Length == 0))
@@ -2271,7 +2402,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             parsedMods = [.. list];
         }
         fields = new QuickRuleFields(hide, classIndex, rarity, baseName, ilevelOp, ilevel,
-            quality, sockets, links, stack, corrupted, parsedMods);
+            quality, sockets, links, stack, corrupted, parsedMods, style);
         return true;
     }
 
@@ -2290,6 +2421,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickCorrupted = fields.Corrupted;
         _quickMods.Clear();
         if (fields.Mods is not null) _quickMods.AddRange(fields.Mods);
+        _quickStyle = fields.Style;
     }
 
     static void AppendRuleCondition(StringBuilder sb, string condition)
@@ -2353,8 +2485,52 @@ public sealed class ServerFiltersClientMod : IClientMod
             AppendRuleCondition(sb, "Corrupted True");
         foreach (string condition in ExplicitModConditions())
             AppendRuleCondition(sb, condition);
+        if (!_quickHide)
+        {
+            QuickStyle st = _quickStyle;
+            if (st.FontSizeOn)
+                AppendRuleCondition(sb, "SetFontSize " + QuickNum(Math.Clamp(st.FontSize, 1, 64)));
+            if (st.TextColorOn)
+                AppendColorCondition(sb, "SetTextColor",
+                    st.TextR, st.TextG, st.TextB, st.TextA);
+            if (st.BorderColorOn)
+                AppendColorCondition(sb, "SetBorderColor",
+                    st.BorderR, st.BorderG, st.BorderB, st.BorderA);
+            if (st.BackgroundColorOn)
+                AppendColorCondition(sb, "SetBackgroundColor",
+                    st.BackgroundR, st.BackgroundG, st.BackgroundB, st.BackgroundA);
+            if (st.MinimapOn)
+            {
+                int color = Math.Clamp(st.MinimapColor, 0, StyleColors.Length - 1);
+                int shape = Math.Clamp(st.MinimapShape, 0, StyleShapes.Length - 1);
+                int size = Math.Clamp(st.MinimapSize, 0, 2);
+                AppendRuleCondition(sb,
+                    $"MinimapIcon {size} {StyleColors[color]} {StyleShapes[shape]}");
+            }
+            if (st.EffectOn)
+            {
+                int color = Math.Clamp(st.EffectColor, 0, StyleColors.Length - 1);
+                AppendRuleCondition(sb, "PlayEffect " + StyleColors[color] + (st.EffectTemp ? " Temp" : ""));
+            }
+            if (st.SoundOn)
+            {
+                int id = Math.Clamp(st.SoundId, 1, 32);
+                int volume = Math.Clamp(st.SoundVolume, 0, 300);
+                AppendRuleCondition(sb, $"PlayAlertSound {id} {volume}");
+            }
+        }
         return sb.ToString();
     }
+
+    static int ColorPart(int value) => Math.Clamp(value, 0, 255);
+
+    static void AppendColorCondition(StringBuilder sb, string keyword,
+        int r, int g, int b, int a)
+    {
+        AppendRuleCondition(sb, $"{keyword} {ColorPart(r)} {ColorPart(g)} {ColorPart(b)} {ColorPart(a)}");
+    }
+
+    static int ColorByte(float value) => (int)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
 
     string QuickRulePreviewText(string itemClass, string rarityCondition)
     {
@@ -2385,6 +2561,19 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             parts.Add("ExplicitMod: " + string.Join(" + ", modParts));
         }
+        if (!_quickHide && _quickStyle.HasAny)
+        {
+            var styleParts = new List<string>();
+            QuickStyle st = _quickStyle;
+            if (st.FontSizeOn) styleParts.Add($"font {st.FontSize}");
+            if (st.TextColorOn) styleParts.Add($"text {st.TextR}/{st.TextG}/{st.TextB}");
+            if (st.BorderColorOn) styleParts.Add($"border {st.BorderR}/{st.BorderG}/{st.BorderB}");
+            if (st.BackgroundColorOn) styleParts.Add($"bg {st.BackgroundR}/{st.BackgroundG}/{st.BackgroundB}");
+            if (st.MinimapOn) styleParts.Add("minimap");
+            if (st.EffectOn) styleParts.Add("effect");
+            if (st.SoundOn) styleParts.Add($"sound {st.SoundId}");
+            parts.Add("Style: " + string.Join(", ", styleParts));
+        }
         return string.Join("  |  ", parts);
     }
 
@@ -2399,6 +2588,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             _quickMods.Count > 0 ? $"Mods ({_quickMods.Count})" : "Mods",
             itemSet ? "Item *" : "Item",
             socketsSet ? "Sockets *" : "Sockets",
+            _quickStyle.HasAny ? "Style *" : "Style",
         ];
         for (int i = 0; i < tabs.Length; i++)
         {
@@ -2412,7 +2602,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             case 0: DrawQuickTypeFields(ui, key, s); break;
             case 1: DrawQuickModFields(ui, key, s); break;
             case 2: DrawQuickItemFields(ui, s); break;
-            default: DrawQuickSocketsFields(ui, s); break;
+            case 3: DrawQuickSocketsFields(ui, s); break;
+            default: DrawQuickStyleFields(ui, key, s); break;
         }
         string itemClass = CurrentQuickClass();
         string rarityCondition = CurrentQuickRarityCondition();
@@ -2572,6 +2763,114 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             ui.PopId();
         }
+    }
+
+    void DrawQuickStyleFields(IOverlayDraw ui, string key, float s)
+    {
+        QuickStyle st = _quickStyle;
+        if (_quickHide)
+        {
+            ui.TextColored(PoeWarn, "Style actions apply to SHOW rules; switch the action to SHOW on the Type tab.");
+            ui.BeginDisabled(true);
+        }
+
+        if (PoeToggle(ui, key + "style_font_on", "Font size", st.FontSizeOn))
+            st.FontSizeOn = !st.FontSizeOn;
+        ui.SameLine(0f, 8f * s);
+        ui.SetNextItemWidth(64f * s);
+        int fontSize = Math.Clamp(st.FontSize, 10, 64);
+        ui.InputInt("##style_font_size", ref fontSize, 0);
+        st.FontSize = Math.Clamp(fontSize, 10, 64);
+        ui.SameLine(0f, 8f * s);
+        ui.TextDisabled("10..64 px");
+
+        if (PoeToggle(ui, key + "style_text_on", "Text color", st.TextColorOn))
+            st.TextColorOn = !st.TextColorOn;
+        ui.SameLine(0f, 8f * s);
+        float tr = ColorPart(st.TextR) / 255f, tg = ColorPart(st.TextG) / 255f;
+        float tb = ColorPart(st.TextB) / 255f, ta = ColorPart(st.TextA) / 255f;
+        ui.SetNextItemWidth(220f * s);
+        if (ui.ColorEdit4("##style_text_color", ref tr, ref tg, ref tb, ref ta))
+        {
+            st.TextR = ColorByte(tr); st.TextG = ColorByte(tg);
+            st.TextB = ColorByte(tb); st.TextA = ColorByte(ta);
+        }
+
+        if (PoeToggle(ui, key + "style_border_on", "Border color", st.BorderColorOn))
+            st.BorderColorOn = !st.BorderColorOn;
+        ui.SameLine(0f, 8f * s);
+        float br = ColorPart(st.BorderR) / 255f, bg = ColorPart(st.BorderG) / 255f;
+        float bb = ColorPart(st.BorderB) / 255f, ba = ColorPart(st.BorderA) / 255f;
+        ui.SetNextItemWidth(220f * s);
+        if (ui.ColorEdit4("##style_border_color", ref br, ref bg, ref bb, ref ba))
+        {
+            st.BorderR = ColorByte(br); st.BorderG = ColorByte(bg);
+            st.BorderB = ColorByte(bb); st.BorderA = ColorByte(ba);
+        }
+
+        if (PoeToggle(ui, key + "style_bg_on", "Background color", st.BackgroundColorOn))
+            st.BackgroundColorOn = !st.BackgroundColorOn;
+        ui.SameLine(0f, 8f * s);
+        float gr = ColorPart(st.BackgroundR) / 255f, gg = ColorPart(st.BackgroundG) / 255f;
+        float gb = ColorPart(st.BackgroundB) / 255f, ga = ColorPart(st.BackgroundA) / 255f;
+        ui.SetNextItemWidth(220f * s);
+        if (ui.ColorEdit4("##style_bg_color", ref gr, ref gg, ref gb, ref ga))
+        {
+            st.BackgroundR = ColorByte(gr); st.BackgroundG = ColorByte(gg);
+            st.BackgroundB = ColorByte(gb); st.BackgroundA = ColorByte(ga);
+        }
+
+        if (PoeToggle(ui, key + "style_minimap_on", "Minimap icon", st.MinimapOn))
+            st.MinimapOn = !st.MinimapOn;
+        ui.SameLine(0f, 8f * s);
+        int minimapSize = Math.Clamp(st.MinimapSize, 0, 2);
+        ui.SetNextItemWidth(88f * s);
+        ui.Combo("##style_minimap_size", ref minimapSize, MinimapSizes);
+        st.MinimapSize = minimapSize;
+        ui.SameLine(0f, 6f * s);
+        int minimapColor = Math.Clamp(st.MinimapColor, 0, StyleColors.Length - 1);
+        ui.SetNextItemWidth(100f * s);
+        ui.Combo("##style_minimap_color", ref minimapColor, StyleColors);
+        st.MinimapColor = minimapColor;
+        ui.SameLine(0f, 6f * s);
+        int minimapShape = Math.Clamp(st.MinimapShape, 0, StyleShapes.Length - 1);
+        ui.SetNextItemWidth(150f * s);
+        ui.Combo("##style_minimap_shape", ref minimapShape, StyleShapes);
+        st.MinimapShape = minimapShape;
+
+        if (PoeToggle(ui, key + "style_effect_on", "Effect", st.EffectOn))
+            st.EffectOn = !st.EffectOn;
+        ui.SameLine(0f, 8f * s);
+        int effectColor = Math.Clamp(st.EffectColor, 0, StyleColors.Length - 1);
+        ui.SetNextItemWidth(110f * s);
+        ui.Combo("##style_effect_color", ref effectColor, StyleColors);
+        st.EffectColor = effectColor;
+        ui.SameLine(0f, 8f * s);
+        if (PoeToggle(ui, key + "style_effect_temp", "Temp", st.EffectTemp))
+            st.EffectTemp = !st.EffectTemp;
+
+        if (PoeToggle(ui, key + "style_sound_on", "Alert sound", st.SoundOn))
+            st.SoundOn = !st.SoundOn;
+        ui.SameLine(0f, 8f * s);
+        ui.TextColored(PoeMuted, "id");
+        ui.SameLine(0f, 4f * s);
+        int soundId = Math.Clamp(st.SoundId, 1, 32);
+        ui.SetNextItemWidth(50f * s);
+        ui.InputInt("##style_sound_id", ref soundId, 0);
+        st.SoundId = Math.Clamp(soundId, 1, 32);
+        ui.SameLine(0f, 8f * s);
+        ui.TextColored(PoeMuted, "volume");
+        ui.SameLine(0f, 4f * s);
+        int soundVolume = Math.Clamp(st.SoundVolume, 0, 300);
+        ui.SetNextItemWidth(64f * s);
+        ui.InputInt("##style_sound_volume", ref soundVolume, 0);
+        st.SoundVolume = Math.Clamp(soundVolume, 0, 300);
+
+        if (PoeSmallButton(ui, "Reset style", key + "style_reset", PoeButtonKind.Danger))
+            st = QuickStyle.Default;
+
+        if (_quickHide) ui.EndDisabled();
+        _quickStyle = st;
     }
 
     void DrawQuickRuleBuilder(IOverlayDraw ui, FilterSummary entry, float s)
