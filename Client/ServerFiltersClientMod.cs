@@ -154,6 +154,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _quickCorrupted;
     const int MaxQuickMods = 8;
     readonly List<QuickModCondition> _quickMods = [];
+    int _quickTab;
+    string _modSearch = "";
+    bool _modSearchFocus;
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -1730,29 +1733,46 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool focused = available && _focusedKey == key;
         if (available) _focusablesThisFrame.Add(key);
         bool active = ui.IsItemActive();
+        bool held = available && active
+            && (_armedButtonKey == key || (_armedButtonKey is null && hit.LeftClicked));
         bool clicked = available && TrackPoePress(hit, key, active);
         if (focused && _activateThisFrame) clicked = true;
         bool hot = available && (hit.IsHovered || focused);
         float pad = 2f * s;
         float bx0 = x0 + pad, bx1 = x1 - pad;
-        float by0 = 4f * s, by1 = rowH - (4f * s);
-        uint fill = hot ? PoeRuleCellHover
-            : (available ? PoeRuleCell : OverlayColors.Rgba(20, 13, 10, 200));
-        ui.CanvasRect(bx0, by0, bx1, by1, fill, filled: true);
-        uint border = hot
-            ? (danger ? OverlayColors.Rgba(218, 112, 82, 255) : PoeGold)
-            : available
-                ? (danger ? OverlayColors.Rgba(150, 84, 58, 220) : PoeBorder)
-                : OverlayColors.Rgba(64, 44, 28, 150);
-        ui.CanvasRect(bx0, by0, bx1, by1, border, filled: false, 1f);
+        float by0 = 3f * s, by1 = rowH - (3f * s);
         OverlayVec2 ts = ui.CalcTextSize(label);
         float tx = x0 + ((x1 - x0) - ts.X) * 0.5f;
         float ty = MathF.Max(1f * s, (rowH - ts.Y) * 0.5f);
-        uint tc = !available ? OverlayColors.Rgba(118, 96, 76, 200)
-            : hot ? (danger ? OverlayColors.Rgba(255, 222, 198, 255) : PoeWhite)
-            : danger ? OverlayColors.Rgba(224, 158, 122, 255) : PoeGold;
+        uint textColor;
+        if (_art is { Ready: true })
+        {
+            string bar = held ? "ButtonGenericPressed"
+                : hot && _art!.CanHover ? "ButtonGenericHover" : "ButtonGenericNormal";
+            uint tint = !available ? OverlayColors.Rgba(120, 105, 92, 255)
+                : danger ? OverlayColors.Rgba(255, 198, 172, 255) : 0xFFFFFFFFu;
+            _art!.Bar(ui, bar, bx0, by0, bx1 - bx0, by1 - by0, tint);
+            textColor = !available ? OverlayColors.Rgba(112, 92, 74, 200)
+                : hot || held ? PoeWhite
+                : danger ? OverlayColors.Rgba(250, 202, 164, 255) : PoeGold;
+        }
+        else
+        {
+            uint fill = hot ? PoeRuleCellHover
+                : (available ? PoeRuleCell : OverlayColors.Rgba(20, 13, 10, 200));
+            ui.CanvasRect(bx0, by0, bx1, by1, fill, filled: true);
+            uint border = hot
+                ? (danger ? OverlayColors.Rgba(218, 112, 82, 255) : PoeGold)
+                : available
+                    ? (danger ? OverlayColors.Rgba(150, 84, 58, 220) : PoeBorder)
+                    : OverlayColors.Rgba(64, 44, 28, 150);
+            ui.CanvasRect(bx0, by0, bx1, by1, border, filled: false, 1f);
+            textColor = !available ? OverlayColors.Rgba(118, 96, 76, 200)
+                : hot ? (danger ? OverlayColors.Rgba(255, 222, 198, 255) : PoeWhite)
+                : danger ? OverlayColors.Rgba(224, 158, 122, 255) : PoeGold;
+        }
         ui.CanvasText(tx + 1f, ty + 1f, OverlayColors.Rgba(0, 0, 0, 170), label);
-        ui.CanvasText(tx, ty, tc, label);
+        ui.CanvasText(tx, ty, textColor, label);
         if (focused) ui.CanvasRect(bx0, by0, bx1, by1, PoeGold, filled: false, 1.5f);
         return clicked;
     }
@@ -1918,7 +1938,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         _ruleDraftNeedsSync = true;
         _scrollToEditor = true;
         _quickEditing = TryParseQuickRule(rule.Text, out QuickRuleFields fields);
-        if (_quickEditing) ApplyQuickRuleFields(fields);
+        if (_quickEditing)
+        {
+            ApplyQuickRuleFields(fields);
+            _quickTab = fields.Mods is { Length: > 0 } ? 1 : 0;
+        }
     }
 
     void CancelRuleEdit()
@@ -2366,6 +2390,38 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawQuickRuleFields(IOverlayDraw ui, string key, float s)
     {
+        bool itemSet = (_quickItemLevelOp is >= 1 and <= 3 && _quickItemLevel > 0)
+            || _quickQuality > 0 || _quickStack > 0;
+        bool socketsSet = _quickSockets > 0 || _quickLinks > 0;
+        string[] tabs =
+        [
+            "Type",
+            _quickMods.Count > 0 ? $"Mods ({_quickMods.Count})" : "Mods",
+            itemSet ? "Item *" : "Item",
+            socketsSet ? "Sockets *" : "Sockets",
+        ];
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            if (i > 0) ui.SameLine(0f, 4f * s);
+            if (PoeSmallButton(ui, tabs[i], key + $"tab{i}",
+                    _quickTab == i ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
+                _quickTab = i;
+        }
+        switch (_quickTab)
+        {
+            case 0: DrawQuickTypeFields(ui, key, s); break;
+            case 1: DrawQuickModFields(ui, key, s); break;
+            case 2: DrawQuickItemFields(ui, s); break;
+            default: DrawQuickSocketsFields(ui, s); break;
+        }
+        string itemClass = CurrentQuickClass();
+        string rarityCondition = CurrentQuickRarityCondition();
+        string preview = QuickRulePreviewText(itemClass, rarityCondition);
+        ui.TextColored(PoeText, TruncateDisplay(preview, 120));
+    }
+
+    void DrawQuickTypeFields(IOverlayDraw ui, string key, float s)
+    {
         if (PoeButton(ui, "HIDE", key + "hide", 74f * s, 26f * s,
                 _quickHide ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
             _quickHide = true;
@@ -2393,9 +2449,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickClassIndex = classIndex;
         _quickRarityIndex = rarityIndex;
 
-        ui.SetNextItemWidth(210f * s);
+        ui.SetNextItemWidth(300f * s);
         ui.InputText("##quick_base", ref _quickBase, "optional base, e.g. Chaos Orb", 80);
-        ui.SameLine(0f, 10f * s);
+    }
+
+    void DrawQuickItemFields(IOverlayDraw ui, float s)
+    {
         ui.TextColored(PoeMuted, "Item lvl");
         ui.SameLine(0f, 6f * s);
         int levelOp = Math.Clamp(_quickItemLevelOp, 0, QuickItemLevelOps.Length - 1);
@@ -2407,33 +2466,44 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SetNextItemWidth(54f * s);
         ui.InputInt("##quick_ilevel", ref itemLevel, 0);
         _quickItemLevel = Math.Clamp(itemLevel, 0, 100);
-
-        int quality = _quickQuality, sockets = _quickSockets;
-        int links = _quickLinks, stack = _quickStack;
+        ui.SameLine(0f, 10f * s);
         ui.TextColored(PoeMuted, "Quality >=");
         ui.SameLine(0f, 4f * s);
+        int quality = _quickQuality;
         ui.SetNextItemWidth(54f * s);
         ui.InputInt("##quick_quality", ref quality, 0);
-        ui.SameLine(0f, 8f * s);
-        ui.TextColored(PoeMuted, "Sockets >=");
-        ui.SameLine(0f, 4f * s);
-        ui.SetNextItemWidth(54f * s);
-        ui.InputInt("##quick_sockets", ref sockets, 0);
-        ui.SameLine(0f, 8f * s);
-        ui.TextColored(PoeMuted, "Links >=");
-        ui.SameLine(0f, 4f * s);
-        ui.SetNextItemWidth(54f * s);
-        ui.InputInt("##quick_links", ref links, 0);
-        ui.SameLine(0f, 8f * s);
+        _quickQuality = Math.Clamp(quality, 0, 100);
+        ui.SameLine(0f, 10f * s);
         ui.TextColored(PoeMuted, "Stack >=");
         ui.SameLine(0f, 4f * s);
+        int stack = _quickStack;
         ui.SetNextItemWidth(54f * s);
         ui.InputInt("##quick_stack", ref stack, 0);
-        _quickQuality = Math.Clamp(quality, 0, 100);
-        _quickSockets = Math.Clamp(sockets, 0, 6);
-        _quickLinks = Math.Clamp(links, 0, 6);
         _quickStack = Math.Clamp(stack, 0, 999);
+    }
 
+    void DrawQuickSocketsFields(IOverlayDraw ui, float s)
+    {
+        ui.TextColored(PoeMuted, "Sockets >=");
+        ui.SameLine(0f, 4f * s);
+        int sockets = _quickSockets;
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_sockets", ref sockets, 0);
+        _quickSockets = Math.Clamp(sockets, 0, 6);
+        ui.SameLine(0f, 12f * s);
+        ui.TextColored(PoeMuted, "Links >=");
+        ui.SameLine(0f, 4f * s);
+        int links = _quickLinks;
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_links", ref links, 0);
+        _quickLinks = Math.Clamp(links, 0, 6);
+        ui.SameLine(0f, 10f * s);
+        ui.TextDisabled("0 = not used");
+    }
+
+    void DrawQuickModFields(IOverlayDraw ui, string key, float s)
+    {
+        int classIndex = Math.Clamp(_quickClassIndex, 0, QuickClasses.Length - 1);
         ui.TextColored(PoeMuted, "Explicit mods");
         ui.SameLine(0f, 8f * s);
         if (PoeSmallButton(ui, "+ Add mod", key + "addmod") && _quickMods.Count < MaxQuickMods)
@@ -2441,7 +2511,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickMods.Count == 0)
         {
             ui.SameLine(0f, 8f * s);
-            ui.TextDisabled("no explicit mod conditions");
+            ui.TextDisabled("no conditions; item must match every added mod");
         }
         for (int m = 0; m < _quickMods.Count; m++)
         {
@@ -2449,8 +2519,39 @@ public sealed class ServerFiltersClientMod : IClientMod
             int group = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
             int tier = Math.Clamp(condition.Tier, 0, ExplicitModTable.MaxTier);
             ui.PushId(m);
-            ui.SetNextItemWidth(190f * s);
-            ui.Combo("##quick_mod_group", ref group, ExplicitModTable.GroupLabels);
+            if (PoeButton(ui, ExplicitModTable.GroupLabels[group] + "  v",
+                    key + $"modgroup{m}", 210f * s, 24f * s))
+            {
+                _modSearch = "";
+                _modSearchFocus = true;
+                ui.OpenPopup("mod_picker");
+            }
+            ui.BeginPopup("mod_picker");
+            if (_modSearchFocus)
+            {
+                _modSearchFocus = false;
+                ui.SetKeyboardFocusHere();
+            }
+            ui.SetNextItemWidth(240f * s);
+            ui.InputText("##mod_search", ref _modSearch, "search: res, life, armour...", 40);
+            ui.Separator();
+            ui.BeginChild("##mod_list", 250f * s, 190f * s, OverlayChildFlags.None,
+                OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
+            int shown = 0;
+            foreach (int groupId in ExplicitModTable.SortedGroupIds)
+            {
+                if (!ExplicitModTable.MatchesGroup(groupId, _modSearch)) continue;
+                shown++;
+                if (ui.Selectable(ExplicitModTable.GroupLabels[groupId], groupId == group))
+                {
+                    group = groupId;
+                    _quickMods[m] = new QuickModCondition(groupId, tier);
+                    ui.CloseCurrentPopup();
+                }
+            }
+            if (shown == 0) ui.TextDisabled("no matching mods");
+            ui.EndChild();
+            ui.EndPopup();
             ui.SameLine(0f, 8f * s);
             ui.SetNextItemWidth(110f * s);
             ui.Combo("##quick_mod_tier", ref tier, ExplicitModTable.TierLabels);
@@ -2471,11 +2572,6 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             ui.PopId();
         }
-
-        string itemClass = CurrentQuickClass();
-        string rarityCondition = CurrentQuickRarityCondition();
-        string preview = QuickRulePreviewText(itemClass, rarityCondition);
-        ui.TextColored(PoeText, TruncateDisplay(preview, 110));
     }
 
     void DrawQuickRuleBuilder(IOverlayDraw ui, FilterSummary entry, float s)

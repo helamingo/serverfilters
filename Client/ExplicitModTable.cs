@@ -34,7 +34,24 @@ sealed class ExplicitModTable
         "Elemental Resistance (any)",
     ];
 
+    public static readonly int[] SortedGroupIds =
+        [.. Enumerable.Range(0, GroupLabels.Length).OrderBy(i => GroupLabels[i], StringComparer.OrdinalIgnoreCase)];
+
     public static readonly string[] TierLabels = BuildTierLabels();
+
+    public static bool MatchesGroup(int group, string query)
+    {
+        string q = query.Trim();
+        if (q.Length == 0) return true;
+        string label = GroupLabels[Math.Clamp(group, 0, MaxGroup)];
+        if (label.Contains(q, StringComparison.OrdinalIgnoreCase)) return true;
+        if (q.Equals("hp", StringComparison.OrdinalIgnoreCase)) return group == 0;
+        if (q.Equals("es", StringComparison.OrdinalIgnoreCase)) return group == 2;
+        if (q.Contains("armor", StringComparison.OrdinalIgnoreCase))
+            return label.Contains(q.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase),
+                StringComparison.OrdinalIgnoreCase);
+        return false;
+    }
 
     static string[] BuildTierLabels()
     {
