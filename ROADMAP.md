@@ -1,5 +1,28 @@
 # Roadmap
 
+## Next up (recommended priority order)
+
+1. **Test on hovered item** — evaluate the selected rule (and all rules) against the last hovered ground
+   item via `ItemFilter.ParseAndEvaluate`, showing per-condition PASS/FAIL. Cache the hovered world entity and
+   only re-evaluate when the item or rule text changes.
+2. **Base picker with search** — searchable base list scoped by the selected classes instead of typing
+   comma-separated names.
+3. **Picker QoL** — multi-word search/aliases, recent/favourite groups, tooltips explaining base-scoped groups
+   and name-collision limits.
+4. **Rule management round 2** — search/sort, drag reorder, import/export `customizations.json`, undo/redo,
+   per-task rule profiles.
+5. **Raw editor QoL** — inline validation, syntax highlighting, snippets.
+6. **Quick Rule ranges and sockets** — `<=`/range operators beyond minimums, exact/unlinked socket layouts,
+   white-only, abyss/delve sockets.
+7. **Explicit mod data** — influence-aware groups for ambiguous influenced names, full generator from
+   `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
+8. **Localization** — RU/CN panel strings following the game language.
+9. **Server catalog and sync** — Web/chat catalog management, per-account customization sync, shared presets,
+   NeverSink update review.
+10. **Tests and CI** — generator/table invariant tests in CI, permanent Quick Rule round-trip suite, stable
+    live item fixtures.
+11. **Engine (long-term)** — stat/value/tier filter predicates and client-known runtime mod rows.
+
 ## Dynamic explicit mod catalog
 
 The explicit-mod quick rule starts with the static `Client/Defaults/explicit_mods.tsv` generated from the 3.29.3
@@ -54,8 +77,10 @@ Limits to keep in mind:
   an ordinary non-split item, so it needs engine or fixture investigation first.
 - Multiple classes and multiple base types in one quick rule done (Class picker toggles several classes;
   Base field takes comma-separated names). Still open: base picker with search and class-aware suggestions.
-- Built-in rule templates/presets: "T1 life + 2 resistances", "2+ good explicits", "hide white trash",
-  "show currency/maps", league-start leveling filters.
+- Built-in rule templates/presets done: Templates menu in the Quick Rule builder fills 6-link body armour,
+  RGB body armour, T1 life body armour, ilvl 84+ rare body armour, influenced body armour, T14+ maps,
+  unid rare rings/amulets, enchanted helmets and hide normal body armour. Still open: "T1 life + 2 resistances",
+  "2+ good explicits", "show currency/maps", league-start leveling filters.
 
 ## Rule management and UI
 

@@ -139,6 +139,19 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     static readonly string[] QuickItemLevelOps = ["", ">=", "<=", "="];
 
+    static readonly string[] QuickTemplateLabels =
+    [
+        "Show 6-link body armour",
+        "Show RGB body armour",
+        "Show T1 life body armour",
+        "Show ilvl 84+ rare body armour",
+        "Show influenced body armour",
+        "Show T14+ maps",
+        "Show unid rare rings/amulets",
+        "Show enchanted helmets",
+        "Hide normal body armour",
+    ];
+
     static readonly string[] QuickRarityLabels =
     [
         "Any rarity", "Normal only", "Magic only", "Rare only", "Unique only",
@@ -2350,6 +2363,99 @@ public sealed class ServerFiltersClientMod : IClientMod
         RerenderFilter(filterId);
     }
 
+    static ulong QuickClassBit(string name)
+    {
+        int index = Array.IndexOf(QuickClasses, name);
+        return index > 0 ? 1UL << index : 0;
+    }
+
+    void ResetQuickBuilder()
+    {
+        _quickHide = true;
+        _quickClassMask = 0;
+        _quickRarityIndex = 0;
+        _quickBase = "";
+        _quickItemLevelOp = 0;
+        _quickItemLevel = 70;
+        _quickQuality = 0;
+        _quickSockets = 0;
+        _quickLinks = 0;
+        _quickStack = 0;
+        _quickCorrupted = false;
+        _quickIdentified = 0;
+        _quickMirrored = false;
+        _quickFractured = false;
+        _quickSynthesised = false;
+        _quickEnchanted = false;
+        _quickInfluenceMask = 0;
+        _quickSocketGroup = "";
+        _quickMapTier = 0;
+        _quickGemLevel = 0;
+        _quickAreaLevel = 0;
+        _quickDropLevel = 0;
+        _quickWidth = 0;
+        _quickHeight = 0;
+        _quickMods.Clear();
+        _quickStyle = QuickStyle.Default;
+        _quickTab = 0;
+    }
+
+    void ApplyQuickTemplate(int index)
+    {
+        ResetQuickBuilder();
+        switch (index)
+        {
+            case 0:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickLinks = 6;
+                break;
+            case 1:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickSocketGroup = "RGB";
+                break;
+            case 2:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickMods.Add(new QuickModCondition(0, 1));
+                break;
+            case 3:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickRarityIndex = 3;
+                _quickItemLevelOp = 1;
+                _quickItemLevel = 84;
+                break;
+            case 4:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickInfluenceMask = 0x3F;
+                break;
+            case 5:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Maps");
+                _quickMapTier = 14;
+                break;
+            case 6:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Rings") | QuickClassBit("Amulets");
+                _quickRarityIndex = 3;
+                _quickIdentified = 2;
+                break;
+            case 7:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Helmets");
+                _quickEnchanted = true;
+                break;
+            case 8:
+                _quickHide = true;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickRarityIndex = 1;
+                break;
+        }
+    }
+
     static string QuickNum(int value) =>
         value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -3293,8 +3399,23 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PushFont(TitleFont, 14f);
         ui.TextColored(PoeOrange, "QUICK RULE");
         ui.PopFont();
-        ui.TextDisabled("Pick an action and conditions; no filter syntax needed.");
         string key = entry.Id + "/quick/";
+        ui.SameLine(0f, 12f * s);
+        if (PoeButton(ui, "TEMPLATES  v", key + "templates", 118f * s, 24f * s))
+            ui.OpenPopup("quick_templates");
+        ui.BeginPopup("quick_templates");
+        ui.TextDisabled("Presets fill the fields below; edit them, then Add Quick Rule.");
+        ui.Separator();
+        for (int i = 0; i < QuickTemplateLabels.Length; i++)
+        {
+            if (ui.Selectable(QuickTemplateLabels[i]))
+            {
+                ApplyQuickTemplate(i);
+                ui.CloseCurrentPopup();
+            }
+        }
+        ui.EndPopup();
+        ui.TextDisabled("Pick an action and conditions; no filter syntax needed.");
         DrawQuickRuleFields(ui, key + "add/", s);
         if (PoeButton(ui, "ADD QUICK RULE", key + "add", 160f * s, 28f * s,
                 PoeButtonKind.Primary))

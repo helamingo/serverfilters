@@ -76,7 +76,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it;
   the editor is scrolled into view. The AVAILABLE FILTERS list can be collapsed with Show/Hide and folds
   automatically when CUSTOMIZE opens the local rules.
-  Adding a new rule is a collapsible section (quick builder plus an optional raw syntax section).
+  Adding a new rule is a collapsible section (quick builder plus an optional raw syntax section). The
+  quick builder's Templates menu fills ready-made presets (6-link / RGB / T1 life / ilvl 84+ rare / influenced
+  body armour, T14+ maps, unid rare rings/amulets, enchanted helmets, hide normal body armour); edit the
+  filled fields and press Add Quick Rule.
   Buttons, the rule checkbox, chips, the panel frame/title bar, the active game cursor art and Fontin fonts are
   loaded from the player's client at runtime (nothing is shipped with the mod; 4K sprite sheets are used on
   high-resolution displays when available). The cursor follows the Cursor microtransaction equipped in the
