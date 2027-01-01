@@ -21,7 +21,8 @@ Enabled only / Matched only rule list filters, clipboard customizations JSON sha
 customization sync (upload/download via the SHARE popup, stored in `data/mods/serverfilters/customizations.json`),
 recent base picks, mod-picker per-class name counts and class-availability toggle, new counted/socket/state
 templates and snippets, clipboard rule text COPY/PASTE, searchable template/snippet menus, first matching
-enabled rule in the hover summary.
+enabled rule in the hover summary, rule profile Copy/Rename, available-filter search, cross-field Quick
+Rule socket/count validation.
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
@@ -72,6 +73,9 @@ Limits to keep in mind:
 
 ## Quick Rule conditions
 
+- Cross-field Quick Rule validation done: linked-socket minimum vs sockets maximum, SocketGroup/Socket colors
+  vs Sockets/LinkedSockets maximum, counted mod MinCount vs available group names for class/tier. Still open:
+  validating arbitrary raw condition semantics beyond known keywords/operand shape.
 - `HasInfluence` selector done for the six LocalExile item influences (Shaper, Elder, Crusader, Redeemer, Hunter,
   Warlord; multi-select matches any, plus `None`). Searing Exarch / Eater of Worlds are implicit generation types,
   not item influence bits in 0.10.0-beta, so they have no `HasInfluence` value to select.
@@ -123,7 +127,7 @@ Limits to keep in mind:
   import merges by filter id), Undo/Redo (50 snapshots per filter for add/delete/edit/move/duplicate/enable/
   sort/reset/import), **Enabled only** and **Matched only** list filters (matched uses the cached hovered
   ground item; combined with search and shown as `showing N/M`), PROFILES for named snapshots of all custom
-  rules (save/load/delete task profiles in `customizations.profiles.json`), drag reorder of rule rows by
+  rules (save/load/delete/copy/rename task profiles in `customizations.profiles.json`), drag reorder of rule rows by
   dragging their preview vertically (gold highlight while dragging, drop moves the rule and updates edit
   index).
 - Raw rule editor quality of life done: inline validation (empty rule, balanced quotes, single action block,

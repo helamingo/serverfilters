@@ -53,6 +53,35 @@ public sealed class RuleProfileStore
         return true;
     }
 
+    public void Rename(string oldName, string newName)
+    {
+        oldName = oldName.Trim();
+        newName = newName.Trim();
+        if (newName.Length == 0) throw new ArgumentException("Profile name is empty.", nameof(newName));
+        if (!_profiles.TryGetValue(oldName, out Dictionary<string, FilterCustomization>? items))
+            throw new KeyNotFoundException($"Profile '{oldName}' was not found.");
+        if (!string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)
+            && _profiles.ContainsKey(newName))
+            throw new InvalidOperationException($"Profile '{newName}' already exists.");
+        _profiles.Remove(oldName);
+        _profiles[newName] = items;
+        Save();
+    }
+
+    public string Duplicate(string name)
+    {
+        name = name.Trim();
+        if (!_profiles.TryGetValue(name, out Dictionary<string, FilterCustomization>? items))
+            throw new KeyNotFoundException($"Profile '{name}' was not found.");
+        string candidate = name + " (copy)";
+        int counter = 2;
+        while (_profiles.ContainsKey(candidate))
+            candidate = $"{name} (copy {counter++})";
+        _profiles[candidate] = CloneItems(items);
+        Save();
+        return candidate;
+    }
+
     public void ApplyTo(string name, CustomizationStore target)
     {
         string key = name.Trim();

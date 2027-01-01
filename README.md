@@ -51,7 +51,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   new-rule section (6-links, RGB sockets, uniques, currency, T14+/T16+ maps, hide normal items, influenced
   rares, 20/20 gems, fractured items, replica uniques, blighted maps, 60+ memory strands, 2 corrupted mods,
   enchanted helmets, ilvl 86+ rares; searchable list). Raw editors have COPY TEXT / PASTE TEXT and the
-  quick builder/editor has COPY RULE through the clipboard. Quick Rule fields are split into the tabs
+  quick builder/editor has COPY RULE through the clipboard. Quick Rule validation also catches impossible
+  combinations: linked-socket minimum above sockets maximum, SocketGroup/Socket colors needing more
+  sockets/links than the configured maximum, and a counted mod
+  condition needing more names than the class/tier provides. Quick Rule fields are split into the tabs
   **Type**, **Mods**, **Item**,
   **Sockets**, **State** and **Style** (active Item/Sockets/State/Style values are marked with `*`), and the
   Edit/Test/Up/Down/Dup/Delete row actions use the same game button art as the rest of the panel; dragging a
@@ -60,7 +63,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   states per filter, covering add/delete/edit/move/duplicate/enable/sort/reset/import), **Enabled only /
   Matched only** list filters (the latter uses the cached hovered ground item), and Dup copies a rule
   (including its enabled state) right below it. PROFILES opens named snapshots of all custom rules
-  (`customizations.profiles.json` in the mod data folder; save/load/delete task profiles); EXPORT JSON /
+  (`customizations.profiles.json` in the mod data folder; save/load/delete, Copy duplicates under a free name
+  and Rename uses the name field above); EXPORT JSON /
   IMPORT JSON write and read `customizations.export.json` (import merges by filter id). The SHARE popup
   copies/pastes the same JSON through the clipboard and uploads/downloads per-account customizations
   to/from the server (merges by filter id). While the panel is open
@@ -112,8 +116,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   control, and **Esc** closes the panel. Rules are compact aligned rows (enabled checkbox, index, QUICK/RAW
   badge, preview, Edit/Test/Up/Down/Dup/Delete); pressing **Edit** expands the matching editor (button builder for
   quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it;
-  the editor is scrolled into view. The AVAILABLE FILTERS list can be collapsed with Show/Hide and folds
-  automatically when CUSTOMIZE opens the local rules.
+  the editor is scrolled into view. The AVAILABLE FILTERS list has a search box (id/name/description, multi-word AND),
+  can be collapsed with Show/Hide and folds automatically when CUSTOMIZE opens the local rules.
   Adding a new rule is a collapsible section (quick builder plus an optional raw syntax section). The
   quick builder's Templates menu fills ready-made presets (6-link / RGB / T1 life / T1 life + two resists /
   ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets, enchanted helmets, hide

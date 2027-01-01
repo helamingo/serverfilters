@@ -497,6 +497,14 @@ bool MG(int g, string q) => (bool)matchesGroup.Invoke(null, [g, q])!;
 Assert(MG(0, "hp") && MG(2, "es"), "group search hp/es aliases");
 Assert(MG(1, "life recovery") && !MG(0, "life recovery"), "group search multi-word AND");
 Assert(MG(10, "res") && MG(45, "elemental resistance any"), "group search res/word tokens");
+var catalogEntry = new FilterSummary("neversink-1", "NeverSink 1 Regular", "Standard soft filter",
+    "8.20.2", "sha", 123);
+MethodInfo filterSearch = t.GetMethod("FilterMatchesSearch", Static)!;
+bool FS(FilterSummary entry, string query) => (bool)filterSearch.Invoke(null, [entry, query])!;
+Assert(FS(catalogEntry, ""), "empty filter search matches");
+Assert(FS(catalogEntry, "regular") && FS(catalogEntry, "neversink soft")
+    && FS(catalogEntry, "neversink-1"), "filter search matches id/name/description tokens");
+Assert(!FS(catalogEntry, "strict"), "filter search rejects absent tokens");
 MethodInfo showPickerGroup = t.GetMethod("ShowPickerGroup", Static)!;
 bool ShowGroup(bool only, int count) => (bool)showPickerGroup.Invoke(null, [only, count])!;
 Assert(ShowGroup(false, 0) && ShowGroup(true, 0) == false && ShowGroup(true, 3) && ShowGroup(false, 3),
@@ -828,6 +836,32 @@ bool missingProfileThrew = false;
 try { profilesAfterDelete.ApplyTo("missing", profileTarget); }
 catch (KeyNotFoundException) { missingProfileThrew = true; }
 Assert(missingProfileThrew, "ApplyTo rejects unknown profile");
+string copyOne = profilesAfterDelete.Duplicate("Endgame");
+string copyTwo = profilesAfterDelete.Duplicate("Endgame");
+Assert(copyOne == "Endgame (copy)" && copyTwo == "Endgame (copy 2)",
+    "DuplicateProfile generates unique copy names");
+profilesAfterDelete.Rename("Endgame", "Maps");
+Assert(profilesAfterDelete.Names.SequenceEqual(["Endgame (copy 2)", "Endgame (copy)", "Maps"]),
+    "RenameProfile renames and keeps sorted list");
+var profileRenamedReload = new RuleProfileStore(profileDir);
+profileRenamedReload.Load();
+var profileRenamedTarget = new CustomizationStore(Path.Combine(profileDir, "target3"));
+profileRenamedReload.ApplyTo("Maps", profileRenamedTarget);
+Assert(profileRenamedTarget.Get("alpha")!.Rules.Count == 3
+    && profileRenamedTarget.Get("alpha")!.Rules[0].Text == "A1",
+    "renamed profile persists and applies");
+bool renameExistsThrew = false;
+try { profilesAfterDelete.Rename("Maps", "Endgame (copy)"); }
+catch (InvalidOperationException) { renameExistsThrew = true; }
+Assert(renameExistsThrew, "RenameProfile rejects existing target name");
+bool renameMissingThrew = false;
+try { profilesAfterDelete.Rename("missing", "Other"); }
+catch (KeyNotFoundException) { renameMissingThrew = true; }
+Assert(renameMissingThrew, "RenameProfile rejects unknown source");
+bool renameEmptyThrew = false;
+try { profilesAfterDelete.Rename("Maps", "   "); }
+catch (ArgumentException) { renameEmptyThrew = true; }
+Assert(renameEmptyThrew, "RenameProfile rejects empty target name");
 
 // Per-rule hover results for the rule list.
 MethodInfo computeHoverRules = t.GetMethod("ComputeHoverRuleResults", Static)!;
@@ -1153,6 +1187,48 @@ Assert(extraPreview.Contains("Base armour 500-1200") && extraPreview.Contains("M
 string? extraError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
 Assert(extraError is not null && extraError.Contains("Base armour"),
     "extra numeric fields validate min <= max");
+
+// Cross-field quick rule validation: sockets and counted mod names.
+ResetQuick();
+Set("_quickSocketsMax", 4);
+Set("_quickLinksMin", 6);
+string? crossError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(crossError is not null && crossError.Contains("Linked sockets minimum"),
+    "validation rejects links minimum above sockets maximum");
+ResetQuick();
+Set("_quickLinksMax", 2);
+Set("_quickSocketGroup", "RGB");
+crossError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(crossError is not null && crossError.Contains("SocketGroup needs 3 linked"),
+    "validation rejects SocketGroup longer than LinkedSockets maximum");
+ResetQuick();
+Set("_quickSocketsMax", 4);
+Set("_quickSocketGroup", "RGBWA");
+crossError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(crossError is not null && crossError.Contains("SocketGroup needs 5 sockets"),
+    "validation rejects SocketGroup longer than Sockets maximum");
+ResetQuick();
+Set("_quickSocketsMax", 4);
+Set("_quickSocketColors", "WWWWW");
+crossError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(crossError is not null && crossError.Contains("Socket colors need 5"),
+    "validation rejects socket colors above Sockets maximum");
+ResetQuick();
+Set("_quickSocketsMax", 4);
+Set("_quickSocketColors", "WWWW");
+Assert((string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null) is null,
+    "validation accepts colors fitting Sockets maximum");
+ResetQuick();
+Type qmcType = t.GetNestedType("QuickModCondition", BindingFlags.NonPublic)!;
+object qmc = Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { 8, 1, 4 }, null)!;
+((System.Collections.IList)Get("_quickMods")!).Add(qmc);
+crossError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(crossError is not null && crossError.Contains("Not enough mod names")
+    && crossError.Contains("Attributes"),
+    "validation rejects mod count exceeding available names");
+ResetQuick();
 
 // Counted HasExplicitMod >= N over a group's name list.
 string countedCond = ExplicitModTable.Instance.BuildCondition(1UL << 19, 45, 2, 2);

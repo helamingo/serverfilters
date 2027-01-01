@@ -371,6 +371,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _baseSearchFocus;
     string _templateSearch = "";
     string _snippetSearch = "";
+    string _catalogSearch = "";
     string _ruleSearch = "";
     bool _onlyEnabledRules;
     bool _onlyMatchingRules;
@@ -1833,14 +1834,37 @@ public sealed class ServerFiltersClientMod : IClientMod
             EndPoeCard(ui);
             return;
         }
+        ui.SetNextItemWidth(220f * s);
+        ui.InputText("##catalog_search", ref _catalogSearch, "search filters...", 60);
+        if (_catalogSearch.Length > 0)
+        {
+            ui.SameLine(0f, 4f * s);
+            if (PoeSmallButton(ui, "Clear", "filters/search_clear")) _catalogSearch = "";
+        }
+        int shownFilters = 0;
         foreach (FilterSummary entry in _orderedCatalog)
         {
+            if (!FilterMatchesSearch(entry, _catalogSearch)) continue;
+            shownFilters++;
             ui.PushId(entry.Id);
             DrawFilterCard(ui, ctx, entry, folder, s);
             ui.PopId();
             ui.Spacing();
         }
+        if (shownFilters == 0)
+        {
+            BeginPoeCard(ui, "##no_filter_matches", 62f * s, s);
+            ui.TextColored(PoeText, "No filters match the search.");
+            EndPoeCard(ui);
+        }
+        else if (_catalogSearch.Trim().Length > 0)
+        {
+            ui.TextDisabled($"showing {shownFilters}/{_orderedCatalog.Count}");
+        }
     }
+
+    internal static bool FilterMatchesSearch(FilterSummary entry, string query) =>
+        MenuTextMatches(entry.Id + " " + entry.Name + " " + entry.Description, query);
 
     void DrawFilterCard(IOverlayDraw ui, IClientContext ctx, FilterSummary entry,
         string filterFolder, float s)
@@ -2106,7 +2130,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         ui.BeginPopup("custom_profiles");
         ui.TextColored(PoeGold, "RULE PROFILES");
-        ui.TextDisabled("Save/load all custom rules as named task profiles.");
+        ui.TextDisabled("Type a name above to Save/Rename; Copy duplicates automatically.");
         ui.SetNextItemWidth(220f * s);
         ui.InputText("##profile_name", ref _profileName, "profile name", 40);
         ui.SameLine(0f, 6f * s);
@@ -2134,6 +2158,18 @@ public sealed class ServerFiltersClientMod : IClientMod
                 }
                 else
                 {
+                    ui.SameLine(0f, 4f * s);
+                    if (PoeSmallButton(ui, "Copy", entry.Id + "/profile_copy"))
+                    {
+                        DuplicateProfile(profileName);
+                        acted = true;
+                    }
+                    ui.SameLine(0f, 4f * s);
+                    if (PoeSmallButton(ui, "Rename", entry.Id + "/profile_rename"))
+                    {
+                        RenameProfile(profileName, _profileName);
+                        acted = true;
+                    }
                     ui.SameLine(0f, 4f * s);
                     if (PoeSmallButton(ui, "Delete", entry.Id + "/profile_delete", PoeButtonKind.Danger))
                     {
@@ -3240,6 +3276,38 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
+    void DuplicateProfile(string name)
+    {
+        if (_profiles is null) return;
+        try
+        {
+            string copy = _profiles.Duplicate(name);
+            _profileName = "";
+            Toast($"Copied profile '{name}' to '{copy}'.", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+            or KeyNotFoundException or InvalidOperationException)
+        {
+            Toast($"Profile copy failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    void RenameProfile(string oldName, string newName)
+    {
+        if (_profiles is null) return;
+        try
+        {
+            _profiles.Rename(oldName, newName);
+            _profileName = "";
+            Toast($"Renamed profile '{oldName}' to '{newName.Trim()}'.", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+            or KeyNotFoundException or InvalidOperationException or ArgumentException)
+        {
+            Toast($"Profile rename failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
     static ulong QuickClassBit(string name)
     {
         int index = Array.IndexOf(QuickClasses, name);
@@ -4294,8 +4362,32 @@ public sealed class ServerFiltersClientMod : IClientMod
                 ExplicitModTable.BaseScopedBase, StringComparison.OrdinalIgnoreCase)))
             return $"Minion added damage mods require base {ExplicitModTable.BaseScopedBase}.";
         if (QuickRangeError() is { } rangeError) return rangeError;
+        if (_quickSocketsMax > 0 && _quickLinksMin > _quickSocketsMax)
+            return "Linked sockets minimum is greater than Sockets maximum.";
+        string socketGroup = NormalizeSocketGroup(_quickSocketGroup);
+        if (socketGroup.Length > 0 && _quickLinksMax > 0 && socketGroup.Length > _quickLinksMax)
+            return $"SocketGroup needs {socketGroup.Length} linked sockets "
+                + $"but LinkedSockets maximum is {_quickLinksMax}.";
+        if (socketGroup.Length > 0 && _quickSocketsMax > 0 && socketGroup.Length > _quickSocketsMax)
+            return $"SocketGroup needs {socketGroup.Length} sockets but Sockets maximum is {_quickSocketsMax}.";
+        string socketColors = NormalizeSocketGroup(_quickSocketColors);
+        if (socketColors.Length > 0 && _quickSocketsMax > 0 && socketColors.Length > _quickSocketsMax)
+            return $"Socket colors need {socketColors.Length} sockets but Sockets maximum is {_quickSocketsMax}.";
         if (_quickMods.Count > 0 && ExplicitModConditions().Any(condition => condition.Length == 0))
             return "Pick an item class supported by the explicit mod filter.";
+        foreach (QuickModCondition condition in _quickMods)
+        {
+            int minCount = Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
+            if (minCount <= 1) continue;
+            int maxTier = condition.Tier <= 0 ? ExplicitModTable.MaxTier : condition.Tier;
+            int names = ExplicitModTable.Instance.NamesFor(_quickClassMask, condition.Group, maxTier).Length;
+            if (names < minCount)
+            {
+                int labelIndex = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
+                return $"Not enough mod names for {ExplicitModTable.GroupLabels[labelIndex]}: "
+                    + $"need {minCount}+, found {names}.";
+            }
+        }
         return null;
     }
 
