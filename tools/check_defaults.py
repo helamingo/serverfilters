@@ -52,6 +52,7 @@ def main() -> None:
         fail(f"stock_mod_rows too small: {stock_rows}")
 
     seen_name_group = set()
+    group_classes = {}
     names = set()
     groups = set()
     entry_count = 0
@@ -75,20 +76,37 @@ def main() -> None:
         entry_count += 1
         names.add(name)
         groups.add(group)
+        previous_tier = 0
+        classes = set()
         for tier_part in tiers_text.split(";"):
             if ":" not in tier_part:
                 fail(f"line {number}: bad tier part {tier_part!r}")
             tier_text, class_text = tier_part.split(":", 1)
             if not tier_text.isdigit() or not 1 <= int(tier_text) <= 13:
                 fail(f"line {number}: bad tier {tier_text!r}")
+            tier = int(tier_text)
+            if tier <= previous_tier:
+                fail(f"line {number}: tiers are not strictly ascending")
+            previous_tier = tier
             class_ids = class_text.split(",")
             if not class_ids:
                 fail(f"line {number}: empty class list")
+            parsed_ids = []
             for cid in class_ids:
                 if not cid.isdigit() or not 1 <= int(cid) <= 103:
                     fail(f"line {number}: unknown class id {cid!r}")
+                parsed_ids.append(int(cid))
                 if group >= 55 and group <= 59 and int(cid) != 51:
                     fail(f"line {number}: base-scoped group {group} has non-abyss class {cid}")
+            if parsed_ids != sorted(set(parsed_ids)):
+                fail(f"line {number}: class ids are not sorted/unique")
+            classes.update(parsed_ids)
+        group_classes[(name, group)] = classes
+    for (name, group), classes in group_classes.items():
+        if 46 <= group <= 54:
+            minion_classes = group_classes.get((name, 28))
+            if minion_classes is None or not classes <= minion_classes:
+                fail(f"minion subgroup {group} {name!r} is not a subset of group 28")
     if entry_count < 500:
         fail(f"too few explicit mod entries: {entry_count}")
 

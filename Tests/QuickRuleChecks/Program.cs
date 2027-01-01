@@ -428,9 +428,9 @@ object ebtInst = ebt.GetProperty("Instance", Static)!.GetValue(null)!;
 MethodInfo baseSearch = ebt.GetMethod("Search")!;
 MethodInfo baseMaskFor = ebt.GetMethod("ClassMaskFor")!;
 ulong bodyMask = 1UL << 19;
-(string[], int) SearchBases(ulong mask, string query, int max)
+(string[], int) SearchBases(ulong mask, string query, int max, string[]? labels = null)
 {
-    object?[] a = [mask, query, max, 0];
+    object?[] a = [mask, query, max, 0, labels];
     var arr = (string[])baseSearch.Invoke(ebtInst, a)!;
     return (arr, (int)a[3]!);
 }
@@ -792,6 +792,25 @@ Assert(Classify("SetFontSize 36") == "Style" && Classify("PlayAlertSound 1 200")
 Assert(Classify("Class \"Body Armours\"") == "Condition"
     && Classify("HasExplicitMod \"Prime\"") == "Condition"
     && Classify("MapTier <= 16") == "Condition", "classify condition lines");
+
+// Base picker class-label tokens and socket color helpers.
+string[] quickClassLabels = (string[])t.GetField("QuickClasses", Static)!.GetValue(null)!;
+var (bodyBases, bodyBaseTotal) = SearchBases(0, "body", 500, quickClassLabels);
+Assert(bodyBaseTotal >= 2 && bodyBases.Contains("Astral Plate") && bodyBases.Contains("Vaal Regalia")
+    && !bodyBases.Contains("Iron Ring"), "base search matches class label body");
+var (helmBases, _) = SearchBases(0, "helm", 500, quickClassLabels);
+Assert(helmBases.Contains("Hubris Circlet"), "base search matches class label helm");
+var (combinedBases, _) = SearchBases(0, "body plate", 500, quickClassLabels);
+Assert(combinedBases.Contains("Astral Plate"), "base search combines class token and name token");
+var (plainBases, _) = SearchBases(0, "body", 500);
+Assert(!plainBases.Contains("Astral Plate"), "base search without class labels does not use class names");
+MethodInfo appendSocket = t.GetMethod("AppendSocketColor", Static)!;
+MethodInfo removeSocket = t.GetMethod("RemoveLastSocketColor", Static)!;
+Assert((string)appendSocket.Invoke(null, ["rg", 'b'])! == "RGB", "AppendSocketColor normalizes and appends");
+Assert((string)appendSocket.Invoke(null, ["RRGGBB", 'W'])! == "RRGGBB", "AppendSocketColor caps at 6");
+Assert((string)appendSocket.Invoke(null, ["RGB", 'X'])! == "RGB", "AppendSocketColor ignores invalid color");
+Assert((string)removeSocket.Invoke(null, ["RGB"])! == "RG" && (string)removeSocket.Invoke(null, [""])! == "",
+    "RemoveLastSocketColor removes one color");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 

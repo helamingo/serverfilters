@@ -52,21 +52,38 @@ sealed class ExplicitBaseTable
         foreach (string raw in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             string token = raw.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase);
+            if (token.Equals("1h", StringComparison.OrdinalIgnoreCase)) token = "one hand";
+            else if (token.Equals("2h", StringComparison.OrdinalIgnoreCase)) token = "two hand";
             tokens.Add(token);
         }
         return [.. tokens];
     }
 
-    static bool Matches(string name, string[] tokens)
+    static bool ClassLabelMatches(ulong baseMask, string token, string[] classLabels)
+    {
+        int count = Math.Min(64, classLabels.Length);
+        for (int i = 1; i < count; i++)
+        {
+            if ((baseMask & (1UL << i)) == 0) continue;
+            if (classLabels[i].Contains(token, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    static bool Matches(string name, ulong baseMask, string[] tokens, string[]? classLabels)
     {
         foreach (string token in tokens)
-            if (!name.Contains(token, StringComparison.OrdinalIgnoreCase))
-                return false;
+        {
+            if (name.Contains(token, StringComparison.OrdinalIgnoreCase)) continue;
+            if (classLabels is not null && ClassLabelMatches(baseMask, token, classLabels)) continue;
+            return false;
+        }
         return true;
     }
 
     /// <summary>Bases matching the selected classes (0 = any) and every search token; capped at maxResults.</summary>
-    public string[] Search(ulong classMask, string query, int maxResults, out int total)
+    public string[] Search(ulong classMask, string query, int maxResults, out int total,
+        string[]? classLabels = null)
     {
         string[] tokens = QueryTokens(query ?? "");
         var names = new List<string>();
@@ -74,7 +91,7 @@ sealed class ExplicitBaseTable
         foreach ((string name, ulong baseMask) in _entries)
         {
             if (classMask != 0 && (baseMask & classMask) == 0) continue;
-            if (!Matches(name, tokens)) continue;
+            if (!Matches(name, baseMask, tokens, classLabels)) continue;
             total++;
             if (maxResults > 0 && names.Count >= maxResults) continue;
             names.Add(name);

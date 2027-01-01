@@ -2359,6 +2359,20 @@ public sealed class ServerFiltersClientMod : IClientMod
         return sb.ToString();
     }
 
+    internal static string AppendSocketColor(string? current, char color)
+    {
+        string normalized = NormalizeSocketGroup(current);
+        char upper = char.ToUpperInvariant(color);
+        if (!"RGBWA".Contains(upper) || normalized.Length >= 6) return normalized;
+        return normalized + upper;
+    }
+
+    internal static string RemoveLastSocketColor(string? current)
+    {
+        string normalized = NormalizeSocketGroup(current);
+        return normalized.Length == 0 ? "" : normalized[..^1];
+    }
+
     static string QuickInfluenceCondition(int mask)
     {
         if (mask == 0) return "";
@@ -3834,7 +3848,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             case 0: DrawQuickTypeFields(ui, key, s); break;
             case 1: DrawQuickModFields(ui, key, s); break;
             case 2: DrawQuickItemFields(ui, s); break;
-            case 3: DrawQuickSocketsFields(ui, s); break;
+            case 3: DrawQuickSocketsFields(ui, key, s); break;
             case 4: DrawQuickStateFields(ui, key, s); break;
             default: DrawQuickStyleFields(ui, key, s); break;
         }
@@ -3944,7 +3958,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.BeginChild("##base_list", 320f * s, 200f * s, OverlayChildFlags.None,
             OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
         string[] baseMatches = ExplicitBaseTable.Instance.Search(_quickClassMask, _baseSearch, 150,
-            out int baseTotal);
+            out int baseTotal, QuickClasses);
         if (baseTotal == 0) ui.TextDisabled("no matching bases");
         List<string> chosenBases = QuickBaseNames();
         foreach (string baseMatch in baseMatches)
@@ -4022,7 +4036,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.TextDisabled("0 = any; ranges use min - max (e.g. Map tier 14 - 16)");
     }
 
-    void DrawQuickSocketsFields(IOverlayDraw ui, float s)
+    void DrawQuickSocketsFields(IOverlayDraw ui, string key, float s)
     {
         DrawQuickRangeField(ui, "Sockets", "quick_sockets",
             ref _quickSocketsMin, ref _quickSocketsMax, 6, s);
@@ -4038,8 +4052,21 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SetNextItemWidth(84f * s);
         ui.InputText("##quick_socket_group", ref group, "e.g. RGB", 6);
         _quickSocketGroup = NormalizeSocketGroup(group);
-        ui.SameLine(0f, 8f * s);
-        ui.TextDisabled("R G B W, all linked");
+        ui.SameLine(0f, 6f * s);
+        ui.TextDisabled("R G B W A");
+        foreach (char color in "RGBWA")
+        {
+            ui.SameLine(0f, 2f * s);
+            if (PoeSmallButton(ui, color.ToString(), key + "sock_" + color))
+                _quickSocketGroup = AppendSocketColor(_quickSocketGroup, color);
+        }
+        ui.SameLine(0f, 2f * s);
+        if (PoeSmallButton(ui, "Back", key + "sock_back"))
+            _quickSocketGroup = RemoveLastSocketColor(_quickSocketGroup);
+        ui.SameLine(0f, 2f * s);
+        if (PoeSmallButton(ui, "Clear", key + "sock_clear"))
+            _quickSocketGroup = "";
+        ui.TextDisabled("Linked socket group; W = white, A = abyss; duplicates allowed (max 6).");
     }
 
     void DrawQuickStateFields(IOverlayDraw ui, string key, float s)
