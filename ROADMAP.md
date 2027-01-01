@@ -47,8 +47,11 @@ Limits to keep in mind:
 - `HasExplicitMod >= N` ("at least 2 T1 mods") in addition to the current all-names-must-exist semantics.
 - Socket conditions: linked colors via `SocketGroup "..."` done (R/G/B/W/A); still open: exact/unlinked color
   layouts, white-only sockets, abyss/delve sockets.
-- Item filters done: `MapTier >=`, `GemLevel >=`. Still open: ranges (not only minimums), width/height, gem quality,
-  identified, mirrored, split, synthesised, fractured, enchanted, area level.
+- Item filters done: `MapTier >=`, `GemLevel >=`, and states `Identified True/False`, `Mirrored True`,
+  `FracturedItem True`, `SynthesisedItem True`, `AnyEnchantment True` (plus the existing `Corrupted True`).
+  Still open: ranges (not only minimums), width/height, gem quality, area level. `Split True` is intentionally
+  not exposed yet: in a live check it matched an ordinary non-split item, so it needs engine or fixture
+  investigation first.
 - Multiple classes and multiple base types in one quick rule; base picker with search and class-aware suggestions.
 - Built-in rule templates/presets: "T1 life + 2 resistances", "2+ good explicits", "hide white trash",
   "show currency/maps", league-start leveling filters.

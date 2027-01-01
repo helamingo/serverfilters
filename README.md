@@ -35,9 +35,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   every server update. The Customize section includes a Quick Rule builder (Hide/Show; class or exact base
   type; rarity; `HasInfluence` any of Shaper/Elder/Crusader/Redeemer/Hunter/Warlord or `None`; item level
   comparison; quality/sockets/links/stack minimums; `SocketGroup "RGB"` linked socket colors; `MapTier >=`
-  and `GemLevel >=` minimums; Corrupted; explicit stat mod at a chosen minimum tier for the selected item
-  class) as well as a raw PoE-syntax editor. Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
-  **Sockets** and **Style** (active Item/Sockets/Style values are marked with `*`), and the
+  and `GemLevel >=` minimums; item states Identified/Unidentified, Corrupted, Mirrored, Fractured,
+  Synthesised and Enchanted; explicit stat mod at a chosen minimum tier for the selected item class) as
+  well as a raw PoE-syntax editor. Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
+  **Sockets**, **State** and **Style** (active Item/Sockets/State/Style values are marked with `*`), and the
   Edit/Up/Down/Delete row actions use the same game button art as the rest of the panel. The
   Style tab controls `SetFontSize`, `SetTextColor`, `SetBorderColor`, `SetBackgroundColor`,
   `MinimapIcon` (size/color/shape), `PlayEffect` (color and Temp) and `PlayAlertSound`

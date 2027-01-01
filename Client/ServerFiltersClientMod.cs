@@ -74,11 +74,13 @@ public sealed class ServerFiltersClientMod : IClientMod
     readonly record struct QuickRuleFields(
         bool Hide, int ClassIndex, int RarityIndex, string Base,
         int ItemLevelOp, int ItemLevel, int Quality, int Sockets, int Links, int Stack, bool Corrupted,
+        int Identified, bool Mirrored, bool Fractured, bool Synthesised, bool Enchanted,
         int InfluenceMask, string SocketGroup, int MapTier, int GemLevel,
         QuickModCondition[]? Mods, QuickStyle Style);
 
     static readonly string[] QuickInfluenceLabels =
         ["Shaper", "Elder", "Crusader", "Redeemer", "Hunter", "Warlord", "None"];
+    static readonly string[] QuickIdentifiedLabels = ["Any", "Identified", "Unidentified"];
     const int QuickInfluenceNoneBit = 1 << 6;
 
     // PoE-inspired stone, bronze and parchment palette for the overlay panel.
@@ -199,6 +201,11 @@ public sealed class ServerFiltersClientMod : IClientMod
     int _quickLinks;
     int _quickStack;
     bool _quickCorrupted;
+    int _quickIdentified;
+    bool _quickMirrored;
+    bool _quickFractured;
+    bool _quickSynthesised;
+    bool _quickEnchanted;
     int _quickInfluenceMask;
     string _quickSocketGroup = "";
     int _quickMapTier;
@@ -2014,7 +2021,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickEditing)
         {
             ApplyQuickRuleFields(fields);
-            _quickTab = fields.Mods is { Length: > 0 } ? 1 : (fields.Style.HasAny ? 4 : 0);
+            _quickTab = fields.Mods is { Length: > 0 } ? 1
+                : (fields.Style.HasAny ? 5
+                : (fields.Corrupted || fields.Identified != 0 || fields.Mirrored
+                    || fields.Fractured || fields.Synthesised || fields.Enchanted ? 4 : 0));
         }
     }
 
@@ -2326,9 +2336,10 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool TryParseQuickRule(string text, out QuickRuleFields fields)
     {
         bool hide = false, action = false, corrupted = false;
+        bool mirrored = false, fractured = false, synthesised = false, enchanted = false;
         int classIndex = 0, rarity = 0, ilevelOp = 0, ilevel = 70;
         int quality = 0, sockets = 0, links = 0, stack = 0;
-        int influenceMask = 0, mapTier = 0, gemLevel = 0;
+        int identified = 0, influenceMask = 0, mapTier = 0, gemLevel = 0;
         string socketGroup = "";
         List<string[]>? modNameLines = null;
         QuickStyle style = QuickStyle.Default;
@@ -2408,6 +2419,12 @@ public sealed class ServerFiltersClientMod : IClientMod
                 socketGroup = NormalizeSocketGroup(rawGroup);
                 if (socketGroup.Length == 0) return ParseFail(out fields);
             }
+            else if (line.Equals("Identified True", StringComparison.OrdinalIgnoreCase)) identified = 1;
+            else if (line.Equals("Identified False", StringComparison.OrdinalIgnoreCase)) identified = 2;
+            else if (line.Equals("Mirrored True", StringComparison.OrdinalIgnoreCase)) mirrored = true;
+            else if (line.Equals("FracturedItem True", StringComparison.OrdinalIgnoreCase)) fractured = true;
+            else if (line.Equals("SynthesisedItem True", StringComparison.OrdinalIgnoreCase)) synthesised = true;
+            else if (line.Equals("AnyEnchantment True", StringComparison.OrdinalIgnoreCase)) enchanted = true;
             else if (line.Equals("Corrupted True", StringComparison.OrdinalIgnoreCase)) corrupted = true;
             else if (HasKeyword(line, "HasExplicitMod", out value))
             {
@@ -2501,7 +2518,9 @@ public sealed class ServerFiltersClientMod : IClientMod
             parsedMods = [.. list];
         }
         fields = new QuickRuleFields(hide, classIndex, rarity, baseName, ilevelOp, ilevel,
-            quality, sockets, links, stack, corrupted, influenceMask, socketGroup, mapTier, gemLevel,
+            quality, sockets, links, stack, corrupted,
+            identified, mirrored, fractured, synthesised, enchanted,
+            influenceMask, socketGroup, mapTier, gemLevel,
             parsedMods, style);
         return true;
     }
@@ -2519,6 +2538,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickLinks = fields.Links;
         _quickStack = fields.Stack;
         _quickCorrupted = fields.Corrupted;
+        _quickIdentified = fields.Identified;
+        _quickMirrored = fields.Mirrored;
+        _quickFractured = fields.Fractured;
+        _quickSynthesised = fields.Synthesised;
+        _quickEnchanted = fields.Enchanted;
         _quickInfluenceMask = fields.InfluenceMask;
         _quickSocketGroup = fields.SocketGroup;
         _quickMapTier = fields.MapTier;
@@ -2600,6 +2624,18 @@ public sealed class ServerFiltersClientMod : IClientMod
             AppendRuleCondition(sb, "StackSize >= " + QuickNum(_quickStack));
         if (_quickCorrupted)
             AppendRuleCondition(sb, "Corrupted True");
+        if (_quickIdentified == 1)
+            AppendRuleCondition(sb, "Identified True");
+        else if (_quickIdentified == 2)
+            AppendRuleCondition(sb, "Identified False");
+        if (_quickMirrored)
+            AppendRuleCondition(sb, "Mirrored True");
+        if (_quickFractured)
+            AppendRuleCondition(sb, "FracturedItem True");
+        if (_quickSynthesised)
+            AppendRuleCondition(sb, "SynthesisedItem True");
+        if (_quickEnchanted)
+            AppendRuleCondition(sb, "AnyEnchantment True");
         AppendRuleCondition(sb, QuickInfluenceCondition(_quickInfluenceMask));
         string socketGroup = NormalizeSocketGroup(_quickSocketGroup);
         if (socketGroup.Length > 0)
@@ -2673,6 +2709,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickLinks > 0) parts.Add("LinkedSockets >= " + QuickNum(_quickLinks));
         if (_quickStack > 0) parts.Add("StackSize >= " + QuickNum(_quickStack));
         if (_quickCorrupted) parts.Add("Corrupted True");
+        if (_quickIdentified == 1) parts.Add("Identified");
+        else if (_quickIdentified == 2) parts.Add("Unidentified");
+        if (_quickMirrored) parts.Add("Mirrored");
+        if (_quickFractured) parts.Add("Fractured");
+        if (_quickSynthesised) parts.Add("Synthesised");
+        if (_quickEnchanted) parts.Add("Enchanted");
         string influence = QuickInfluenceCondition(_quickInfluenceMask);
         if (influence.Length > 0) parts.Add(influence);
         string socketGroup = NormalizeSocketGroup(_quickSocketGroup);
@@ -2713,12 +2755,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool itemSet = (_quickItemLevelOp is >= 1 and <= 3 && _quickItemLevel > 0)
             || _quickQuality > 0 || _quickStack > 0 || _quickMapTier > 0 || _quickGemLevel > 0;
         bool socketsSet = _quickSockets > 0 || _quickLinks > 0 || _quickSocketGroup.Length > 0;
+        bool statesSet = _quickCorrupted || _quickIdentified != 0 || _quickMirrored
+            || _quickFractured || _quickSynthesised || _quickEnchanted;
         string[] tabs =
         [
             "Type",
             _quickMods.Count > 0 ? $"Mods ({_quickMods.Count})" : "Mods",
             itemSet ? "Item *" : "Item",
             socketsSet ? "Sockets *" : "Sockets",
+            statesSet ? "State *" : "State",
             _quickStyle.HasAny ? "Style *" : "Style",
         ];
         for (int i = 0; i < tabs.Length; i++)
@@ -2734,6 +2779,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             case 1: DrawQuickModFields(ui, key, s); break;
             case 2: DrawQuickItemFields(ui, s); break;
             case 3: DrawQuickSocketsFields(ui, s); break;
+            case 4: DrawQuickStateFields(ui, key, s); break;
             default: DrawQuickStyleFields(ui, key, s); break;
         }
         string itemClass = CurrentQuickClass();
@@ -2795,9 +2841,6 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 6f * s);
         ui.SetNextItemWidth(140f * s);
         ui.Combo("##quick_rarity", ref rarityIndex, QuickRarityLabels);
-        ui.SameLine(0f, 10f * s);
-        if (PoeToggle(ui, key + "corrupted", "Corrupted", _quickCorrupted))
-            _quickCorrupted = !_quickCorrupted;
         _quickClassIndex = classIndex;
         _quickRarityIndex = rarityIndex;
 
@@ -2892,6 +2935,31 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickSocketGroup = NormalizeSocketGroup(group);
         ui.SameLine(0f, 8f * s);
         ui.TextDisabled("R G B W, all linked");
+    }
+
+    void DrawQuickStateFields(IOverlayDraw ui, string key, float s)
+    {
+        ui.TextColored(PoeMuted, "Identified");
+        ui.SameLine(0f, 6f * s);
+        int identified = Math.Clamp(_quickIdentified, 0, QuickIdentifiedLabels.Length - 1);
+        ui.SetNextItemWidth(130f * s);
+        ui.Combo("##quick_identified", ref identified, QuickIdentifiedLabels);
+        _quickIdentified = identified;
+        ui.SameLine(0f, 12f * s);
+        if (PoeToggle(ui, key + "corrupted", "Corrupted", _quickCorrupted))
+            _quickCorrupted = !_quickCorrupted;
+        ui.SameLine(0f, 12f * s);
+        if (PoeToggle(ui, key + "mirrored", "Mirrored", _quickMirrored))
+            _quickMirrored = !_quickMirrored;
+
+        if (PoeToggle(ui, key + "fractured", "Fractured", _quickFractured))
+            _quickFractured = !_quickFractured;
+        ui.SameLine(0f, 12f * s);
+        if (PoeToggle(ui, key + "synthesised", "Synthesised", _quickSynthesised))
+            _quickSynthesised = !_quickSynthesised;
+        ui.SameLine(0f, 12f * s);
+        if (PoeToggle(ui, key + "enchanted", "Enchanted", _quickEnchanted))
+            _quickEnchanted = !_quickEnchanted;
     }
 
     void DrawQuickModFields(IOverlayDraw ui, string key, float s)
