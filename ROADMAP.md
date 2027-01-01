@@ -35,7 +35,7 @@ customization copy, Subscribed-only filter list toggle, Quick/Raw rule list type
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
 2. **Localization** ? RU/CN panel strings following the game language.
 3. **Server catalog and sync** ? Web/chat catalog management, per-account customization sync, shared presets,
-   NeverSink update review.
+   manual filter import/update with preview.
 4. **Tests and CI** ? stable live item fixtures, more UI/robot coverage.
 5. **Engine (long-term)** ? stat/value/tier filter predicates and client-known runtime mod rows.
 
@@ -174,7 +174,12 @@ Limits to keep in mind:
 - Shared quick presets done: `data/mods/serverfilters/presets.json` is pushed with catalog/sync and shown in
   the Templates menu as SERVER PRESETS (client parses quick-rule text; invalid names/rules skipped). Still
   open: subscriptions to other players' rule sets, Web/chat catalog management.
-- Automatic updates of bundled NeverSink presets with change review while preserving local customizations.
+- Manual filter import/update with preview: let the server owner add another NeverSink version or a custom
+  `.filter` with id/name/version/description/tags and review a concise summary before publishing (size, sha256,
+  Show/Hide rule count, basic syntax sanity), without overwriting the pinned bundled NeverSink 8.20.2 defaults.
+  Replacing content under the same filter id preserves per-account local customizations (they are re-applied on
+  download). No automatic fetching of NeverSink releases from GitHub: the bundled version stays pinned as a
+  known-good default, and admins can upload a newer version themselves when they have reviewed it.
 
 ## Infrastructure and tests
 
