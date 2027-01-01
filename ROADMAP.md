@@ -5,8 +5,9 @@
 Done since this list was written: Test on hovered item, Base picker with search, picker multi-word search/
 aliases and base-scoped tooltip, rule list search and A-Z sort, import/export `customizations.export.json`,
 raw editor inline validation, numeric min/max ranges and `>=`/`<=`/`=` operators for all numeric quick fields,
-rule undo/redo (50 states per filter), raw rule snippets, hover all-rules match count, permanent
-`Tests/QuickRuleChecks` harness in the repository, per-task rule profiles (`customizations.profiles.json`).
+rule undo/redo (50 states per filter), raw rule snippets, hover all-rules match count and per-rule
+`[MATCH]`/`[no]` markers, permanent `Tests/QuickRuleChecks` harness in the repository, per-task rule profiles
+(`customizations.profiles.json`).
 
 1. **Rule management** — drag reorder.
 2. **Raw editor QoL** — syntax highlighting.
@@ -90,8 +91,9 @@ Limits to keep in mind:
 - "Test on hovered item" done: remembers the last hovered ground item while the panel is open and evaluates
   the quick builder / raw editor rule via `ItemFilter.ParseAndEvaluate`, showing overall MATCH/no match and
   PASS/FAIL per condition (style lines/comments ignored; multiple rule blocks are marked unsupported), plus a
-  cached summary of enabled rules matching the hovered item (`matched/enabled`). Still open: per-rule
-  pass/fail breakdown for every rule and testing a hovered inventory/stash item.
+  cached summary of enabled rules matching the hovered item (`matched/enabled`) and `[MATCH]` / `[no]`
+  preview markers on rule rows. Still open: per-condition pass/fail breakdown when viewing a rule other than
+  the edited one and testing a hovered inventory/stash item.
 - Rule list tools done: duplicate rule (`Dup`, copies enabled state), Enable all / Disable all, rule search
   with Clear and Sort A-Z, EXPORT JSON / IMPORT JSON (`customizations.export.json` in the mod data folder;
   import merges by filter id), Undo/Redo (50 snapshots per filter for add/delete/edit/move/duplicate/enable/

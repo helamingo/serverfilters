@@ -700,6 +700,27 @@ try { profilesAfterDelete.ApplyTo("missing", profileTarget); }
 catch (KeyNotFoundException) { missingProfileThrew = true; }
 Assert(missingProfileThrew, "ApplyTo rejects unknown profile");
 
+// Per-rule hover results for the rule list.
+MethodInfo computeHoverRules = t.GetMethod("ComputeHoverRuleResults", Static)!;
+var hoverRuleList = new List<UserFilterRule>
+{
+    new() { Text = "Show\n    PASS A", Enabled = true },
+    new() { Text = "Show\n    FAILME B", Enabled = true },
+    new() { Text = "Show\n    PASS C", Enabled = false },
+    new() { Text = "Show\n    PASS\nHide\n    PASS", Enabled = true },
+};
+var hoverComputed = (System.Collections.IList)computeHoverRules.Invoke(null,
+    [fakeFilter, (uint)9u, hoverRuleList])!;
+Assert(hoverComputed.Count == 4, "ComputeHoverRuleResults returns one result per rule");
+var hr0 = ((bool Supported, bool Matched))hoverComputed[0]!;
+var hr1 = ((bool Supported, bool Matched))hoverComputed[1]!;
+var hr2 = ((bool Supported, bool Matched))hoverComputed[2]!;
+var hr3 = ((bool Supported, bool Matched))hoverComputed[3]!;
+Assert(hr0.Supported && hr0.Matched, "hover result matched rule");
+Assert(hr1.Supported && !hr1.Matched, "hover result unmatched rule");
+Assert(hr2.Supported && hr2.Matched, "hover result computes disabled rule too");
+Assert(!hr3.Supported && !hr3.Matched, "hover result marks multi-block rule unsupported");
+
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
 

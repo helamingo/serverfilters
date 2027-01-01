@@ -52,7 +52,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
   overall MATCH or no match plus
   PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`), and counts enabled rules matching
-  the hovered item (`N/M`). The
+  the hovered item (`N/M`); rule rows also show `[MATCH]` / `[no]` preview markers when a hovered item is
+  cached. The
   Style tab controls `SetFontSize`, `SetTextColor`, `SetBorderColor`, `SetBackgroundColor`,
   `MinimapIcon` (size/color/shape), `PlayEffect` (color and Temp) and `PlayAlertSound`
   (id/volume) for Show rules. The explicit mod selector supports
