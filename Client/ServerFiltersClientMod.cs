@@ -27,7 +27,9 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     enum PoeButtonKind { Neutral, Primary, Danger }
 
-    readonly record struct QuickModCondition(int Group, int Tier);
+    readonly record struct QuickModCondition(int Group, int Tier, int MinCount = 1);
+    const int MaxQuickModMinCount = 4;
+    static readonly string[] QuickModCountLabels = ["1 (any)", "2+", "3+", "4+"];
 
     struct QuickStyle
     {
@@ -229,8 +231,23 @@ public sealed class ServerFiltersClientMod : IClientMod
     [
         "SetFontSize", "SetTextColor", "SetBorderColor", "SetBackgroundColor", "MinimapIcon",
         "PlayEffect", "PlayAlertSound", "PlayAlertSoundPositional", "DisableDropSound",
-        "EnableDropSound", "CustomAlertSound", "CustomAlertSoundOptional",
+        "EnableDropSound", "DisableDropSoundIfAlertSound", "EnableDropSoundIfAlertSound",
+        "CustomAlertSound", "CustomAlertSoundOptional",
     ];
+
+    internal static readonly HashSet<string> KnownFilterConditions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AreaLevel", "ItemLevel", "DropLevel", "Quality", "Rarity", "Class", "BaseType", "LinkedSockets",
+        "SocketGroup", "Sockets", "Height", "Width", "HasExplicitMod", "HasImplicitMod", "AnyEnchantment",
+        "HasEnchantment", "EnchantmentPassiveNode", "EnchantmentPassiveNum", "StackSize", "GemLevel",
+        "AlternateQuality", "Replica", "Identified", "Corrupted", "CorruptedMods", "Mirrored", "ElderItem",
+        "ShaperItem", "HasInfluence", "FracturedItem", "SynthesisedItem", "ShapedMap", "ElderMap",
+        "BlightedMap", "UberBlightedMap", "MapTier", "HasSearingExarchImplicit", "HasEaterOfWorldsImplicit",
+        "ArchnemesisMod", "Scourged", "TransfiguredGem", "HasCruciblePassiveTree", "BaseDefencePercentile",
+        "BaseArmour", "BaseEnergyShield", "BaseEvasion", "BaseWard", "ZanaMemory", "MemoryStrands", "Imbued",
+        "Foulborn", "Vestigial", "UnidentifiedItemTier", "Exceptional", "MirageMap", "TwiceCorrupted",
+        "IsVaalUnique", "HasVaalUniqueMod", "AlwaysShow",
+    };
 
     static readonly string[] QuickRarityLabels =
     [
@@ -343,6 +360,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     string _baseSearch = "";
     bool _baseSearchFocus;
     string _ruleSearch = "";
+    bool _onlyEnabledRules;
+    bool _onlyMatchingRules;
     int _dragRuleIndex = -1;
     float _dragRuleOffset;
     QuickStyle _quickStyle = QuickStyle.Default;
@@ -1847,6 +1866,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             _customizingFilterId = entry.Id;
             _ruleDraft = "";
             _ruleSearch = "";
+            _onlyEnabledRules = false;
+            _onlyMatchingRules = false;
             _editingRuleIndex = -1;
             _inspectRuleIndex = -1;
             _quickEditing = false;
@@ -1953,27 +1974,55 @@ public sealed class ServerFiltersClientMod : IClientMod
                 }
             }
             else ui.TextDisabled("Redo");
-            if (_ruleSearch.Trim().Length > 0)
+            List<(bool Supported, bool Matched)>? hoverResults = null;
+            if (_ctx is { } hoverCtx && _hoverTestEntityId != 0)
+                hoverResults = GetHoverRuleResults(hoverCtx, entry.Id, custom);
+            bool onlyMatchedActive = _onlyMatchingRules && hoverResults is not null;
+            ui.SameLine(0f, 8f * s);
+            if (PoeSmallButton(ui, _onlyEnabledRules ? "Enabled only *" : "Enabled only",
+                    entry.Id + "/filter_enabled",
+                    _onlyEnabledRules ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
+                _onlyEnabledRules = !_onlyEnabledRules;
+            ui.SameLine(0f, 4f * s);
+            if (hoverResults is not null)
+            {
+                if (PoeSmallButton(ui, _onlyMatchingRules ? "Matched only *" : "Matched only",
+                        entry.Id + "/filter_matched",
+                        _onlyMatchingRules ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
+                    _onlyMatchingRules = !_onlyMatchingRules;
+            }
+            else ui.TextDisabled("Matched only");
+            bool hasListFilter = _ruleSearch.Trim().Length > 0 || _onlyEnabledRules || onlyMatchedActive;
+            if (hasListFilter)
             {
                 int matched = 0;
-                foreach (UserFilterRule rule in custom.Rules)
-                    if (RuleMatchesSearch(rule, _ruleSearch)) matched++;
+                for (int i = 0; i < custom.Rules.Count; i++)
+                {
+                    UserFilterRule rule = custom.Rules[i];
+                    bool ruleMatched = hoverResults is not null && i < hoverResults.Count
+                        && hoverResults[i].Supported && hoverResults[i].Matched;
+                    if (RuleMatchesListFilter(rule, _onlyEnabledRules, onlyMatchedActive,
+                        hoverResults is not null, ruleMatched)
+                        && RuleMatchesSearch(rule, _ruleSearch))
+                        matched++;
+                }
                 ui.SameLine(0f, 8f * s);
                 ui.TextDisabled($"showing {matched}/{count}");
             }
             BeginPoeAutoCard(ui, "##custom_rules", s);
-            List<(bool Supported, bool Matched)>? hoverResults = null;
-            if (_ctx is { } hoverCtx && _hoverTestEntityId != 0)
-                hoverResults = GetHoverRuleResults(hoverCtx, entry.Id, custom);
             int shown = 0;
             for (int i = 0; i < custom.Rules.Count; i++)
             {
                 UserFilterRule rule = custom.Rules[i];
-                if (!RuleMatchesSearch(rule, _ruleSearch)) continue;
-                shown++;
                 bool? hoverMatch = null;
                 if (hoverResults is not null && i < hoverResults.Count && hoverResults[i].Supported)
                     hoverMatch = hoverResults[i].Matched;
+                bool matchedForFilter = hoverMatch == true;
+                if (!RuleMatchesListFilter(rule, _onlyEnabledRules, onlyMatchedActive,
+                        hoverResults is not null, matchedForFilter)
+                    || !RuleMatchesSearch(rule, _ruleSearch))
+                    continue;
+                shown++;
                 ui.PushId(i);
                 string ruleKey = entry.Id + "/rule/"
                     + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/";
@@ -2814,6 +2863,14 @@ public sealed class ServerFiltersClientMod : IClientMod
         return q.Length == 0 || rule.Text.Contains(q, StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static bool RuleMatchesListFilter(UserFilterRule rule, bool onlyEnabled,
+        bool onlyMatching, bool hasHoveredItem, bool matchedHoveredItem)
+    {
+        if (onlyEnabled && !rule.Enabled) return false;
+        if (onlyMatching && (!hasHoveredItem || !matchedHoveredItem)) return false;
+        return true;
+    }
+
     static void SortRulesInPlace(FilterCustomization custom)
     {
         custom.Rules.Sort((a, b) => string.Compare(a.Text, b.Text, StringComparison.OrdinalIgnoreCase));
@@ -3232,6 +3289,14 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
+    static string FirstLineKeyword(string line)
+    {
+        string trimmed = line.TrimStart();
+        int end = 0;
+        while (end < trimmed.Length && !char.IsWhiteSpace(trimmed[end])) end++;
+        return trimmed[..end];
+    }
+
     internal static string? RawRuleDraftWarning(string text, out int conditionCount)
     {
         conditionCount = 0;
@@ -3241,6 +3306,12 @@ public sealed class ServerFiltersClientMod : IClientMod
             return "Single Show/Hide block recommended; multi-block/Continue rules stay raw "
                 + "and cannot be quick-tested.";
         conditionCount = conditions.Count;
+        foreach (string condition in conditions)
+        {
+            string keyword = FirstLineKeyword(condition);
+            if (!KnownFilterConditions.Contains(keyword))
+                return $"Unknown condition '{keyword}'; the client refuses filters with unknown conditions.";
+        }
         return null;
     }
 
@@ -3491,6 +3562,24 @@ public sealed class ServerFiltersClientMod : IClientMod
         return false;
     }
 
+    static bool TryParseQuickExplicitModValue(string value, out int minCount, out string[] names)
+    {
+        minCount = 1;
+        names = [];
+        string raw = value.Trim();
+        if (raw.StartsWith(">=", StringComparison.Ordinal))
+        {
+            raw = raw[2..].TrimStart();
+            int digits = 0;
+            while (digits < raw.Length && char.IsAsciiDigit(raw[digits])) digits++;
+            if (digits == 0 || !int.TryParse(raw[..digits], out minCount)
+                || minCount < 1 || minCount > MaxQuickModMinCount)
+                return false;
+            raw = raw[digits..].Trim();
+        }
+        return TryParseQuotedNames(raw, out names);
+    }
+
     static bool TryParseQuotedNames(string value, out string[] names)
     {
         names = [];
@@ -3551,7 +3640,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         int specialMask = 0;
         int[] extraMin = new int[QuickExtraNumericLabels.Length];
         int[] extraMax = new int[QuickExtraNumericLabels.Length];
-        List<string[]>? modNameLines = null;
+        List<(int MinCount, string[] Names)>? modNameLines = null;
         QuickStyle style = QuickStyle.Default;
         string baseName = "";
         foreach (string raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
@@ -3665,9 +3754,9 @@ public sealed class ServerFiltersClientMod : IClientMod
             else if (line.Equals("Corrupted True", StringComparison.OrdinalIgnoreCase)) corrupted = true;
             else if (HasKeyword(line, "HasExplicitMod", out value))
             {
-                if (!TryParseQuotedNames(value, out string[] names))
+                if (!TryParseQuickExplicitModValue(value, out int minCount, out string[] names))
                     return ParseFail(out fields);
-                (modNameLines ??= []).Add(names);
+                (modNameLines ??= []).Add((minCount, names));
             }
             else if (HasKeyword(line, "SetFontSize", out value))
             {
@@ -3746,11 +3835,12 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (classMask == 0 || modNameLines.Count > MaxQuickMods)
                 return ParseFail(out fields);
             var list = new List<QuickModCondition>(modNameLines.Count);
-            foreach (string[] names in modNameLines)
+            foreach ((int minCount, string[] names) in modNameLines)
             {
-                if (!ExplicitModTable.Instance.TryMatch(classMask, names, out int modGroup, out int modTier))
+                if (minCount < 1 || minCount > MaxQuickModMinCount
+                    || !ExplicitModTable.Instance.TryMatch(classMask, names, out int modGroup, out int modTier))
                     return ParseFail(out fields);
-                list.Add(new QuickModCondition(modGroup, modTier));
+                list.Add(new QuickModCondition(modGroup, modTier, minCount));
             }
             parsedMods = [.. list];
         }
@@ -3848,7 +3938,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             int tier = condition.Tier <= 0
                 ? ExplicitModTable.MaxTier
                 : Math.Clamp(condition.Tier, 1, ExplicitModTable.MaxTier);
-            yield return ExplicitModTable.Instance.BuildCondition(_quickClassMask, condition.Group, tier);
+            yield return ExplicitModTable.Instance.BuildCondition(_quickClassMask, condition.Group, tier,
+                Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount));
         }
     }
 
@@ -4056,7 +4147,9 @@ public sealed class ServerFiltersClientMod : IClientMod
                 string tierText = condition.Tier <= 0
                     ? "any tier"
                     : (condition.Tier == 1 ? "T1" : $"T1-T{condition.Tier}");
-                modParts.Add($"{ExplicitModTable.GroupLabels[labelIndex]} {tierText}");
+                int minCount = Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
+                string suffix = minCount > 1 ? $" (need {minCount}+)" : "";
+                modParts.Add($"{ExplicitModTable.GroupLabels[labelIndex]} {tierText}{suffix}");
             }
             parts.Add("ExplicitMod: " + string.Join(" + ", modParts));
         }
@@ -4488,6 +4581,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             QuickModCondition condition = _quickMods[m];
             int group = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
             int tier = Math.Clamp(condition.Tier, 0, ExplicitModTable.MaxTier);
+            int minCount = Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
             ui.PushId(m);
             if (PoeButton(ui, ExplicitModTable.GroupLabels[group] + "  v",
                     key + $"modgroup{m}", 210f * s, 24f * s))
@@ -4523,7 +4617,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                         ui.PopId();
                         if (!pickedFav) continue;
                         group = favGroup;
-                        _quickMods[m] = new QuickModCondition(favGroup, tier);
+                        _quickMods[m] = new QuickModCondition(favGroup, tier, minCount);
                         RecordGroupRecent(favGroup);
                         ui.CloseCurrentPopup();
                         pickedInPopup = true;
@@ -4544,7 +4638,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                         ui.PopId();
                         if (!pickedRecent) continue;
                         group = recentGroup;
-                        _quickMods[m] = new QuickModCondition(recentGroup, tier);
+                        _quickMods[m] = new QuickModCondition(recentGroup, tier, minCount);
                         RecordGroupRecent(recentGroup);
                         ui.CloseCurrentPopup();
                         pickedInPopup = true;
@@ -4566,7 +4660,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                     ui.PopId();
                     if (!picked) continue;
                     group = groupId;
-                    _quickMods[m] = new QuickModCondition(groupId, tier);
+                    _quickMods[m] = new QuickModCondition(groupId, tier, minCount);
                     RecordGroupRecent(groupId);
                     ui.CloseCurrentPopup();
                     break;
@@ -4578,7 +4672,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 8f * s);
             ui.SetNextItemWidth(110f * s);
             ui.Combo("##quick_mod_tier", ref tier, ExplicitModTable.TierLabels);
-            _quickMods[m] = new QuickModCondition(group, tier);
+            _quickMods[m] = new QuickModCondition(group, tier, minCount);
+            ui.SameLine(0f, 6f * s);
+            int minCountIndex = minCount - 1;
+            ui.SetNextItemWidth(74f * s);
+            ui.Combo("##quick_mod_mincount", ref minCountIndex, QuickModCountLabels);
+            minCount = Math.Clamp(minCountIndex + 1, 1, MaxQuickModMinCount);
+            _quickMods[m] = new QuickModCondition(group, tier, minCount);
             ui.SameLine(0f, 8f * s);
             int maxTier = tier <= 0 ? ExplicitModTable.MaxTier : tier;
             int nameCount = ExplicitModTable.Instance.NamesFor(classMask, group, maxTier).Length;
@@ -4586,7 +4686,8 @@ public sealed class ServerFiltersClientMod : IClientMod
                 ui.TextColored(PoeWarn,
                     classMask == 0 ? "pick a class first" : "no mod names for this class/tier");
             else
-                ui.TextColored(PoeGoldDim, $"{nameCount} mod names");
+                ui.TextColored(PoeGoldDim,
+                    minCount > 1 ? $"{nameCount} names, need {minCount}+" : $"{nameCount} mod names");
             ui.SameLine(0f, 8f * s);
             if (PoeSmallButton(ui, "Remove", key + $"removemod{m}", PoeButtonKind.Danger))
             {

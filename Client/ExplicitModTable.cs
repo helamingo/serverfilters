@@ -241,11 +241,16 @@ sealed partial class ExplicitModTable
     public string BuildCondition(int quickClass, int group, int maxTier) =>
         BuildCondition(quickClass <= 0 ? 0UL : 1UL << quickClass, group, maxTier);
 
-    public string BuildCondition(ulong classMask, int group, int maxTier)
+    public string BuildCondition(ulong classMask, int group, int maxTier) =>
+        BuildCondition(classMask, group, maxTier, 1);
+
+    public string BuildCondition(ulong classMask, int group, int maxTier, int minCount)
     {
         string[] names = NamesFor(classMask, group, maxTier);
         if (names.Length == 0) return "";
         var sb = new StringBuilder("HasExplicitMod");
+        if (minCount > 1)
+            sb.Append(" >=").Append(Math.Min(minCount, 20).ToString(CultureInfo.InvariantCulture));
         foreach (string name in names)
             sb.Append(" \"").Append(name.Replace("\"", "'")).Append('"');
         return sb.ToString();

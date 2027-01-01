@@ -16,17 +16,16 @@ Test inspector with per-condition PASS/FAIL breakdown, user-defined quick templa
 (`quick_templates.json`), CI Quick Rule harness job and dynamic explicit mod catalog end-to-end tests,
 unlinked socket color counts (`Sockets >= <colors>`), D/delve socket color, 19 additional special item states,
 10 additional numeric range predicates (`CorruptedMods`, base defences, memory strands, enchant passives,
-Exarch/Eater implicits).
+Exarch/Eater implicits), counted `HasExplicitMod >=N` per mod condition, raw unknown-condition validation,
+Enabled only / Matched only rule list filters.
 
-1. **Quick Rule counted mods** — `HasExplicitMod >= N "Name1" "Name2"` counted-list form (engine accepts a
-   count followed by names; quick builder currently emits uncounted name lists only).
-2. **Explicit mod data** — influence-aware groups for ambiguous influenced names, full generator from
+1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
-3. **Localization** — RU/CN panel strings following the game language.
-4. **Server catalog and sync** — Web/chat catalog management, per-account customization sync, shared presets,
+2. **Localization** ? RU/CN panel strings following the game language.
+3. **Server catalog and sync** ? Web/chat catalog management, per-account customization sync, shared presets,
    NeverSink update review.
-5. **Tests and CI** — Quick Rule round-trip suite in CI, dynamic catalog coverage, stable live item fixtures.
-6. **Engine (long-term)** — stat/value/tier filter predicates and client-known runtime mod rows.
+4. **Tests and CI** ? stable live item fixtures, more UI/robot coverage.
+5. **Engine (long-term)** ? stat/value/tier filter predicates and client-known runtime mod rows.
 
 ## Dynamic explicit mod catalog
 
@@ -72,9 +71,10 @@ Limits to keep in mind:
 - `HasInfluence` selector done for the six LocalExile item influences (Shaper, Elder, Crusader, Redeemer, Hunter,
   Warlord; multi-select matches any, plus `None`). Searing Exarch / Eater of Worlds are implicit generation types,
   not item influence bits in 0.10.0-beta, so they have no `HasInfluence` value to select.
-- `HasExplicitMod >= N` ("at least 2 T1 mods") in addition to the current all-names-must-exist semantics:
-  the client filter engine accepts the counted-list form `HasExplicitMod >= 2 "Name1" "Name2"`; adding it to
-  the quick builder is still open.
+- `HasExplicitMod >= N` counted-list form done: each quick mod condition has a count selector (`1 (any)`,
+  `2+`, `3+`, `4+`) which emits `HasExplicitMod >=N "Name1" "Name2"`; a lone count is parsed back into the
+  condition's `MinCount`. Uncounded conditions keep the all-names-must-exist AND semantics across condition
+  lines. Useful for multi-mod groups such as `Elemental Resistance (any)` or `Attributes`.
 - Socket conditions done: linked colors via `SocketGroup "..."` (R/G/B/W/A/D), any-socket color counts via
   `Sockets >= <colors>` (matches linked or unlinked sockets; combine with an exact `Sockets` count for
   white-only, e.g. 4 sockets + `WWWW`), quick-builder color buttons/Back/Clear (max 6, duplicates allowed) for
@@ -116,13 +116,16 @@ Limits to keep in mind:
 - Rule list tools done: duplicate rule (`Dup`, copies enabled state), Enable all / Disable all, rule search
   with Clear and Sort A-Z, EXPORT JSON / IMPORT JSON (`customizations.export.json` in the mod data folder;
   import merges by filter id), Undo/Redo (50 snapshots per filter for add/delete/edit/move/duplicate/enable/
-  sort/reset/import), PROFILES for named snapshots of all custom rules (save/load/delete task profiles in
-  `customizations.profiles.json`), drag reorder of rule rows by dragging their preview vertically (gold
-  highlight while dragging, drop moves the rule and updates edit index).
+  sort/reset/import), **Enabled only** and **Matched only** list filters (matched uses the cached hovered
+  ground item; combined with search and shown as `showing N/M`), PROFILES for named snapshots of all custom
+  rules (save/load/delete task profiles in `customizations.profiles.json`), drag reorder of rule rows by
+  dragging their preview vertically (gold highlight while dragging, drop moves the rule and updates edit
+  index).
 - Raw rule editor quality of life done: inline validation (empty rule, balanced quotes, single action block,
-  condition count; comment quotes ignored), colored syntax-highlighted preview (actions/comments/styles/
-  conditions), SNIPPETS menu in the new-rule section (6-links, RGB sockets, uniques, currency, T14+/T16+ maps,
-  hide normal items, influenced rares, 20/20 gems, fractured items, enchanted helmets, ilvl 86+ rares).
+  condition count; comment quotes ignored; unknown condition keywords rejected against the client's 59
+  supported conditions), colored syntax-highlighted preview (actions/comments/styles/conditions), SNIPPETS
+  menu in the new-rule section (6-links, RGB sockets, uniques, currency, T14+/T16+ maps, hide normal items,
+  influenced rares, 20/20 gems, fractured items, enchanted helmets, ilvl 86+ rares).
 - Picker improvements done: multi-word search and aliases for classes (`1h`, `2h`, `armor`/`armour`) and mod
   groups (`hp`, `es`, multi-word AND), multi-word base search, hover tooltips explaining base-scoped groups
   and omitted shared names, Favorites and Recent group sections (right-click toggles favourite, MRU list

@@ -496,6 +496,20 @@ var searchRule = new UserFilterRule { Text = "Hide\n    Rarity Normal" };
 Assert(RuleSearch(searchRule, ""), "empty rule search matches");
 Assert(RuleSearch(searchRule, "rarity normal"), "rule search is case-insensitive substring");
 Assert(!RuleSearch(searchRule, "chaos"), "rule search rejects non-matching query");
+MethodInfo listFilter = t.GetMethod("RuleMatchesListFilter", Static)!;
+bool RLF(UserFilterRule rule, bool onlyEnabled, bool onlyMatching, bool hasHover, bool matched) =>
+    (bool)listFilter.Invoke(null, [rule, onlyEnabled, onlyMatching, hasHover, matched])!;
+var enabledRule = new UserFilterRule { Text = "E", Enabled = true };
+var disabledRule = new UserFilterRule { Text = "D", Enabled = false };
+Assert(RLF(enabledRule, false, false, false, false) && RLF(disabledRule, false, false, false, false),
+    "no list filter keeps all rules");
+Assert(!RLF(disabledRule, true, false, false, false) && RLF(enabledRule, true, false, false, false),
+    "enabled filter removes disabled rules");
+Assert(!RLF(enabledRule, false, true, false, false), "matching filter needs hovered item");
+Assert(!RLF(enabledRule, false, true, true, false) && RLF(enabledRule, false, true, true, true),
+    "matching filter keeps only matched rules");
+Assert(!RLF(disabledRule, true, true, true, true), "combined filters remove disabled even if matched");
+Assert(RLF(enabledRule, true, true, true, true), "combined filters keep enabled matched rule");
 var sortable = new FilterCustomization();
 sortable.Rules.Add(new UserFilterRule { Text = "Zeta", Enabled = false });
 sortable.Rules.Add(new UserFilterRule { Text = "alpha", Enabled = true });
@@ -556,6 +570,14 @@ Assert(RawWarn("Show\n    Class \"Body Armours", out rawCount)?.Contains("quote"
     "raw validation flags unbalanced quote");
 Assert(RawWarn("Show\n    Class \"Body Armours\"\nHide\n    Rarity Normal", out rawCount)?
     .Contains("multi-block") == true, "raw validation warns on multiple blocks");
+string? unknownWarn = RawWarn("Show\n    Class \"Body Armours\"\n    DangerZone 1", out rawCount);
+Assert(unknownWarn is not null && unknownWarn.Contains("Unknown condition")
+    && unknownWarn.Contains("DangerZone"), "raw validation warns on unknown condition keyword");
+Assert(RawWarn("Show\n    Class \"Body Armours\"\n    HasImplicitMod True\n    BaseArmour >= 500\n"
+    + "    HasExplicitMod >=2 \"Prime\"\n    Scourged True", out rawCount) is null && rawCount == 5,
+    "raw validation accepts known conditions including counted mods and new states");
+Assert(RawWarn("Show\n    Class \"Body Armours\"\n    DisableDropSoundIfAlertSound",
+    out rawCount) is null && rawCount == 1, "raw validation ignores sound style lines");
 
 // Rule undo/redo history.
 string histDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-history-test");
@@ -1051,6 +1073,28 @@ Assert(extraPreview.Contains("Base armour 500-1200") && extraPreview.Contains("M
 string? extraError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
 Assert(extraError is not null && extraError.Contains("Base armour"),
     "extra numeric fields validate min <= max");
+
+// Counted HasExplicitMod >= N over a group's name list.
+string countedCond = ExplicitModTable.Instance.BuildCondition(1UL << 19, 45, 2, 2);
+Assert(countedCond.StartsWith("HasExplicitMod >=2 \"", StringComparison.Ordinal),
+    "BuildCondition counted prefix");
+string countedText = "Show\n    Class \"Body Armours\"\n    " + countedCond;
+var countedParse = Parse(countedText);
+Assert(countedParse.ok, "counted HasExplicitMod parses as quick rule");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [countedParse.box]);
+Assert(Build() == countedText, "counted HasExplicitMod round-trips");
+string countedPreview = (string)t.GetMethod("QuickRulePreviewText", Instance)!.Invoke(mod, [""])!;
+Assert(countedPreview.Contains("need 2+"), "counted HasExplicitMod appears in preview");
+var countedFields = (System.Collections.IList)Get("_quickMods")!;
+object firstMod = countedFields[0]!;
+object? minCountValue = firstMod.GetType().GetProperty("MinCount")!.GetValue(firstMod);
+Assert((int)minCountValue! == 2, "parsed mod condition stores MinCount");
+var spacedCount = Parse("Show\n    Class \"Body Armours\"\n    HasExplicitMod >= 2 "
+    + countedCond["HasExplicitMod >=2".Length..]);
+Assert(spacedCount.ok, "counted HasExplicitMod accepts space after >=");
+var badCount = Parse("Show\n    Class \"Body Armours\"\n    HasExplicitMod >=9 \"Prime\"");
+Assert(!badCount.ok, "counted HasExplicitMod rejects count above UI max");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
