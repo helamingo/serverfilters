@@ -159,6 +159,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         "Show unid rare rings/amulets",
         "Show enchanted helmets",
         "Hide normal body armour",
+        "Show T1 life + two resists body armour",
+        "Show T16+ maps",
+        "Show 20/20 gems",
+        "Show currency",
+        "Show rare ilvl 84+ jewels",
     ];
 
     static readonly (string Label, string Text)[] RawRuleSnippets =
@@ -170,6 +175,16 @@ public sealed class ServerFiltersClientMod : IClientMod
             + "    SetBorderColor 255 200 100 255"),
         ("Show T14+ maps", "Show\n    Class \"Maps\"\n    MapTier >= 14\n    SetFontSize 40"),
         ("Hide normal items", "Hide\n    Rarity Normal"),
+        ("Show influenced rares", "Show\n    Rarity Rare\n"
+            + "    HasInfluence Shaper Elder Crusader Redeemer Hunter Warlord\n"
+            + "    SetBorderColor 255 120 255 255"),
+        ("Show T16+ maps", "Show\n    Class \"Maps\"\n    MapTier >= 16\n    SetFontSize 45"),
+        ("Show 20/20 gems", "Show\n    Class \"Skill Gems\" \"Support Gems\"\n    GemLevel >= 20\n"
+            + "    Quality >= 20\n    SetFontSize 45"),
+        ("Show fractured items", "Show\n    FracturedItem True\n    SetBorderColor 220 180 60 255"),
+        ("Show enchanted helmets", "Show\n    Class \"Helmets\"\n    AnyEnchantment True\n"
+            + "    SetBackgroundColor 30 60 90 255"),
+        ("Show ilvl 86+ rares", "Show\n    Rarity Rare\n    ItemLevel >= 86\n    SetFontSize 38"),
     ];
 
     static readonly string[] HoverStyleKeywords =
@@ -218,6 +233,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     string? _customizingFilterId;
     string _ruleDraft = "";
     int _editingRuleIndex = -1;
+    int _inspectRuleIndex = -1;
     bool _ruleDraftNeedsSync;
     string? _armedButtonKey;
     readonly HashSet<string> _buttonsSeenThisFrame = new(StringComparer.Ordinal);
@@ -441,6 +457,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _customizingFilterId = null;
         _ruleDraft = "";
         _editingRuleIndex = -1;
+        _inspectRuleIndex = -1;
         _pendingRollback = null;
         _buttonsSeenThisFrame.Clear();
         _focusablesThisFrame.Clear();
@@ -1780,6 +1797,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             _ruleDraft = "";
             _ruleSearch = "";
             _editingRuleIndex = -1;
+            _inspectRuleIndex = -1;
             _quickEditing = false;
             _ruleDraftNeedsSync = true;
             _filtersCollapsed = true;
@@ -1911,6 +1929,8 @@ public sealed class ServerFiltersClientMod : IClientMod
                 bool changed = DrawRuleRow(ui, entry, custom, rule, i, count, ruleKey, s, hoverMatch);
                 if (!changed && _editingRuleIndex == i)
                     DrawRuleEditor(ui, entry, rule, i, s);
+                else if (!changed && _inspectRuleIndex == i)
+                    DrawInspectedRuleDetails(ui, i, rule, s);
                 ui.PopId();
                 if (changed) break;
             }
@@ -2067,6 +2087,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         bool enabled = rule.Enabled;
         bool expanded = _editingRuleIndex == index;
+        bool inspected = _inspectRuleIndex == index;
         bool quick = TryParseQuickRule(rule.Text, out _);
         float rowW = MathF.Max(260f, ui.GetContentRegionAvail().X);
         float rowH = 32f * s;
@@ -2075,12 +2096,13 @@ public sealed class ServerFiltersClientMod : IClientMod
         float idxW = 36f * s;
         float typeW = 52f * s;
         float editW = 56f * s;
+        float testW = 44f * s;
         float upW = 36f * s;
         float downW = 46f * s;
         float dupW = 44f * s;
         float delW = 60f * s;
         float gap = 3f * s;
-        float actionsW = editW + upW + downW + dupW + delW + (gap * 4f);
+        float actionsW = editW + testW + upW + downW + dupW + delW + (gap * 5f);
         float xCheck = padX;
         float xIdx = xCheck + checkW;
         float xType = xIdx + idxW;
@@ -2097,9 +2119,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         bool draggingThis = _dragRuleIndex == index && input.IsDragging;
         if (draggingThis) _dragRuleOffset += input.DragDeltaY;
-        uint bg = expanded ? PoeRuleRowEdit : ((index & 1) == 0 ? PoeRuleRowA : PoeRuleRowB);
+        uint bg = expanded || inspected ? PoeRuleRowEdit : ((index & 1) == 0 ? PoeRuleRowA : PoeRuleRowB);
         ui.CanvasRect(0f, 0f, rowW, rowH, bg, filled: true);
-        ui.CanvasRect(0f, 0f, rowW, rowH, expanded ? PoeOrange : PoeRuleRowBorder, filled: false, 1f);
+        ui.CanvasRect(0f, 0f, rowW, rowH, expanded ? PoeOrange : inspected ? PoeGold : PoeRuleRowBorder,
+            filled: false, 1f);
         if (draggingThis)
             ui.CanvasRect(2f * s, 2f * s, rowW - (2f * s), rowH - (2f * s), PoeGold, filled: false, 2f);
         float sepPad = 4f * s;
@@ -2186,6 +2209,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool editClicked = RuleRowButton(ui, input, rowH, ruleKey + "edit",
             ax, ax + editW, expanded ? "Close" : "Edit", s, true, false);
         ax += editW + gap;
+        bool testClicked = RuleRowButton(ui, input, rowH, ruleKey + "test",
+            ax, ax + testW, "Test", s, true, false);
+        ax += testW + gap;
         bool upClicked = RuleRowButton(ui, input, rowH, ruleKey + "up",
             ax, ax + upW, "Up", s, index > 0, false);
         ax += upW + gap;
@@ -2210,6 +2236,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (MoveRuleTo(custom, index, target))
                 {
                     AdjustEditingIndexForRuleMove(index, target);
+                    _inspectRuleIndex = -1;
                     SaveCustomizations();
                     RerenderFilter(entry.Id);
                     return true;
@@ -2226,6 +2253,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         if (dupClicked)
         {
+            _inspectRuleIndex = -1;
             DuplicateRule(custom, entry.Id, index);
             return true;
         }
@@ -2236,6 +2264,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             SaveCustomizations();
             if (_editingRuleIndex == index) CancelRuleEdit();
             else if (_editingRuleIndex > index) _editingRuleIndex--;
+            _inspectRuleIndex = -1;
             RerenderFilter(entry.Id);
             return true;
         }
@@ -2249,6 +2278,11 @@ public sealed class ServerFiltersClientMod : IClientMod
             MoveRule(custom, entry.Id, index, 1);
             return true;
         }
+        if (testClicked)
+        {
+            _inspectRuleIndex = ToggleRuleInspectIndex(_inspectRuleIndex, index);
+            return false;
+        }
         if (editClicked)
         {
             if (expanded) CancelRuleEdit();
@@ -2260,6 +2294,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     void BeginRuleEdit(UserFilterRule rule, int index)
     {
         _editingRuleIndex = index;
+        _inspectRuleIndex = -1;
         _ruleDraft = rule.Text;
         _ruleDraftNeedsSync = true;
         _scrollToEditor = true;
@@ -2277,6 +2312,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     void CancelRuleEdit()
     {
         _editingRuleIndex = -1;
+        _inspectRuleIndex = -1;
         _quickEditing = false;
         _ruleDraft = "";
         _ruleDraftNeedsSync = true;
@@ -2286,6 +2322,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         SaveCustomizations();
         _editingRuleIndex = -1;
+        _inspectRuleIndex = -1;
         _quickEditing = false;
         _ruleDraft = "";
         _ruleDraftNeedsSync = true;
@@ -2644,6 +2681,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         int target = index + delta;
         if (target < 0 || target >= custom.Rules.Count) return;
+        _inspectRuleIndex = -1;
         PushRuleUndo(filterId, custom);
         (custom.Rules[index], custom.Rules[target]) = (custom.Rules[target], custom.Rules[index]);
         if (_editingRuleIndex == index) _editingRuleIndex = target;
@@ -2662,6 +2700,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         custom.Rules.Insert(target, rule);
         return true;
     }
+
+    internal static int ToggleRuleInspectIndex(int current, int index) =>
+        current == index ? -1 : index;
 
     void AdjustEditingIndexForRuleMove(int index, int target)
     {
@@ -2932,6 +2973,34 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _quickClassMask = QuickClassBit("Body Armours");
                 _quickRarityIndex = 1;
                 break;
+            case 9:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickMods.Add(new QuickModCondition(0, 1));
+                _quickMods.Add(new QuickModCondition(11, 2));
+                _quickMods.Add(new QuickModCondition(12, 2));
+                break;
+            case 10:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Maps");
+                _quickMapTierMin = 16;
+                break;
+            case 11:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Skill Gems") | QuickClassBit("Support Gems");
+                _quickGemLevelMin = 20;
+                _quickQualityMin = 20;
+                break;
+            case 12:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Stackable Currency");
+                break;
+            case 13:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Jewels");
+                _quickRarityIndex = 3;
+                _quickItemLevelMin = 84;
+                break;
         }
     }
 
@@ -3160,7 +3229,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
-    void DrawHoverRuleTest(IOverlayDraw ui, string ruleText)
+    void DrawHoverRuleTest(IOverlayDraw ui, string ruleText, bool includeAllRules = true)
     {
         if (_ctx is not { } ctx) return;
         if (_hoverTestEntityId == 0)
@@ -3184,7 +3253,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (!_hoverTestSupported)
         {
             ui.TextColored(PoeMuted, label + " - enter a single rule to test.");
-            DrawHoverAllRulesSummary(ui, ctx);
+            if (includeAllRules) DrawHoverAllRulesSummary(ui, ctx);
             return;
         }
         ui.TextColored(_hoverTestOverall ? PoeOk : PoeWarn,
@@ -3195,7 +3264,18 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.TextColored(!condition.Evaluated || !condition.Pass ? PoeWarn : PoeOk,
                 prefix + TruncateDisplay(condition.Text, 100));
         }
-        DrawHoverAllRulesSummary(ui, ctx);
+        if (includeAllRules) DrawHoverAllRulesSummary(ui, ctx);
+    }
+
+    void DrawInspectedRuleDetails(IOverlayDraw ui, int index, UserFilterRule rule, float s)
+    {
+        ui.Indent(14f * s);
+        ui.PushId("inspect");
+        ui.TextColored(PoeMuted, $"RULE #{index + 1} CONDITIONS");
+        DrawHoverRuleTest(ui, rule.Text, false);
+        ui.PopId();
+        ui.Unindent(14f * s);
+        ui.Spacing();
     }
 
     void DrawHoverAllRulesSummary(IOverlayDraw ui, IClientContext ctx)

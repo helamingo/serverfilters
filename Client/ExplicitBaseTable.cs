@@ -46,16 +46,24 @@ sealed class ExplicitBaseTable
         return 0;
     }
 
+    static string NormalizeToken(string raw)
+    {
+        string token = raw.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase)
+            .Replace("scepter", "sceptre", StringComparison.OrdinalIgnoreCase);
+        if (token.Equals("1h", StringComparison.OrdinalIgnoreCase)) token = "one hand";
+        else if (token.Equals("2h", StringComparison.OrdinalIgnoreCase)) token = "two hand";
+        else if (token.Equals("ammy", StringComparison.OrdinalIgnoreCase)) token = "amulet";
+        else if (token.Equals("chest", StringComparison.OrdinalIgnoreCase)) token = "body";
+        else if (token.Equals("jewellery", StringComparison.OrdinalIgnoreCase)
+            || token.Equals("jewelry", StringComparison.OrdinalIgnoreCase)) token = "jewel";
+        return token;
+    }
+
     static string[] QueryTokens(string query)
     {
         var tokens = new List<string>();
         foreach (string raw in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string token = raw.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase);
-            if (token.Equals("1h", StringComparison.OrdinalIgnoreCase)) token = "one hand";
-            else if (token.Equals("2h", StringComparison.OrdinalIgnoreCase)) token = "two hand";
-            tokens.Add(token);
-        }
+            tokens.Add(NormalizeToken(raw));
         return [.. tokens];
     }
 
@@ -70,14 +78,74 @@ sealed class ExplicitBaseTable
         return false;
     }
 
+    static int MaxTypoDistance(string token) => token.Length >= 8 ? 2 : token.Length >= 4 ? 1 : 0;
+
+    static bool WithinEditDistance(string a, string b, int maxDistance)
+    {
+        if (Math.Abs(a.Length - b.Length) > maxDistance) return false;
+        if (a.Length == 0 || b.Length == 0) return Math.Max(a.Length, b.Length) <= maxDistance;
+        if (a.Length > 48 || b.Length > 48) return false;
+        Span<int> prev2 = stackalloc int[b.Length + 1];
+        Span<int> prev = stackalloc int[b.Length + 1];
+        Span<int> curr = stackalloc int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++) prev[j] = j;
+        for (int i = 1; i <= a.Length; i++)
+        {
+            curr[0] = i;
+            int rowMin = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                int value = Math.Min(Math.Min(prev[j] + 1, curr[j - 1] + 1), prev[j - 1] + cost);
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                    value = Math.Min(value, prev2[j - 2] + 1);
+                curr[j] = value;
+                if (value < rowMin) rowMin = value;
+            }
+            if (rowMin > maxDistance) return false;
+            Span<int> scratch = prev2;
+            prev2 = prev;
+            prev = curr;
+            curr = scratch;
+        }
+        return prev[b.Length] <= maxDistance;
+    }
+
+    static bool WordsFuzzyMatch(string text, string tokenLower, int maxDistance)
+    {
+        foreach (string word in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            if (WithinEditDistance(tokenLower, word.ToLowerInvariant(), maxDistance)) return true;
+        return false;
+    }
+
+    static bool ClassLabelFuzzyMatches(ulong baseMask, string tokenLower, string[] classLabels,
+        int maxDistance)
+    {
+        int count = Math.Min(64, classLabels.Length);
+        for (int i = 1; i < count; i++)
+        {
+            if ((baseMask & (1UL << i)) == 0) continue;
+            if (WordsFuzzyMatch(classLabels[i], tokenLower, maxDistance)) return true;
+        }
+        return false;
+    }
+
+    static bool TokenMatches(string name, ulong baseMask, string token, string[]? classLabels)
+    {
+        if (name.Contains(token, StringComparison.OrdinalIgnoreCase)) return true;
+        if (classLabels is not null && ClassLabelMatches(baseMask, token, classLabels)) return true;
+        int maxDistance = MaxTypoDistance(token);
+        if (maxDistance == 0) return false;
+        string lower = token.ToLowerInvariant();
+        if (WordsFuzzyMatch(name, lower, maxDistance)) return true;
+        return classLabels is not null
+            && ClassLabelFuzzyMatches(baseMask, lower, classLabels, maxDistance);
+    }
+
     static bool Matches(string name, ulong baseMask, string[] tokens, string[]? classLabels)
     {
         foreach (string token in tokens)
-        {
-            if (name.Contains(token, StringComparison.OrdinalIgnoreCase)) continue;
-            if (classLabels is not null && ClassLabelMatches(baseMask, token, classLabels)) continue;
-            return false;
-        }
+            if (!TokenMatches(name, baseMask, token, classLabels)) return false;
         return true;
     }
 

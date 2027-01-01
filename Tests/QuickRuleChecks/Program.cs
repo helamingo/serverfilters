@@ -371,7 +371,7 @@ Assert(reloaded.Items.TryGetValue("sample", out FilterCustomization? left)
 
 // Quick rule templates: every preset builds expected text and round-trips through the parser.
 string[] tplLabels = (string[])t.GetField("QuickTemplateLabels", Static)!.GetValue(null)!;
-Assert(tplLabels.Length == 9, "nine quick rule templates registered");
+Assert(tplLabels.Length == 14, "fourteen quick rule templates registered");
 MethodInfo applyTpl = t.GetMethod("ApplyQuickTemplate", Instance)!;
 string[] tplExpected =
 [
@@ -384,6 +384,11 @@ string[] tplExpected =
     "Show\n    Class \"Amulets\" \"Rings\"\n    Rarity Rare\n    Identified False",
     "Show\n    Class \"Helmets\"\n    AnyEnchantment True",
     "Hide\n    Class \"Body Armours\"\n    Rarity Normal",
+    "Show\n    Class \"Body Armours\"\n    HasExplicitMod ",
+    "Show\n    Class \"Maps\"\n    MapTier >= 16",
+    "Show\n    Class \"Skill Gems\" \"Support Gems\"\n    Quality >= 20\n    GemLevel >= 20",
+    "Show\n    Class \"Stackable Currency\"",
+    "Show\n    Class \"Jewels\"\n    Rarity Rare\n    ItemLevel >= 84",
 ];
 for (int ti = 0; ti < tplExpected.Length; ti++)
 {
@@ -391,6 +396,9 @@ for (int ti = 0; ti < tplExpected.Length; ti++)
     applyTpl.Invoke(mod, [ti]);
     string tplText = Build();
     Assert(tplText.StartsWith(tplExpected[ti]), $"template {ti} text ({tplLabels[ti]})");
+    if (ti == 9)
+        Assert(tplText.Split('\n').Count(line => line.TrimStart().StartsWith("HasExplicitMod ")) == 3,
+            "life + two resists template has three mod conditions");
     (bool ok, PropertyInfo[] fields, object? box, string text) tp = Parse(tplText);
     Assert(tp.ok, $"template {ti} parses as quick rule");
     ResetQuick();
@@ -446,6 +454,19 @@ Assert(bareBases.Length == 5 && bareTotal > 5, "base picker caps results and rep
 Assert((ulong)baseMaskFor.Invoke(ebtInst, ["Astral Plate"])! == bodyMask, "base ClassMaskFor Astral Plate");
 Assert((ulong)baseMaskFor.Invoke(ebtInst, ["Ghastly Eye Jewel"])! == (1UL << 26),
     "base ClassMaskFor Ghastly Eye Jewel");
+string[] baseClassLabels = (string[])t.GetField("QuickClasses", Static)!.GetValue(null)!;
+var (typoBases, _) = SearchBases(bodyMask, "astrla plate", 50);
+Assert(typoBases.Contains("Astral Plate"), "base search tolerates adjacent transposition typo");
+var (hubrisTypo, _) = SearchBases(0, "hubrs", 500, baseClassLabels);
+Assert(hubrisTypo.Contains("Hubris Circlet"), "base search tolerates single missing letter");
+var (ammyBases, _) = SearchBases(0, "ammy", 500, baseClassLabels);
+Assert(ammyBases.Contains("Agate Amulet"), "base search expands ammy alias");
+var (chestBases, _) = SearchBases(0, "chest", 500, baseClassLabels);
+Assert(chestBases.Contains("Astral Plate"), "base search expands chest alias");
+var (scepterBases, _) = SearchBases(0, "scepter", 500, baseClassLabels);
+Assert(scepterBases.Contains("Abyssal Sceptre"), "base search normalizes sceptre spelling");
+var (gibberishBases, gibberishTotal) = SearchBases(0, "xyzzyq", 50, baseClassLabels);
+Assert(gibberishTotal == 0 && gibberishBases.Length == 0, "base search rejects gibberish");
 
 // Picker QoL: multi-word/alias search for classes and mod groups.
 MethodInfo matchesClass = t.GetMethod("MatchesClass", Static)!;
@@ -604,7 +625,7 @@ Assert(histSaved is not null, "history mutations persist customizations.json");
 
 // Raw rule snippets.
 var snippets = ((string Label, string Text)[])t.GetField("RawRuleSnippets", Static)!.GetValue(null)!;
-Assert(snippets.Length == 6, "six raw rule snippets registered");
+Assert(snippets.Length == 12, "twelve raw rule snippets registered");
 Assert(snippets.Select(x => x.Label).Distinct().Count() == snippets.Length, "raw snippet labels unique");
 foreach (var snippet in snippets)
 {
@@ -769,6 +790,10 @@ Assert(!(bool)moveRuleTo.Invoke(null, [dragCustom, 1, 1])!, "MoveRuleTo rejects 
 Assert(!(bool)moveRuleTo.Invoke(null, [dragCustom, -1, 2])!, "MoveRuleTo rejects invalid source");
 Assert(!(bool)moveRuleTo.Invoke(null, [dragCustom, 2, 99])!, "MoveRuleTo rejects invalid target");
 Assert(dragCustom.Rules.Select(r => r.Text).SequenceEqual(["B", "A", "C", "D"]), "rejected moves keep order");
+MethodInfo toggleInspect = t.GetMethod("ToggleRuleInspectIndex", Static)!;
+Assert((int)toggleInspect.Invoke(null, [-1, 2])! == 2, "inspect opens selected rule");
+Assert((int)toggleInspect.Invoke(null, [2, 2])! == -1, "inspect toggles closed on active rule");
+Assert((int)toggleInspect.Invoke(null, [2, 3])! == 3, "inspect switches to another rule");
 MethodInfo adjustEdit = t.GetMethod("AdjustEditingIndexForRuleMove", Instance)!;
 Set("_editingRuleIndex", 0);
 adjustEdit.Invoke(mod, [0, 3]);
