@@ -1456,6 +1456,184 @@ Assert((string)Get("_quickSocketColors")! == "" && (string)Get("_quickSocketGrou
     && ((System.Collections.IList)Get("_quickMods")!).Count == 0,
     "ResetQuickBuilder clears sockets, states, extra ranges and mods");
 
+// Localization: detection, table completeness, display labels and canonical rule syntax.
+static string PlaceholderSignature(string text)
+{
+    var ids = new List<int>();
+    for (int i = 0; i < text.Length; i++)
+    {
+        if (text[i] != '{') continue;
+        int start = i + 1;
+        int end = start;
+        while (end < text.Length && char.IsAsciiDigit(text[end])) end++;
+        if (end > start && end < text.Length && text[end] == '}')
+        {
+            ids.Add(int.Parse(text[start..end], System.Globalization.CultureInfo.InvariantCulture));
+            i = end;
+        }
+    }
+    ids.Sort();
+    return string.Join(",", ids);
+}
+
+Assert(ServerFiltersLoc.Detect("English") == ServerFiltersLanguage.English
+    && ServerFiltersLoc.Detect("") == ServerFiltersLanguage.English
+    && ServerFiltersLoc.Detect("en-US") == ServerFiltersLanguage.English
+    && ServerFiltersLoc.Detect("fr-FR") == ServerFiltersLanguage.English
+    && ServerFiltersLoc.Detect("zh-Hant") == ServerFiltersLanguage.English
+    && ServerFiltersLoc.Detect("Traditional Chinese") == ServerFiltersLanguage.English
+    && ServerFiltersLoc.Detect("zh-Hans-") == ServerFiltersLanguage.English
+    && ServerFiltersLoc.Detect("zh-Hans--x") == ServerFiltersLanguage.English,
+    "language detection falls back to English");
+Assert(ServerFiltersLoc.Detect("Russian") == ServerFiltersLanguage.Russian
+    && ServerFiltersLoc.Detect("ru") == ServerFiltersLanguage.Russian
+    && ServerFiltersLoc.Detect("ru-RU") == ServerFiltersLanguage.Russian
+    && ServerFiltersLoc.Detect("ru_RU") == ServerFiltersLanguage.Russian,
+    "language detection recognizes Russian");
+Assert(ServerFiltersLoc.Detect("Simplified Chinese") == ServerFiltersLanguage.Chinese
+    && ServerFiltersLoc.Detect("zh-Hans") == ServerFiltersLanguage.Chinese
+    && ServerFiltersLoc.Detect("zh-CN") == ServerFiltersLanguage.Chinese
+    && ServerFiltersLoc.Detect("zh_SG") == ServerFiltersLanguage.Chinese
+    && ServerFiltersLoc.Detect("zh-Hans-CN") == ServerFiltersLanguage.Chinese,
+    "language detection recognizes Simplified Chinese");
+
+int translationTableIssues = 0;
+int translationEntries = 0;
+foreach (KeyValuePair<string, (string Ru, string Zh)> pair in ServerFiltersLoc.All)
+{
+    translationEntries++;
+    if (string.IsNullOrWhiteSpace(pair.Value.Ru) || string.IsNullOrWhiteSpace(pair.Value.Zh))
+    {
+        translationTableIssues++;
+        continue;
+    }
+    string signature = PlaceholderSignature(pair.Key);
+    if (PlaceholderSignature(pair.Value.Ru) != signature
+        || PlaceholderSignature(pair.Value.Zh) != signature)
+        translationTableIssues++;
+}
+Assert(translationEntries >= 500 && translationTableIssues == 0,
+    "localization table has complete, placeholder-safe RU/ZH entries");
+
+var missingLabelTranslations = new List<string>();
+foreach (string label in ExplicitModTable.GroupLabels)
+    if (!ServerFiltersLoc.All.ContainsKey(label)) missingLabelTranslations.Add("group:" + label);
+string[] localizedArrayFields =
+[
+    "QuickClasses", "QuickRarityLabels", "QuickInfluenceLabels", "QuickIdentifiedLabels",
+    "StyleColors", "StyleShapes", "MinimapSizes", "QuickModCountLabels",
+    "RuleSortLabels", "RuleTypeFilterLabels", "QuickExtraNumericLabels", "QuickTemplateLabels",
+];
+foreach (string fieldName in localizedArrayFields)
+{
+    string[] labels = (string[])t.GetField(fieldName, Static)!.GetValue(null)!;
+    foreach (string label in labels)
+        if (!ServerFiltersLoc.All.ContainsKey(label)) missingLabelTranslations.Add(fieldName + ":" + label);
+}
+foreach ((string Label, string _) in ((string Label, string Text)[])t.GetField("RawRuleSnippets", Static)!
+             .GetValue(null)!)
+    if (!ServerFiltersLoc.All.ContainsKey(Label)) missingLabelTranslations.Add("snippet:" + Label);
+foreach ((string _, string Label) in ((string Keyword, string Label)[])t.GetField("QuickSpecialStates", Static)!
+             .GetValue(null)!)
+    if (!ServerFiltersLoc.All.ContainsKey(Label)) missingLabelTranslations.Add("state:" + Label);
+for (int tier = 0; tier <= ExplicitModTable.MaxTier; tier++)
+{
+    string placeholder = tier == 0 ? "Any tier"
+        : (tier == 1 ? "T1 only" : "T{0} or better");
+    if (!ServerFiltersLoc.All.ContainsKey(placeholder)) missingLabelTranslations.Add("tier:" + placeholder);
+}
+Assert(missingLabelTranslations.Count == 0,
+    "all UI label arrays and group labels have translations"
+    + (missingLabelTranslations.Count > 0 ? " (missing " + string.Join(", ", missingLabelTranslations) + ")" : ""));
+
+try
+{
+    ServerFiltersLoc.SetLanguageForTests(ServerFiltersLanguage.Russian);
+    Assert(ServerFiltersLoc.T("CUSTOMIZE") == "НАСТРОИТЬ"
+        && ServerFiltersLoc.T("showing {0}/{1}", 2, 5) == "показано 2/5"
+        && ServerFiltersLoc.T("Unknown condition '{0}'; the client refuses filters with unknown conditions.",
+            "Foo").Contains("Foo"),
+        "Russian translations format placeholders");
+    Assert(ServerFiltersLoc.GroupLabel(0) == "Жизнь"
+        && ExplicitModTable.MatchesGroup(0, "Жизнь")
+        && ExplicitModTable.MatchesGroup(0, "Life"),
+        "Russian group labels are searchable alongside English labels");
+    Set("_quickClassMask", 1UL << 19);
+    string ruClass = (string)t.GetMethod("CurrentQuickClassLabel", Instance)!.Invoke(mod, null)!;
+    Assert(ruClass == ServerFiltersLoc.T("Body Armours") && ruClass != "Body Armours"
+        && (bool)t.GetMethod("MatchesClass", Static)!.Invoke(null, [19, "Нательная"])!,
+        "Russian class display name is localized and searchable");
+    Assert(ServerFiltersLoc.TierLabelsDisplay.Length == ExplicitModTable.MaxTier + 1
+        && ServerFiltersLoc.TierLabelsDisplay[0] == ServerFiltersLoc.T("Any tier")
+        && ServerFiltersLoc.TierLabelsDisplay[2].Contains('2'),
+        "tier dropdown labels are localized");
+
+    ResetQuick();
+    Set("_quickHide", false);
+    Set("_quickClassMask", 1UL << 19);
+    Set("_quickItemLevelMin", 84);
+    Set("_quickCorrupted", true);
+    Set("_quickSpecialMask", 1);
+    Set("_quickSocketGroup", "RGB");
+    ((System.Collections.IList)Get("_quickMods")!).Add(Activator.CreateInstance(
+        t.GetNestedType("QuickModCondition", BindingFlags.NonPublic)!,
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+        new object?[] { 0, 1, 2 }, null)!);
+    ServerFiltersLoc.SetLanguageForTests(ServerFiltersLanguage.English);
+    string baselineRule = Build();
+    string expectedMods = ExplicitModTable.Instance.BuildCondition(1UL << 19, 0, 1, 2);
+    ServerFiltersLoc.SetLanguageForTests(ServerFiltersLanguage.Russian);
+    string ruRule = Build();
+    ServerFiltersLoc.SetLanguageForTests(ServerFiltersLanguage.Chinese);
+    string zhRule = Build();
+    Assert(ruRule == baselineRule && zhRule == baselineRule
+        && ruRule.Contains("Class \"Body Armours\"")
+        && ruRule.Contains(expectedMods) && expectedMods.StartsWith("HasExplicitMod >=2 \"", StringComparison.Ordinal),
+        "localized UI still emits canonical English rule syntax and mod names");
+    Assert((string)t.GetMethod("QuickClassCondition", Static)!.Invoke(null, [1UL << 19])!
+            == "Class \"Body Armours\"",
+        "quick class condition uses canonical class names");
+    ResetQuick();
+    Set("_quickHide", false);
+    Set("_quickClassMask", 0UL);
+    Set("_quickBase", "Astral Plate");
+    Assert(Build() == "Show\n    BaseType \"Astral Plate\"",
+        "base type emitted from the Chinese UI stays canonical English");
+    Assert(ServerFiltersLoc.T("CUSTOMIZE") == "自定义"
+        && ServerFiltersLoc.T("showing {0}/{1}", 2, 5) == "显示 2/5"
+        && ServerFiltersLoc.GroupLabel(0) == "生命"
+        && ExplicitModTable.MatchesGroup(0, "生命")
+        && ExplicitModTable.MatchesGroup(0, "Life"),
+        "Chinese translations and group search work");
+    Set("_quickClassMask", 1UL << 19);
+    string zhClass = (string)t.GetMethod("CurrentQuickClassLabel", Instance)!.Invoke(mod, null)!;
+    Assert(zhClass == ServerFiltersLoc.T("Body Armours") && zhClass != "Body Armours"
+        && (bool)t.GetMethod("MatchesClass", Static)!.Invoke(null, [19, "胸甲"])!,
+        "Chinese class display name is localized and searchable");
+
+    string locDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-loc-test");
+    if (Directory.Exists(locDir)) Directory.Delete(locDir, true);
+    var locTemplates = new QuickTemplateStore(locDir);
+    var locProfiles = new RuleProfileStore(locDir);
+    string? templateError = null;
+    string? profileError = null;
+    try { locTemplates.Save("", "Show"); }
+    catch (ArgumentException ex) { templateError = ex.Message; }
+    try { locProfiles.Rename("missing", "x"); }
+    catch (KeyNotFoundException ex) { profileError = ex.Message; }
+    Assert(templateError is not null
+        && templateError.StartsWith(ServerFiltersLoc.T("Template name is empty."), StringComparison.Ordinal)
+        && templateError.Contains("模板名称为空。", StringComparison.Ordinal)
+        && profileError == ServerFiltersLoc.T("Profile '{0}' was not found.", "missing")
+        && profileError == "未找到配置“missing”。",
+        "store validation errors follow the UI language");
+    if (Directory.Exists(locDir)) Directory.Delete(locDir, true);
+}
+finally
+{
+    ServerFiltersLoc.ResetForTests();
+}
+
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
 

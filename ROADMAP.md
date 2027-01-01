@@ -154,7 +154,12 @@ Limits to keep in mind:
   and omitted shared names, Favorites and Recent group sections (right-click toggles favourite, MRU list
   capped at 8, persisted in `picker_prefs.json`), per-class/tier `(N)` name counts and Available for class
   filter; Pick base also keeps recent base picks in `picker_prefs.json`.
-- Localization of panel strings (RU/CN) following the game language; current panel strings are English-only.
+- Panel localization done: Russian and Simplified Chinese UI following the game language (English fallback,
+  `SERVERFILTERS_LANGUAGE` override for visual checks), including toasts, pickers, templates/snippets, state/style
+  labels and store validation errors. Canonical filter syntax and class/base/`HasExplicitMod` names stay English;
+  group/class display names are localized searchable labels. Chinese uses the game `hkyt.ttf`, Russian uses an
+  installed desktop Cyrillic font (Fontin lacks Cyrillic); localization detection/table/canonical-syntax checks are
+  in `Tests/QuickRuleChecks`.
 - Per-account customization sync done: SHARE popup Copy JSON / Paste JSON uses the clipboard;
   Upload to server / Download from server exchanges the full export JSON through ServerBridge; the server
   stores one payload per account in
@@ -179,8 +184,9 @@ Limits to keep in mind:
 - Quick Rule round-trip/invariant tests moved into the repository: `Tests/QuickRuleChecks` covers
   `BuildQuickRuleText` -> `TryParseQuickRule`, templates, ranges/operators, hover evaluation with a fake
   filter service, history/undo, export/import, snippets, picker search, class-label base tokens and socket
-  color helpers, user quick-template store/apply, and a fake-datatable dynamic catalog test covering appended
-  rows, tiers, minion subgroups, duplicate-name skipping and `Custom / Other`. `.github/workflows/checks.yml`
+  color helpers, user quick-template store/apply, localization detection/table completeness/canonical filter syntax,
+  and a fake-datatable dynamic catalog test covering appended rows, tiers, minion subgroups, duplicate-name skipping
+  and `Custom / Other`. `.github/workflows/checks.yml`
   runs the harness against the pinned Client SDK on push/PR. Still open: stable live item fixtures.
 - Live/robot checks for critical UI paths and filter evaluation on crafted item fixtures; keep the temporary
   `/sfdrop` / verifier harness out of release artifacts.

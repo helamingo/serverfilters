@@ -151,6 +151,11 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   `Art/2DArt/Cursors/*.bmp`, the hover/click options and `mouse_cursor_size`, and a `FakeCursor` fallback. The rest
   of the panel uses custom overlay styling, and if those sheets are unavailable the panel draws its own bronze
   chamfered canvas buttons.
+  The panel UI follows the game language: English is the fallback, and Russian and Simplified Chinese
+  translations cover panel chrome, toasts, pickers, templates and help text. Filter syntax, class/base names and
+  `HasExplicitMod` mod names stay canonical English; only UI labels are localized (Chinese uses the game's
+  `hkyt.ttf`, Russian uses an installed desktop Cyrillic font because Fontin has no Cyrillic glyphs). Set
+  `SERVERFILTERS_LANGUAGE=ru` / `zh` to force a UI language for visual checks.
 
 ## Build and check
 

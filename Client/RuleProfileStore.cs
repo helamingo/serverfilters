@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Loc = LocalExile.Mods.ServerFilters.Client.ServerFiltersLoc;
 
 namespace LocalExile.Mods.ServerFilters.Client;
 
@@ -41,7 +42,7 @@ public sealed class RuleProfileStore
     public void SaveProfile(string name, IEnumerable<KeyValuePair<string, FilterCustomization>> items)
     {
         name = name.Trim();
-        if (name.Length == 0) throw new ArgumentException("Profile name is empty.", nameof(name));
+        if (name.Length == 0) throw new ArgumentException(Loc.T("Profile name is empty."), nameof(name));
         _profiles[name] = CloneItems(items);
         Save();
     }
@@ -57,12 +58,12 @@ public sealed class RuleProfileStore
     {
         oldName = oldName.Trim();
         newName = newName.Trim();
-        if (newName.Length == 0) throw new ArgumentException("Profile name is empty.", nameof(newName));
+        if (newName.Length == 0) throw new ArgumentException(Loc.T("Profile name is empty."), nameof(newName));
         if (!_profiles.TryGetValue(oldName, out Dictionary<string, FilterCustomization>? items))
-            throw new KeyNotFoundException($"Profile '{oldName}' was not found.");
+            throw new KeyNotFoundException(Loc.T("Profile '{0}' was not found.", oldName));
         if (!string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)
             && _profiles.ContainsKey(newName))
-            throw new InvalidOperationException($"Profile '{newName}' already exists.");
+            throw new InvalidOperationException(Loc.T("Profile '{0}' already exists.", newName));
         _profiles.Remove(oldName);
         _profiles[newName] = items;
         Save();
@@ -72,7 +73,7 @@ public sealed class RuleProfileStore
     {
         name = name.Trim();
         if (!_profiles.TryGetValue(name, out Dictionary<string, FilterCustomization>? items))
-            throw new KeyNotFoundException($"Profile '{name}' was not found.");
+            throw new KeyNotFoundException(Loc.T("Profile '{0}' was not found.", name));
         string candidate = name + " (copy)";
         int counter = 2;
         while (_profiles.ContainsKey(candidate))
@@ -86,7 +87,7 @@ public sealed class RuleProfileStore
     {
         string key = name.Trim();
         if (!_profiles.TryGetValue(key, out Dictionary<string, FilterCustomization>? items))
-            throw new KeyNotFoundException($"Profile '{key}' was not found.");
+            throw new KeyNotFoundException(Loc.T("Profile '{0}' was not found.", key));
         target.Items.Clear();
         foreach (var pair in CloneItems(items)) target.Items[pair.Key] = pair.Value;
     }

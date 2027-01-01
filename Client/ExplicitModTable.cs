@@ -55,7 +55,9 @@ sealed partial class ExplicitModTable
     {
         string[] tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0) return true;
-        string label = GroupLabels[Math.Clamp(group, 0, MaxGroup)];
+        int index = Math.Clamp(group, 0, MaxGroup);
+        string englishLabel = GroupLabels[index];
+        string localizedLabel = ServerFiltersLoc.GroupLabel(index);
         foreach (string raw in tokens)
         {
             string token = raw.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase);
@@ -87,7 +89,9 @@ sealed partial class ExplicitModTable
                 if (group != 10 && group != ElementalResistanceGroup) return false;
                 continue;
             }
-            if (!label.Contains(token, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!englishLabel.Contains(token, StringComparison.OrdinalIgnoreCase)
+                && !localizedLabel.Contains(token, StringComparison.OrdinalIgnoreCase))
+                return false;
         }
         return true;
     }

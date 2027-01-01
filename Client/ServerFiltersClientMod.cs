@@ -4,6 +4,7 @@ using System.Text.Json;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
 using LocalExile.Client.Sdk.Protocol;
+using Loc = LocalExile.Mods.ServerFilters.Client.ServerFiltersLoc;
 
 namespace LocalExile.Mods.ServerFilters.Client;
 
@@ -24,6 +25,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     const string ToggleKeybindId = "serverfilters.toggle_panel";
     const string BodyFontPath = "Art/2DArt/Fonts/Fontin-Regular.ttf";
     const string TitleFontPath = "Art/2DArt/Fonts/Fontin-SmallCaps.ttf";
+    const string ChineseFontPath = "Art/2DArt/Fonts/hkyt.ttf";
 
     enum PoeButtonKind { Neutral, Primary, Danger }
 
@@ -418,6 +420,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _ctx = context;
         _unloading = false;
         _art = new PoeGameArt(context.Game.Overlay, message => context.Logger.Warn(message));
+        Loc.Init(context);
         LoadPoeFonts(context);
         _dataDirectory = context.ModDataDirectory;
         if (string.IsNullOrWhiteSpace(_dataDirectory))
@@ -494,7 +497,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         context.Game.ItemFilter.FilterReloaded += OnFilterReloaded;
         context.TrackDisposable(context.Game.Input.Keybinds.Register(
             ToggleKeybindId,
-            "Server Filters: toggle panel",
+            Loc.T("Server Filters: toggle panel"),
             KeyChord.FromKey('F', KeyModifiers.Alt | KeyModifiers.Shift),
             () => OnGameThread(TogglePanel),
             allowWhenTextInputFocused: false,
@@ -509,23 +512,79 @@ public sealed class ServerFiltersClientMod : IClientMod
         context.Logger.Info("Server Filters client loaded.");
     }
 
+    static string? FindCyrillicFont(bool bold)
+    {
+        var candidates = new List<string>();
+        string fontsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        if (!string.IsNullOrWhiteSpace(fontsFolder))
+        {
+            string[] names = bold
+                ? ["segoeuib.ttf", "arialbd.ttf", "tahomabd.ttf"]
+                : ["segoeui.ttf", "arial.ttf", "tahoma.ttf"];
+            foreach (string name in names) candidates.Add(Path.Combine(fontsFolder, name));
+        }
+        if (bold)
+        {
+            candidates.AddRange(
+            [
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+                "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+            ]);
+        }
+        else
+        {
+            candidates.AddRange(
+            [
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+            ]);
+        }
+        foreach (string candidate in candidates)
+            if (File.Exists(candidate)) return candidate;
+        return null;
+    }
+
     void LoadPoeFonts(IClientContext context)
     {
+        // Latin clients use the game's Fontin faces. Chinese needs the game's CJK face (hkyt.ttf);
+        // Fontin has no Cyrillic glyphs, so Russian uses an installed desktop Cyrillic face.
+        string bodyPath = BodyFontPath;
+        string titlePath = TitleFontPath;
+        OverlayFontGlyphRange bodyRange = OverlayFontGlyphRange.Default;
+        OverlayFontGlyphRange titleRange = OverlayFontGlyphRange.Default;
+        if (Loc.IsChinese)
+        {
+            bodyPath = ChineseFontPath;
+            titlePath = ChineseFontPath;
+            bodyRange = OverlayFontGlyphRange.ChineseSimplified;
+            titleRange = OverlayFontGlyphRange.ChineseSimplified;
+        }
+        else if (Loc.IsRussian)
+        {
+            bodyRange = OverlayFontGlyphRange.Cyrillic;
+            titleRange = OverlayFontGlyphRange.Cyrillic;
+            if (FindCyrillicFont(bold: false) is { } cyrillicBody)
+                bodyPath = cyrillicBody;
+            titlePath = FindCyrillicFont(bold: true) ?? bodyPath;
+        }
         try
         {
-            _bodyFont = context.Game.Overlay.LoadFontFromFile(BodyFontPath, 32f);
+            _bodyFont = context.Game.Overlay.LoadFontFromFile(bodyPath, 32f, bodyRange);
         }
         catch (Exception e)
         {
-            context.Logger.Warn($"loading game font {BodyFontPath} failed: {e.Message}");
+            context.Logger.Warn($"loading game font {bodyPath} failed: {e.Message}");
         }
         try
         {
-            _titleFont = context.Game.Overlay.LoadFontFromFile(TitleFontPath, 32f);
+            _titleFont = context.Game.Overlay.LoadFontFromFile(titlePath, 32f, titleRange);
         }
         catch (Exception e)
         {
-            context.Logger.Warn($"loading game font {TitleFontPath} failed: {e.Message}");
+            context.Logger.Warn($"loading game font {titlePath} failed: {e.Message}");
         }
     }
 
@@ -654,23 +713,23 @@ public sealed class ServerFiltersClientMod : IClientMod
         _autoCustomizationsRequest = false;
         if (!string.IsNullOrWhiteSpace(snapshot?.Error))
         {
-            Toast($"Server customizations: {snapshot.Error}", ToastSeverity.Warning);
+            Toast(Loc.T("Server customizations: {0}", snapshot.Error), ToastSeverity.Warning);
             return;
         }
         if (string.IsNullOrWhiteSpace(snapshot?.Json))
         {
             if (!automatic)
-                Toast("No customizations saved on the server for this account.", ToastSeverity.Info);
+                Toast(Loc.T("No customizations saved on the server for this account."), ToastSeverity.Info);
             return;
         }
         try
         {
-            ApplyImportedCustomizations(snapshot.Json!, "the server");
+            ApplyImportedCustomizations(snapshot.Json!, Loc.T("the server"));
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException
             or NotSupportedException)
         {
-            Toast($"Server download failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Server download failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -691,13 +750,13 @@ public sealed class ServerFiltersClientMod : IClientMod
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         if (bytes.Length > ServerFiltersProtocol.MaxFilterBytes)
         {
-            Fail($"Filter '{content.Name}' is too large ({bytes.Length} bytes).");
+            Fail(Loc.T("Filter '{0}' is too large ({1} bytes).", content.Name, bytes.Length));
             return;
         }
         string sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
         if (!string.Equals(sha, content.Sha256, StringComparison.OrdinalIgnoreCase))
         {
-            Fail($"Filter '{content.Name}' failed its checksum check.");
+            Fail(Loc.T("Filter '{0}' failed its checksum check.", content.Name));
             return;
         }
         if (_catalog.TryGetValue(content.Id, out FilterSummary? summary)
@@ -728,7 +787,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Fail($"Could not cache filter '{content.Name}': {e.Message}");
+            Fail(Loc.T("Could not cache filter '{0}': {1}", content.Name, e.Message));
             return;
         }
 
@@ -752,7 +811,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Fail($"Could not write filter '{content.Name}': {e.Message}");
+            Fail(Loc.T("Could not write filter '{0}': {1}", content.Name, e.Message));
             return;
         }
 
@@ -792,15 +851,18 @@ public sealed class ServerFiltersClientMod : IClientMod
                     _pendingRollback = null;
                     _ctx.Logger.Warn($"could not dispatch item filter reload for '{content.Id}'.");
                     Toast(
-                        $"Filter '{content.Name}' {(existed ? "updated" : "installed")}, "
-                        + "but the reload was not dispatched.",
+                        Loc.T(existed
+                                ? "Filter '{0}' updated, but the reload was not dispatched."
+                                : "Filter '{0}' installed, but the reload was not dispatched.",
+                            content.Name),
                         ToastSeverity.Warning);
                     return;
                 }
             }
-            string suffix = active ? "" : " Open Options or the Server Filters panel to select it.";
+            string suffix = active ? "" : Loc.T(" Open Options or the Server Filters panel to select it.");
             Toast(
-                $"Filter '{content.Name}' {(existed ? "updated" : "installed")}.{suffix}",
+                Loc.T(existed ? "Filter '{0}' updated.{1}" : "Filter '{0}' installed.{1}",
+                    content.Name, suffix),
                 ToastSeverity.Success);
             _ctx.Logger.Info(
                 $"filter '{content.Id}' saved to {fileName} "
@@ -919,17 +981,17 @@ public sealed class ServerFiltersClientMod : IClientMod
                     _pendingRollback = null;
                     _ctx.Logger.Warn($"could not dispatch item filter reload for '{id}'.");
                     Toast(
-                        $"Customization saved for '{state.Name}', but the reload was not dispatched. "
-                        + "Reload the filter manually.",
+                        Loc.T("Customization saved for '{0}', but the reload was not dispatched. "
+                            + "Reload the filter manually.", state.Name),
                         ToastSeverity.Warning);
                     return;
                 }
             }
-            Toast($"Customization applied to '{state.Name}'.", ToastSeverity.Success);
+            Toast(Loc.T("Customization applied to '{0}'.", state.Name), ToastSeverity.Success);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Fail($"Could not apply customization: {e.Message}");
+            Fail(Loc.T("Could not apply customization: {0}", e.Message));
         }
     }
 
@@ -1023,7 +1085,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (!evt.Succeeded)
         {
             string message = string.IsNullOrWhiteSpace(evt.StatusMessage)
-                ? "The game rejected the item filter."
+                ? Loc.T("The game rejected the item filter.")
                 : evt.StatusMessage;
             _ctx?.Logger.Warn($"item filter reload failed: {message}");
             if (_pendingRollback is { } pending)
@@ -1054,7 +1116,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                         else if (File.Exists(pending.Path)) File.Delete(pending.Path);
                         _ctx?.Logger.Warn(
                             "previous filter file restored after the game rejected the filter update.");
-                        message += " Previous file restored.";
+                        message += Loc.T(" Previous file restored.");
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
@@ -1063,7 +1125,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                     if (pending.RestoreMetadata) RestoreMetadata(pending);
                 }
             }
-            Toast("Filter failed to load: " + message, ToastSeverity.Error);
+            Toast(Loc.T("Filter failed to load: {0}", message), ToastSeverity.Error);
         }
         else
         {
@@ -1121,7 +1183,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void Toast(string message, ToastSeverity severity)
     {
-        try { _ctx?.Game.Toasts.Show(Title, message, severity, TimeSpan.FromSeconds(4)); }
+        try { _ctx?.Game.Toasts.Show(Loc.T(Title), message, severity, TimeSpan.FromSeconds(4)); }
         catch { }
     }
 
@@ -1185,8 +1247,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (!ctx.Game.Overlay.IsAvailable)
         {
             Toast(
-                "Overlay panel is unavailable on this renderer. "
-                + "Use chat commands: /filters, /filter follow <id>.",
+                Loc.T("Overlay panel is unavailable on this renderer. "
+                    + "Use chat commands: /filters, /filter follow <id>."),
                 ToastSeverity.Warning);
             return;
         }
@@ -1207,8 +1269,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (!ctx.Game.Overlay.IsAvailable)
         {
             Toast(
-                "Overlay panel is unavailable on this renderer. "
-                + "Use chat commands: /filters, /filter follow <id>.",
+                Loc.T("Overlay panel is unavailable on this renderer. "
+                    + "Use chat commands: /filters, /filter follow <id>."),
                 ToastSeverity.Warning);
             return;
         }
@@ -1563,7 +1625,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         string[] lines = rule.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         string[] meaningful = lines.Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
-        string preview = meaningful.Length == 0 ? "(empty)" : string.Join(" / ", meaningful);
+        string preview = meaningful.Length == 0 ? Loc.T("(empty)") : string.Join(" / ", meaningful);
         if (preview.Length > maxLength) preview = preview[..(maxLength - 3)].TrimEnd() + "...";
         return preview;
     }
@@ -1676,8 +1738,8 @@ public sealed class ServerFiltersClientMod : IClientMod
                         DrawCustomizationHint(ui, s);
                     ui.EndChild();
                     ui.Separator();
-                    ui.TextDisabled("Alt+Shift+F  toggle   |   /filters   /filter follow <id>"
-                        + "   |   Tab / Enter   |   /filter sync");
+                    ui.TextDisabled(Loc.T("Alt+Shift+F  toggle   |   /filters   /filter follow <id>"
+                        + "   |   Tab / Enter   |   /filter sync"));
                 }
                 frameDrawn = customFrame;
             }
@@ -1748,7 +1810,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         out float titleH)
     {
         titleH = MathF.Min(84f * s, MathF.Max(56f * s, winW / 8.2f));
-        const string title = "Server Filters";
+        string title = Loc.T("Server Filters");
         bool art = _art is { Ready: true };
         float closeSide = titleH * 0.42f;
         float closeX = winW - closeSide - (10f * s);
@@ -1835,31 +1897,31 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         bool connected = ctx.Net.IsHandshakeComplete;
         ui.PushFont(TitleFont, 20f);
-        ui.TextColored(PoeGold, "SERVER FILTERS");
+        ui.TextColored(PoeGold, Loc.T("SERVER FILTERS"));
         ui.PopFont();
         ui.SameLine(0f, 10f * s);
-        PoeChip(ui, "header/bridge", connected ? "BRIDGE ONLINE" : "BRIDGE CONNECTING",
+        PoeChip(ui, "header/bridge", connected ? Loc.T("BRIDGE ONLINE") : Loc.T("BRIDGE CONNECTING"),
             connected ? PoeOk : PoeWarn);
         ui.SameLine(0f, 5f * s);
-        PoeChip(ui, "header/subs", $"{_subscribed.Count} SUBSCRIBED",
+        PoeChip(ui, "header/subs", Loc.T("{0} SUBSCRIBED", _subscribed.Count),
             _subscribed.Count > 0 ? PoeOk : PoeMuted);
 
-        ui.TextDisabled("Automatic filter updates from the server. Local rules always survive.");
-        if (PoeButton(ui, "SYNC CATALOG", "header/sync", 138f * s, 28f * s, PoeButtonKind.Primary))
+        ui.TextDisabled(Loc.T("Automatic filter updates from the server. Local rules always survive."));
+        if (PoeButton(ui, Loc.T("SYNC CATALOG"), "header/sync", 138f * s, 28f * s, PoeButtonKind.Primary))
             RequestSync();
         ui.SameLine(0f, 10f * s);
-        ui.TextDisabled(connected ? "Bridge connected." : "Waiting for the server bridge...");
+        ui.TextDisabled(connected ? Loc.T("Bridge connected.") : Loc.T("Waiting for the server bridge..."));
     }
 
     void DrawFiltersSection(IOverlayDraw ui, IClientContext ctx, float s)
     {
         ui.PushFont(TitleFont, 15f);
-        ui.TextColored(PoeOrange, "AVAILABLE FILTERS");
+        ui.TextColored(PoeOrange, Loc.T("AVAILABLE FILTERS"));
         ui.PopFont();
         ui.SameLine(0f, 8f * s);
         ui.TextDisabled($"({_orderedCatalog.Count})");
         ui.SameLine(0f, 8f * s);
-        if (PoeSmallButton(ui, _filtersCollapsed ? "Show" : "Hide", "filters/toggle"))
+        if (PoeSmallButton(ui, _filtersCollapsed ? Loc.T("Show") : Loc.T("Hide"), "filters/toggle"))
             _filtersCollapsed = !_filtersCollapsed;
         ui.Separator();
         if (_filtersCollapsed) return;
@@ -1867,21 +1929,21 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_orderedCatalog.Count == 0)
         {
             BeginPoeCard(ui, "##empty_filters", 88f * s, s);
-            ui.TextColored(PoeText, "No filters received yet");
-            ui.TextWrapped("Connect to the server and press SYNC CATALOG to load the current collection.",
+            ui.TextColored(PoeText, Loc.T("No filters received yet"));
+            ui.TextWrapped(Loc.T("Connect to the server and press SYNC CATALOG to load the current collection."),
                 PoeMuted);
             EndPoeCard(ui);
             return;
         }
         ui.SetNextItemWidth(220f * s);
-        ui.InputText("##catalog_search", ref _catalogSearch, "search filters...", 60);
+        ui.InputText("##catalog_search", ref _catalogSearch, Loc.T("search filters..."), 60);
         if (_catalogSearch.Length > 0)
         {
             ui.SameLine(0f, 4f * s);
-            if (PoeSmallButton(ui, "Clear", "filters/search_clear")) _catalogSearch = "";
+            if (PoeSmallButton(ui, Loc.T("Clear"), "filters/search_clear")) _catalogSearch = "";
         }
         ui.SameLine(0f, 6f * s);
-        if (PoeSmallButton(ui, _onlySubscribedFilters ? "Subscribed only *" : "Subscribed only",
+        if (PoeSmallButton(ui, _onlySubscribedFilters ? Loc.T("Subscribed only *") : Loc.T("Subscribed only"),
                 "filters/search_subscribed",
                 _onlySubscribedFilters ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
             _onlySubscribedFilters = !_onlySubscribedFilters;
@@ -1900,12 +1962,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (shownFilters == 0)
         {
             BeginPoeCard(ui, "##no_filter_matches", 62f * s, s);
-            ui.TextColored(PoeText, "No filters match the search.");
+            ui.TextColored(PoeText, Loc.T("No filters match the search."));
             EndPoeCard(ui);
         }
         else if (_catalogSearch.Trim().Length > 0)
         {
-            ui.TextDisabled($"showing {shownFilters}/{_orderedCatalog.Count}");
+            ui.TextDisabled(Loc.T("showing {0}/{1}", shownFilters, _orderedCatalog.Count));
         }
     }
 
@@ -1929,19 +1991,19 @@ public sealed class ServerFiltersClientMod : IClientMod
         uint stateFg;
         if (!subscribed)
         {
-            stateText = "NOT SUBSCRIBED";
+            stateText = Loc.T("NOT SUBSCRIBED");
             stateFg = PoeMuted;
         }
         else if (_store is not null && _store.Items.TryGetValue(entry.Id, out LocalFilterState? local))
         {
             upToDate = string.Equals(local.Sha256, entry.Sha256, StringComparison.OrdinalIgnoreCase)
                 && File.Exists(Path.Combine(filterFolder, local.FileName));
-            stateText = upToDate ? "UP TO DATE" : "SYNCING...";
+            stateText = upToDate ? Loc.T("UP TO DATE") : Loc.T("SYNCING...");
             stateFg = upToDate ? PoeOk : PoeWarn;
         }
         else
         {
-            stateText = "DOWNLOADING...";
+            stateText = Loc.T("DOWNLOADING...");
             stateFg = PoeWarn;
         }
 
@@ -1962,15 +2024,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             ui.SameLine(0f, 5f * s);
             PoeChip(ui, entry.Id + "/rules",
-                $"{ruleCount} RULE{(ruleCount == 1 ? "" : "S")}", PoeGoldDim);
+                Loc.T(ruleCount == 1 ? "{0} RULE" : "{0} RULES", ruleCount), PoeGoldDim);
         }
         if (description.Length > 0)
             ui.TextDisabled(description);
         if (entry.Tags is { Count: > 0 } tags)
-            ui.TextColored(PoeGoldDim, "Tags: " + TruncateDisplay(string.Join(", ", tags), 100));
+            ui.TextColored(PoeGoldDim, Loc.T("Tags: {0}", TruncateDisplay(string.Join(", ", tags), 100)));
 
         string filterKey = entry.Id + "/";
-        if (PoeButton(ui, subscribed ? "UNSUBSCRIBE" : "SUBSCRIBE", filterKey + "follow",
+        if (PoeButton(ui, subscribed ? Loc.T("UNSUBSCRIBE") : Loc.T("SUBSCRIBE"), filterKey + "follow",
                 132f * s, 28f * s,
                 subscribed ? PoeButtonKind.Danger : PoeButtonKind.Primary))
         {
@@ -1978,7 +2040,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             else SendToServer(ctx, new FollowRequest(entry.Id), ServerFiltersProtocol.MsgFollow);
         }
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "CUSTOMIZE", filterKey + "customize", 116f * s, 28f * s,
+        if (PoeButton(ui, Loc.T("CUSTOMIZE"), filterKey + "customize", 116f * s, 28f * s,
                 _customizingFilterId == entry.Id ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
         {
             _customizingFilterId = entry.Id;
@@ -2000,13 +2062,13 @@ public sealed class ServerFiltersClientMod : IClientMod
     void DrawCustomizationHint(IOverlayDraw ui, float s)
     {
         ui.PushFont(TitleFont, 15f);
-        ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
+        ui.TextColored(PoeOrange, Loc.T("LOCAL CUSTOM RULES"));
         ui.PopFont();
         ui.Separator();
         BeginPoeCard(ui, "##custom_hint", 96f * s, s);
-        ui.TextColored(PoeText, "Make the filter yours.");
-        ui.TextWrapped("Select CUSTOMIZE on a filter to add quick rules (hide swords, show currency, ...) "
-            + "or raw PoE syntax. They stay in your local mod data and are re-applied after every server update.",
+        ui.TextColored(PoeText, Loc.T("Make the filter yours."));
+        ui.TextWrapped(Loc.T("Select CUSTOMIZE on a filter to add quick rules (hide swords, show currency, ...) "
+            + "or raw PoE syntax. They stay in your local mod data and are re-applied after every server update."),
             PoeMuted);
         EndPoeCard(ui);
     }
@@ -2024,7 +2086,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         int count = custom?.Rules.Count ?? 0;
 
         ui.PushFont(TitleFont, 15f);
-        ui.TextColored(PoeOrange, "LOCAL CUSTOM RULES");
+        ui.TextColored(PoeOrange, Loc.T("LOCAL CUSTOM RULES"));
         ui.PopFont();
         if (_scrollToCustomization)
         {
@@ -2032,7 +2094,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SetScrollHereY(0.0f);
         }
         ui.SameLine(0f, 10f * s);
-        if (PoeButton(ui, "CLOSE", entry.Id + "/close", 76f * s, 26f * s))
+        if (PoeButton(ui, Loc.T("CLOSE"), entry.Id + "/close", 76f * s, 26f * s))
         {
             _customizingFilterId = null;
             CancelRuleEdit();
@@ -2040,38 +2102,38 @@ public sealed class ServerFiltersClientMod : IClientMod
         PoeChip(ui, entry.Id + "/custom-id", TruncateDisplay(entry.Id, 28), PoeGoldDim);
         ui.SameLine(0f, 6f * s);
         ui.TextColored(PoeGold, TruncateDisplay(entry.Name, 42));
-        ui.TextWrapped("Your rules are prepended to server content. First matching rule wins; "
-            + "they survive every server update.", PoeMuted);
+        ui.TextWrapped(Loc.T("Your rules are prepended to server content. First matching rule wins; "
+            + "they survive every server update."), PoeMuted);
 
         ui.PushFont(TitleFont, 14f);
-        ui.TextColored(PoeOrange, $"YOUR RULES ({count})");
+        ui.TextColored(PoeOrange, Loc.T("YOUR RULES ({0})", count));
         ui.PopFont();
         if (count > 0 && custom is not null)
         {
             ui.SameLine(0f, 12f * s);
-            if (PoeSmallButton(ui, "Enable all", entry.Id + "/enable_all"))
+            if (PoeSmallButton(ui, Loc.T("Enable all"), entry.Id + "/enable_all"))
                 SetAllRulesEnabled(custom, entry.Id, true);
             ui.SameLine(0f, 4f * s);
-            if (PoeSmallButton(ui, "Disable all", entry.Id + "/disable_all"))
+            if (PoeSmallButton(ui, Loc.T("Disable all"), entry.Id + "/disable_all"))
                 SetAllRulesEnabled(custom, entry.Id, false);
         }
         ui.SameLine(0f, 8f * s);
-        ui.TextDisabled("First match wins | drag preview to reorder");
+        ui.TextDisabled(Loc.T("First match wins | drag preview to reorder"));
         if (count == 0 || custom is null)
         {
-            ui.TextDisabled("No custom rules yet. Add your first rule below.");
+            ui.TextDisabled(Loc.T("No custom rules yet. Add your first rule below."));
         }
         else
         {
             ui.SetNextItemWidth(220f * s);
-            ui.InputText("##rule_search", ref _ruleSearch, "search rules...", 80);
+            ui.InputText("##rule_search", ref _ruleSearch, Loc.T("search rules..."), 80);
             if (_ruleSearch.Length > 0)
             {
                 ui.SameLine(0f, 4f * s);
-                if (PoeSmallButton(ui, "Clear", entry.Id + "/search_clear")) _ruleSearch = "";
+                if (PoeSmallButton(ui, Loc.T("Clear"), entry.Id + "/search_clear")) _ruleSearch = "";
             }
             ui.SameLine(0f, 8f * s);
-            if (PoeSmallButton(ui, RuleSortLabels[Math.Clamp(_ruleSortMode, 0, RuleSortLabels.Length - 1)],
+            if (PoeSmallButton(ui, Loc.T(RuleSortLabels[Math.Clamp(_ruleSortMode, 0, RuleSortLabels.Length - 1)]),
                     entry.Id + "/sort_rules"))
             {
                 RuleSortMode mode = (RuleSortMode)Math.Clamp(_ruleSortMode, 0, RuleSortLabels.Length - 1);
@@ -2081,43 +2143,43 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 8f * s);
             if (CanUndoRules(entry.Id))
             {
-                if (PoeSmallButton(ui, "Undo", entry.Id + "/undo"))
+                if (PoeSmallButton(ui, Loc.T("Undo"), entry.Id + "/undo"))
                 {
                     UndoRules(entry.Id);
                     return;
                 }
             }
-            else ui.TextDisabled("Undo");
+            else ui.TextDisabled(Loc.T("Undo"));
             ui.SameLine(0f, 4f * s);
             if (CanRedoRules(entry.Id))
             {
-                if (PoeSmallButton(ui, "Redo", entry.Id + "/redo"))
+                if (PoeSmallButton(ui, Loc.T("Redo"), entry.Id + "/redo"))
                 {
                     RedoRules(entry.Id);
                     return;
                 }
             }
-            else ui.TextDisabled("Redo");
+            else ui.TextDisabled(Loc.T("Redo"));
             List<(bool Supported, bool Matched)>? hoverResults = null;
             if (_ctx is { } hoverCtx && _hoverTestEntityId != 0)
                 hoverResults = GetHoverRuleResults(hoverCtx, entry.Id, custom);
             bool onlyMatchedActive = _onlyMatchingRules && hoverResults is not null;
             ui.SameLine(0f, 8f * s);
-            if (PoeSmallButton(ui, _onlyEnabledRules ? "Enabled only *" : "Enabled only",
+            if (PoeSmallButton(ui, _onlyEnabledRules ? Loc.T("Enabled only *") : Loc.T("Enabled only"),
                     entry.Id + "/filter_enabled",
                     _onlyEnabledRules ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
                 _onlyEnabledRules = !_onlyEnabledRules;
             ui.SameLine(0f, 4f * s);
             if (hoverResults is not null)
             {
-                if (PoeSmallButton(ui, _onlyMatchingRules ? "Matched only *" : "Matched only",
+                if (PoeSmallButton(ui, _onlyMatchingRules ? Loc.T("Matched only *") : Loc.T("Matched only"),
                         entry.Id + "/filter_matched",
                         _onlyMatchingRules ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
                     _onlyMatchingRules = !_onlyMatchingRules;
             }
-            else ui.TextDisabled("Matched only");
+            else ui.TextDisabled(Loc.T("Matched only"));
             ui.SameLine(0f, 4f * s);
-            if (PoeSmallButton(ui, RuleTypeFilterLabels[Math.Clamp(_ruleTypeFilter, 0, 2)],
+            if (PoeSmallButton(ui, Loc.T(RuleTypeFilterLabels[Math.Clamp(_ruleTypeFilter, 0, 2)]),
                     entry.Id + "/filter_type",
                     _ruleTypeFilter == 0 ? PoeButtonKind.Neutral : PoeButtonKind.Primary))
                 _ruleTypeFilter = (_ruleTypeFilter + 1) % RuleTypeFilterLabels.Length;
@@ -2126,7 +2188,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (hasListFilter)
             {
                 ui.SameLine(0f, 4f * s);
-                if (PoeSmallButton(ui, "Reset filters", entry.Id + "/filters_reset"))
+                if (PoeSmallButton(ui, Loc.T("Reset filters"), entry.Id + "/filters_reset"))
                 {
                     _ruleSearch = "";
                     _onlyEnabledRules = false;
@@ -2151,7 +2213,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                         matched++;
                 }
                 ui.SameLine(0f, 8f * s);
-                ui.TextDisabled($"showing {matched}/{count}");
+                ui.TextDisabled(Loc.T("showing {0}/{1}", matched, count));
             }
             BeginPoeAutoCard(ui, "##custom_rules", s);
             int shown = 0;
@@ -2180,7 +2242,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 ui.PopId();
                 if (changed) break;
             }
-            if (shown == 0) ui.TextDisabled("No rules match the search.");
+            if (shown == 0) ui.TextDisabled(Loc.T("No rules match the search."));
             EndPoeCard(ui);
         }
 
@@ -2190,19 +2252,19 @@ public sealed class ServerFiltersClientMod : IClientMod
             DrawNewRuleSection(ui, entry, s);
         }
         ui.Spacing();
-        if (PoeButton(ui, "PROFILES  v", entry.Id + "/profiles", 110f * s, 28f * s))
+        if (PoeButton(ui, Loc.T("PROFILES  v"), entry.Id + "/profiles", 110f * s, 28f * s))
             ui.OpenPopup("custom_profiles");
         ui.SameLine(0f, 6f * s);
-        if (PoeButton(ui, "EXPORT JSON", entry.Id + "/export_json", 124f * s, 28f * s))
+        if (PoeButton(ui, Loc.T("EXPORT JSON"), entry.Id + "/export_json", 124f * s, 28f * s))
             ExportCustomizations();
         ui.SameLine(0f, 6f * s);
-        if (PoeButton(ui, "IMPORT JSON", entry.Id + "/import_json", 124f * s, 28f * s))
+        if (PoeButton(ui, Loc.T("IMPORT JSON"), entry.Id + "/import_json", 124f * s, 28f * s))
             ImportCustomizations();
         ui.SameLine(0f, 6f * s);
-        if (PoeButton(ui, "SHARE  v", entry.Id + "/share", 88f * s, 28f * s))
+        if (PoeButton(ui, Loc.T("SHARE  v"), entry.Id + "/share", 88f * s, 28f * s))
             ui.OpenPopup("custom_share");
         ui.SameLine(0f, 6f * s);
-        if (PoeButton(ui, "RESET FILTER", entry.Id + "/reset", 128f * s, 28f * s, PoeButtonKind.Danger))
+        if (PoeButton(ui, Loc.T("RESET FILTER"), entry.Id + "/reset", 128f * s, 28f * s, PoeButtonKind.Danger))
         {
             if (_customizations?.Get(entry.Id) is { } resetCustom)
                 PushRuleUndo(entry.Id, resetCustom);
@@ -2214,31 +2276,31 @@ public sealed class ServerFiltersClientMod : IClientMod
         // Open upward from the panel's lower edge so profiles stay on screen instead of running past the viewport.
         ui.SetNextWindowPos(_panelX + 70f * s, _panelY + _panelH - 54f * s, OverlayCond.Always, 0f, 1f);
         ui.BeginPopup("custom_profiles");
-        ui.TextColored(PoeGold, "RULE PROFILES");
-        ui.TextDisabled("Type a name above to Save/Rename; Copy duplicates automatically.");
+        ui.TextColored(PoeGold, Loc.T("RULE PROFILES"));
+        ui.TextDisabled(Loc.T("Type a name above to Save/Rename; Copy duplicates automatically."));
         ui.SetNextItemWidth(220f * s);
-        ui.InputText("##profile_name", ref _profileName, "profile name", 40);
+        ui.InputText("##profile_name", ref _profileName, Loc.T("profile name"), 40);
         ui.SameLine(0f, 6f * s);
-        if (PoeSmallButton(ui, "Save", entry.Id + "/profile_save"))
+        if (PoeSmallButton(ui, Loc.T("Save"), entry.Id + "/profile_save"))
             SaveProfile(_profileName);
         if (_profiles is null || _profiles.Names.Count == 0)
         {
-            ui.TextDisabled("No saved profiles.");
+            ui.TextDisabled(Loc.T("No saved profiles."));
         }
         else
         {
             ui.Separator();
             float listH = MathF.Min(200f * s, MathF.Max(28f * s, _profiles.Names.Count * 26f * s + 8f * s));
-            ui.BeginChild("##profile_list", 360f * s, listH, OverlayChildFlags.None,
+            ui.BeginChild("##profile_list", 500f * s, listH, OverlayChildFlags.None,
                 OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
             int profileIndex = 0;
             foreach (string profileName in _profiles.Names)
             {
                 ui.PushId(profileIndex);
-                ui.TextColored(PoeGold, TruncateDisplay(profileName, 30));
+                ui.TextColored(PoeGold, TruncateDisplay(profileName, 24));
                 ui.SameLine(0f, 8f * s);
                 bool acted = false;
-                if (PoeSmallButton(ui, "Load", entry.Id + "/profile_load/" + profileIndex))
+                if (PoeSmallButton(ui, Loc.T("Load"), entry.Id + "/profile_load/" + profileIndex))
                 {
                     LoadProfile(profileName);
                     ui.CloseCurrentPopup();
@@ -2247,19 +2309,19 @@ public sealed class ServerFiltersClientMod : IClientMod
                 else
                 {
                     ui.SameLine(0f, 4f * s);
-                    if (PoeSmallButton(ui, "Copy", entry.Id + "/profile_copy/" + profileIndex))
+                    if (PoeSmallButton(ui, Loc.T("Copy"), entry.Id + "/profile_copy/" + profileIndex))
                     {
                         DuplicateProfile(profileName);
                         acted = true;
                     }
                     ui.SameLine(0f, 4f * s);
-                    if (PoeSmallButton(ui, "Rename", entry.Id + "/profile_rename/" + profileIndex))
+                    if (PoeSmallButton(ui, Loc.T("Rename"), entry.Id + "/profile_rename/" + profileIndex))
                     {
                         RenameProfile(profileName, _profileName);
                         acted = true;
                     }
                     ui.SameLine(0f, 4f * s);
-                    if (PoeSmallButton(ui, "Delete", entry.Id + "/profile_delete/" + profileIndex, PoeButtonKind.Danger))
+                    if (PoeSmallButton(ui, Loc.T("Delete"), entry.Id + "/profile_delete/" + profileIndex, PoeButtonKind.Danger))
                     {
                         DeleteProfile(profileName);
                         ui.CloseCurrentPopup();
@@ -2274,34 +2336,34 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         ui.EndPopup();
         ui.BeginPopup("custom_share");
-        ui.TextColored(PoeGold, "SHARE & SERVER SYNC");
-        ui.TextDisabled("Clipboard JSON or per-account server copy (merges by filter id).");
-        if (PoeSmallButton(ui, "Copy JSON", entry.Id + "/copy_json"))
+        ui.TextColored(PoeGold, Loc.T("SHARE & SERVER SYNC"));
+        ui.TextDisabled(Loc.T("Clipboard JSON or per-account server copy (merges by filter id)."));
+        if (PoeSmallButton(ui, Loc.T("Copy JSON"), entry.Id + "/copy_json"))
         {
             CopyCustomizationsJson();
             ui.CloseCurrentPopup();
         }
         ui.SameLine(0f, 6f * s);
-        if (PoeSmallButton(ui, "Paste JSON", entry.Id + "/paste_json"))
+        if (PoeSmallButton(ui, Loc.T("Paste JSON"), entry.Id + "/paste_json"))
         {
             PasteCustomizationsJson();
             ui.CloseCurrentPopup();
         }
         ui.Separator();
-        ui.TextDisabled("Upload/download your local rules for this account.");
-        if (PoeSmallButton(ui, "Upload to server", entry.Id + "/sync_up"))
+        ui.TextDisabled(Loc.T("Upload/download your local rules for this account."));
+        if (PoeSmallButton(ui, Loc.T("Upload to server"), entry.Id + "/sync_up"))
         {
             UploadCustomizationsToServer();
             ui.CloseCurrentPopup();
         }
         ui.SameLine(0f, 6f * s);
-        if (PoeSmallButton(ui, "Download from server", entry.Id + "/sync_down"))
+        if (PoeSmallButton(ui, Loc.T("Download from server"), entry.Id + "/sync_down"))
         {
             RequestCustomizationsFromServer();
             ui.CloseCurrentPopup();
         }
         ui.SameLine(0f, 6f * s);
-        if (PoeSmallButton(ui, "Delete server copy", entry.Id + "/sync_delete", PoeButtonKind.Danger))
+        if (PoeSmallButton(ui, Loc.T("Delete server copy"), entry.Id + "/sync_delete", PoeButtonKind.Danger))
         {
             DeleteServerCustomizations();
             ui.CloseCurrentPopup();
@@ -2475,7 +2537,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.CanvasText(xIdx + ((idxW - idxSize.X) * 0.5f),
             MathF.Max(1f * s, (rowH - idxSize.Y) * 0.5f),
             expanded ? PoeGold : PoeMuted, idxLabel);
-        string kindLabel = quick ? "QUICK" : "RAW";
+        string kindLabel = quick ? Loc.T("QUICK") : Loc.T("RAW");
         OverlayVec2 kindSize = ui.CalcTextSize(kindLabel);
         ui.CanvasText(xType + ((typeW - kindSize.X) * 0.5f),
             MathF.Max(1f * s, (rowH - kindSize.Y) * 0.5f),
@@ -2496,7 +2558,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 arrowY + ar, arrowX + (ar * 0.9f), arrowY, PoeGoldDim, true);
         }
         string preview = FirstRuleLinePreview(rule, 140);
-        if (hoverMatch is bool matchedRule) preview = (matchedRule ? "[MATCH] " : "[no] ") + preview;
+        if (hoverMatch is bool matchedRule) preview = (matchedRule ? Loc.T("[MATCH] ") : Loc.T("[no] ")) + preview;
         float previewX = xPreview0 + (18f * s);
         float previewW = MathF.Max(0f, xPreview1 - previewX);
         OverlayVec2 previewSize = ui.CalcTextSize(TrimTextToWidth(ui, preview, previewW));
@@ -2509,25 +2571,25 @@ public sealed class ServerFiltersClientMod : IClientMod
         // Row action buttons, in fixed columns.
         float ax = xActions0;
         bool editClicked = RuleRowButton(ui, input, rowH, ruleKey + "edit",
-            ax, ax + editW, expanded ? "Close" : "Edit", s, true, false);
+            ax, ax + editW, expanded ? Loc.T("Close") : Loc.T("Edit"), s, true, false);
         ax += editW + gap;
         bool testClicked = RuleRowButton(ui, input, rowH, ruleKey + "test",
-            ax, ax + testW, "Test", s, true, false);
+            ax, ax + testW, Loc.T("Test"), s, true, false);
         ax += testW + gap;
         bool upClicked = RuleRowButton(ui, input, rowH, ruleKey + "up",
-            ax, ax + upW, "Up", s, index > 0, false);
+            ax, ax + upW, Loc.T("Up"), s, index > 0, false);
         ax += upW + gap;
         bool downClicked = RuleRowButton(ui, input, rowH, ruleKey + "down",
-            ax, ax + downW, "Down", s, index < count - 1, false);
+            ax, ax + downW, Loc.T("Down"), s, index < count - 1, false);
         ax += downW + gap;
         bool dupClicked = RuleRowButton(ui, input, rowH, ruleKey + "duplicate",
-            ax, ax + dupW, "Dup", s, true, false);
+            ax, ax + dupW, Loc.T("Dup"), s, true, false);
         ax += dupW + gap;
         bool copyClicked = RuleRowButton(ui, input, rowH, ruleKey + "copy",
-            ax, ax + copyW, "Copy", s, true, false);
+            ax, ax + copyW, Loc.T("Copy"), s, true, false);
         ax += copyW + gap;
         bool deleteClicked = RuleRowButton(ui, input, rowH, ruleKey + "delete",
-            ax, ax + delW, "Delete", s, true, true);
+            ax, ax + delW, Loc.T("Delete"), s, true, true);
         ui.EndCanvas();
 
         if (_dragRuleIndex == index && !input.IsDragging)
@@ -2558,7 +2620,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         if (copyClicked)
         {
-            CopyTextToClipboard(rule.Text, $"rule #{index + 1}");
+            CopyTextToClipboard(rule.Text, Loc.T("rule #{0}", index + 1));
             return false;
         }
         if (dupClicked)
@@ -2649,8 +2711,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     string CurrentQuickClassLabel()
     {
         var names = new List<string>();
-        foreach (int i in SelectedQuickClasses(_quickClassMask)) names.Add(QuickClasses[i]);
-        if (names.Count == 0) return QuickClasses[0];
+        foreach (int i in SelectedQuickClasses(_quickClassMask)) names.Add(Loc.T(QuickClasses[i]));
+        if (names.Count == 0) return Loc.T(QuickClasses[0]);
         return names.Count == 1 ? names[0] : names[0] + " +" + (names.Count - 1);
     }
 
@@ -2709,7 +2771,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (index < 0 || index >= QuickClasses.Length) return false;
         string[] tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0) return true;
-        string label = QuickClasses[index];
+        string label = QuickClasses[index] + " " + Loc.T(QuickClasses[index]);
         foreach (string raw in tokens)
         {
             string token = raw.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase);
@@ -2807,13 +2869,13 @@ public sealed class ServerFiltersClientMod : IClientMod
     void DrawQuickRuleEditor(IOverlayDraw ui, FilterSummary entry, int index, float s)
     {
         ui.PushFont(TitleFont, 14f);
-        ui.TextColored(PoeOrange, $"EDIT QUICK RULE #{index + 1}");
+        ui.TextColored(PoeOrange, Loc.T("EDIT QUICK RULE #{0}", index + 1));
         ui.PopFont();
         ui.SameLine(0f, 8f * s);
-        ui.TextDisabled("Change the fields, then press Update.");
+        ui.TextDisabled(Loc.T("Change the fields, then press Update."));
         string key = entry.Id + "/quick/";
         DrawQuickRuleFields(ui, key + "edit/", s);
-        if (PoeButton(ui, "UPDATE QUICK RULE", key + "update", 184f * s, 28f * s,
+        if (PoeButton(ui, Loc.T("UPDATE QUICK RULE"), key + "update", 184f * s, 28f * s,
                 PoeButtonKind.Primary))
         {
             string rarityCondition = CurrentQuickRarityCondition();
@@ -2831,16 +2893,16 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
         }
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "CANCEL EDIT", key + "cancel", 116f * s, 28f * s))
+        if (PoeButton(ui, Loc.T("CANCEL EDIT"), key + "cancel", 116f * s, 28f * s))
             CancelRuleEdit();
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "COPY RULE", key + "copy_rule", 92f * s, 28f * s))
+        if (PoeButton(ui, Loc.T("COPY RULE"), key + "copy_rule", 92f * s, 28f * s))
             CopyQuickRuleText();
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "CLEAR FIELDS", key + "clear_fields", 108f * s, 28f * s))
+        if (PoeButton(ui, Loc.T("CLEAR FIELDS"), key + "clear_fields", 108f * s, 28f * s))
         {
             ResetQuickBuilder();
-            Toast("Cleared quick rule fields.", ToastSeverity.Info);
+            Toast(Loc.T("Cleared quick rule fields."), ToastSeverity.Info);
         }
     }
 
@@ -2848,9 +2910,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         ui.PushFont(TitleFont, 14f);
         ui.TextColored(PoeOrange,
-            $"EDIT RULE #{index + 1} - RAW SYNTAX");
+            Loc.T("EDIT RULE #{0} - RAW SYNTAX", index + 1));
         ui.PopFont();
-        ui.TextDisabled("PoE filter syntax. Example: Show / BaseType \"Chaos Orb\" / SetFontSize 50.");
+        ui.TextDisabled(Loc.T("PoE filter syntax. Example: Show / BaseType \"Chaos Orb\" / SetFontSize 50."));
         float inputW = Math.Max(220f, ui.GetContentRegionAvail().X);
         ui.PushStyleColor(OverlayStyleColor.FrameBg, OverlayColors.Rgba(11, 7, 6, 252));
         ui.PushStyleColor(OverlayStyleColor.Border, PoeOrangeSoft);
@@ -2863,13 +2925,13 @@ public sealed class ServerFiltersClientMod : IClientMod
         DrawRawRuleValidation(ui, _ruleDraft);
         DrawRawSyntaxHighlight(ui, _ruleDraft);
         DrawHoverRuleTest(ui, _ruleDraft);
-        if (PoeButton(ui, "SAVE RULE", entry.Id + "/save", 126f * s, 30f * s,
+        if (PoeButton(ui, Loc.T("SAVE RULE"), entry.Id + "/save", 126f * s, 30f * s,
                 PoeButtonKind.Primary))
         {
             string text = _ruleDraft.Trim();
             if (text.Length == 0)
             {
-                Toast("Rule text is empty.", ToastSeverity.Warning);
+                Toast(Loc.T("Rule text is empty."), ToastSeverity.Warning);
             }
             else if (_customizations?.Get(entry.Id) is { } target
                 && index >= 0 && index < target.Rules.Count)
@@ -2880,20 +2942,20 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
         }
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "CANCEL EDIT", entry.Id + "/cancel", 116f * s, 30f * s))
+        if (PoeButton(ui, Loc.T("CANCEL EDIT"), entry.Id + "/cancel", 116f * s, 30f * s))
             CancelRuleEdit();
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "COPY TEXT", entry.Id + "/copy_text", 92f * s, 30f * s))
-            CopyTextToClipboard(_ruleDraft, "rule text");
+        if (PoeButton(ui, Loc.T("COPY TEXT"), entry.Id + "/copy_text", 92f * s, 30f * s))
+            CopyTextToClipboard(_ruleDraft, Loc.T("rule text"));
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "PASTE TEXT", entry.Id + "/paste_text", 92f * s, 30f * s))
+        if (PoeButton(ui, Loc.T("PASTE TEXT"), entry.Id + "/paste_text", 92f * s, 30f * s))
             PasteDraftText();
     }
 
     void DrawNewRuleSection(IOverlayDraw ui, FilterSummary entry, float s)
     {
         string key = entry.Id + "/new/";
-        if (PoeButton(ui, _addRuleOpen ? "ADD NEW RULE  -" : "ADD NEW RULE  +",
+        if (PoeButton(ui, _addRuleOpen ? Loc.T("ADD NEW RULE  -") : Loc.T("ADD NEW RULE  +"),
                 key + "toggle", 160f * s, 28f * s, PoeButtonKind.Primary))
             _addRuleOpen = !_addRuleOpen;
         if (!_addRuleOpen) return;
@@ -2901,12 +2963,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PushId("new_rule");
         DrawQuickRuleBuilder(ui, entry, s);
         ui.Spacing();
-        if (PoeButton(ui, _rawRuleOpen ? "ADVANCED RULE (RAW)  -" : "ADVANCED RULE (RAW)  +",
+        if (PoeButton(ui, _rawRuleOpen ? Loc.T("ADVANCED RULE (RAW)  -") : Loc.T("ADVANCED RULE (RAW)  +"),
                 key + "rawtoggle", 200f * s, 26f * s))
             _rawRuleOpen = !_rawRuleOpen;
         if (_rawRuleOpen)
         {
-            ui.TextDisabled("PoE filter syntax. Example: Show / BaseType \"Chaos Orb\" / SetFontSize 50.");
+            ui.TextDisabled(Loc.T("PoE filter syntax. Example: Show / BaseType \"Chaos Orb\" / SetFontSize 50."));
             float inputW = Math.Max(220f, ui.GetContentRegionAvail().X);
             ui.PushStyleColor(OverlayStyleColor.FrameBg, OverlayColors.Rgba(11, 7, 6, 252));
             ui.PushStyleColor(OverlayStyleColor.Border, PoeOrangeSoft);
@@ -2919,12 +2981,12 @@ public sealed class ServerFiltersClientMod : IClientMod
             DrawRawRuleValidation(ui, _ruleDraft);
             DrawRawSyntaxHighlight(ui, _ruleDraft);
             DrawHoverRuleTest(ui, _ruleDraft);
-            if (PoeButton(ui, "ADD RULE", key + "save", 126f * s, 30f * s, PoeButtonKind.Primary))
+            if (PoeButton(ui, Loc.T("ADD RULE"), key + "save", 126f * s, 30f * s, PoeButtonKind.Primary))
             {
                 string text = _ruleDraft.Trim();
                 if (text.Length == 0)
                 {
-                    Toast("Rule text is empty.", ToastSeverity.Warning);
+                    Toast(Loc.T("Rule text is empty."), ToastSeverity.Warning);
                 }
                 else
                 {
@@ -2936,41 +2998,41 @@ public sealed class ServerFiltersClientMod : IClientMod
                 }
             }
             ui.SameLine(0f, 8f * s);
-            if (PoeButton(ui, "CLEAR TEXT", key + "clear", 112f * s, 30f * s))
+            if (PoeButton(ui, Loc.T("CLEAR TEXT"), key + "clear", 112f * s, 30f * s))
             {
                 _ruleDraft = "";
                 _ruleDraftNeedsSync = true;
             }
             ui.SameLine(0f, 8f * s);
-            if (PoeButton(ui, "SNIPPETS  v", key + "snippets", 104f * s, 30f * s))
+            if (PoeButton(ui, Loc.T("SNIPPETS  v"), key + "snippets", 104f * s, 30f * s))
             {
                 _snippetSearch = "";
                 ui.OpenPopup("raw_snippets");
             }
             ui.SameLine(0f, 8f * s);
-            if (PoeButton(ui, "COPY TEXT", key + "copy_text", 92f * s, 30f * s))
-                CopyTextToClipboard(_ruleDraft, "rule text");
+            if (PoeButton(ui, Loc.T("COPY TEXT"), key + "copy_text", 92f * s, 30f * s))
+                CopyTextToClipboard(_ruleDraft, Loc.T("rule text"));
             ui.SameLine(0f, 8f * s);
-            if (PoeButton(ui, "PASTE TEXT", key + "paste_text", 92f * s, 30f * s))
+            if (PoeButton(ui, Loc.T("PASTE TEXT"), key + "paste_text", 92f * s, 30f * s))
                 PasteDraftText();
             ui.SetNextWindowPos(_panelX + 70f * s, _panelY + _panelH - 24f * s, OverlayCond.Always, 0f, 1f);
             ui.BeginPopup("raw_snippets");
-            ui.TextDisabled("Load a ready-made raw rule into the editor.");
+            ui.TextDisabled(Loc.T("Load a ready-made raw rule into the editor."));
             ui.SetNextItemWidth(240f * s);
-            ui.InputText("##snippet_search", ref _snippetSearch, "search snippets...", 40);
+            ui.InputText("##snippet_search", ref _snippetSearch, Loc.T("search snippets..."), 40);
             ui.Separator();
             ui.BeginChild("##snippet_list", 300f * s, 220f * s, OverlayChildFlags.None,
                 OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
             int snippetShown = 0;
             for (int i = 0; i < RawRuleSnippets.Length; i++)
             {
-                if (!MenuTextMatches(RawRuleSnippets[i].Label, _snippetSearch)) continue;
+                if (!MenuTextMatches(RawRuleSnippets[i].Label + " " + Loc.T(RawRuleSnippets[i].Label), _snippetSearch)) continue;
                 snippetShown++;
-                if (!ui.Selectable(RawRuleSnippets[i].Label)) continue;
+                if (!ui.Selectable(Loc.T(RawRuleSnippets[i].Label))) continue;
                 ApplyRawSnippet(i);
                 ui.CloseCurrentPopup();
             }
-            if (snippetShown == 0) ui.TextDisabled("no matching snippets");
+            if (snippetShown == 0) ui.TextDisabled(Loc.T("no matching snippets"));
             ui.EndChild();
             ui.EndPopup();
         }
@@ -3217,11 +3279,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         try
         {
             _customizations.ExportTo(CustomizationsExportPath);
-            Toast("Exported rules to customizations.export.json", ToastSeverity.Info);
+            Toast(Loc.T("Exported rules to customizations.export.json"), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Toast($"Export failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Export failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3231,11 +3293,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         try
         {
             _ctx.Game.Clipboard.SetText(_customizations.ExportJson());
-            Toast("Copied customizations JSON to clipboard.", ToastSeverity.Info);
+            Toast(Loc.T("Copied customizations JSON to clipboard."), ToastSeverity.Info);
         }
         catch (Exception e)
         {
-            Toast($"Clipboard copy failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Clipboard copy failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3247,19 +3309,19 @@ public sealed class ServerFiltersClientMod : IClientMod
             string? text = _ctx.Game.Clipboard.GetText();
             if (string.IsNullOrWhiteSpace(text))
             {
-                Toast("Clipboard has no JSON text.", ToastSeverity.Warning);
+                Toast(Loc.T("Clipboard has no JSON text."), ToastSeverity.Warning);
                 return;
             }
-            ApplyImportedCustomizations(text, "clipboard");
+            ApplyImportedCustomizations(text, Loc.T("clipboard"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
         {
-            Toast($"Paste failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Paste failed: {0}", e.Message), ToastSeverity.Warning);
         }
         catch (Exception e)
         {
-            Toast($"Clipboard read failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Clipboard read failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3292,7 +3354,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             string path = CustomizationsExportPath;
             if (!File.Exists(path))
             {
-                Toast("No customizations.export.json found in mod data.", ToastSeverity.Warning);
+                Toast(Loc.T("No customizations.export.json found in mod data."), ToastSeverity.Warning);
                 return;
             }
             ApplyImportedCustomizations(File.ReadAllText(path), "customizations.export.json");
@@ -3300,7 +3362,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
         {
-            Toast($"Import failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Import failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3308,17 +3370,17 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         if (_ctx is null)
         {
-            Toast("Clipboard is unavailable.", ToastSeverity.Warning);
+            Toast(Loc.T("Clipboard is unavailable."), ToastSeverity.Warning);
             return;
         }
         try
         {
             _ctx.Game.Clipboard.SetText(text);
-            Toast($"Copied {label} to clipboard.", ToastSeverity.Info);
+            Toast(Loc.T("Copied {0} to clipboard.", label), ToastSeverity.Info);
         }
         catch (Exception e)
         {
-            Toast($"Clipboard copy failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Clipboard copy failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3327,7 +3389,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         text = "";
         if (_ctx is null)
         {
-            Toast("Clipboard is unavailable.", ToastSeverity.Warning);
+            Toast(Loc.T("Clipboard is unavailable."), ToastSeverity.Warning);
             return false;
         }
         try
@@ -3335,7 +3397,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             string? clip = _ctx.Game.Clipboard.GetText();
             if (string.IsNullOrWhiteSpace(clip))
             {
-                Toast("Clipboard is empty.", ToastSeverity.Warning);
+                Toast(Loc.T("Clipboard is empty."), ToastSeverity.Warning);
                 return false;
             }
             text = clip;
@@ -3343,7 +3405,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         catch (Exception e)
         {
-            Toast($"Clipboard read failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Clipboard read failed: {0}", e.Message), ToastSeverity.Warning);
             return false;
         }
     }
@@ -3364,7 +3426,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             Toast(inputError, ToastSeverity.Warning);
             return;
         }
-        CopyTextToClipboard(BuildQuickRuleText(CurrentQuickRarityCondition()), "quick rule");
+        CopyTextToClipboard(BuildQuickRuleText(CurrentQuickRarityCondition()), Loc.T("quick rule"));
     }
 
     void ApplyImportedCustomizations(string json, string source)
@@ -3378,7 +3440,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         SaveCustomizations();
         CancelRuleEdit();
         if (currentId is not null) RerenderFilter(currentId);
-        Toast($"Imported {rules} rule(s) from {source}.", ToastSeverity.Info);
+        Toast(Loc.T("Imported {0} rule(s) from {1}.", rules, source), ToastSeverity.Info);
     }
 
     void SaveProfile(string name)
@@ -3387,18 +3449,18 @@ public sealed class ServerFiltersClientMod : IClientMod
         string trimmed = name.Trim();
         if (trimmed.Length == 0)
         {
-            Toast("Profile name is empty.", ToastSeverity.Warning);
+            Toast(Loc.T("Profile name is empty."), ToastSeverity.Warning);
             return;
         }
         try
         {
             _profiles.SaveProfile(trimmed, _customizations.Items);
             _profileName = "";
-            Toast($"Saved profile '{trimmed}'.", ToastSeverity.Info);
+            Toast(Loc.T("Saved profile '{0}'.", trimmed), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Toast($"Profile save failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Profile save failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3414,12 +3476,12 @@ public sealed class ServerFiltersClientMod : IClientMod
             CancelRuleEdit();
             SaveCustomizations();
             if (_customizingFilterId is { } id) RerenderFilter(id);
-            Toast($"Loaded profile '{name}'.", ToastSeverity.Info);
+            Toast(Loc.T("Loaded profile '{0}'.", name), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or KeyNotFoundException or System.Text.Json.JsonException)
         {
-            Toast($"Profile load failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Profile load failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3428,11 +3490,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_profiles is null) return;
         try
         {
-            if (_profiles.Delete(name)) Toast($"Deleted profile '{name}'.", ToastSeverity.Info);
+            if (_profiles.Delete(name)) Toast(Loc.T("Deleted profile '{0}'.", name), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Toast($"Profile delete failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Profile delete failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3443,12 +3505,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             string copy = _profiles.Duplicate(name);
             _profileName = "";
-            Toast($"Copied profile '{name}' to '{copy}'.", ToastSeverity.Info);
+            Toast(Loc.T("Copied profile '{0}' to '{1}'.", name, copy), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or KeyNotFoundException or InvalidOperationException)
         {
-            Toast($"Profile copy failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Profile copy failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3459,12 +3521,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             _profiles.Rename(oldName, newName);
             _profileName = "";
-            Toast($"Renamed profile '{oldName}' to '{newName.Trim()}'.", ToastSeverity.Info);
+            Toast(Loc.T("Renamed profile '{0}' to '{1}'.", oldName, newName.Trim()), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or KeyNotFoundException or InvalidOperationException or ArgumentException)
         {
-            Toast($"Profile rename failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Profile rename failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3626,7 +3688,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         string trimmed = name.Trim();
         if (trimmed.Length == 0)
         {
-            Toast("Template name is empty.", ToastSeverity.Warning);
+            Toast(Loc.T("Template name is empty."), ToastSeverity.Warning);
             return;
         }
         string? inputError = QuickRuleInputError();
@@ -3640,11 +3702,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             _quickTemplates.Save(trimmed, text);
             _quickTemplateName = "";
-            Toast($"Saved template '{trimmed}'.", ToastSeverity.Info);
+            Toast(Loc.T("Saved template '{0}'.", trimmed), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            Toast($"Template save failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Template save failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3652,7 +3714,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         if (!TryParseQuickRule(text, out QuickRuleFields fields))
         {
-            Toast("Saved template is not a quick rule.", ToastSeverity.Warning);
+            Toast(Loc.T("Saved template is not a quick rule."), ToastSeverity.Warning);
             return;
         }
         ApplyQuickRuleFields(fields);
@@ -3669,11 +3731,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         try
         {
             if (_quickTemplates.Delete(name))
-                Toast($"Deleted template '{name}'.", ToastSeverity.Info);
+                Toast(Loc.T("Deleted template '{0}'.", name), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Toast($"Template delete failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Template delete failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -3684,13 +3746,13 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             string copy = _quickTemplates.Duplicate(name);
             _quickTemplateName = "";
-            Toast($"Copied template '{name}' to '{copy}'.", ToastSeverity.Info);
+            Toast(Loc.T("Copied template '{0}' to '{1}'.", name, copy), ToastSeverity.Info);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or KeyNotFoundException or InvalidOperationException)
         {
-            Toast($"Template copy failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Template copy failed: {0}", e.Message), ToastSeverity.Warning);
             return false;
         }
     }
@@ -3702,13 +3764,13 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             _quickTemplates.Rename(oldName, newName);
             _quickTemplateName = "";
-            Toast($"Renamed template '{oldName}' to '{newName.Trim()}'.", ToastSeverity.Info);
+            Toast(Loc.T("Renamed template '{0}' to '{1}'.", oldName, newName.Trim()), ToastSeverity.Info);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or KeyNotFoundException or InvalidOperationException or ArgumentException)
         {
-            Toast($"Template rename failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Template rename failed: {0}", e.Message), ToastSeverity.Warning);
             return false;
         }
     }
@@ -3839,17 +3901,17 @@ public sealed class ServerFiltersClientMod : IClientMod
     internal static string? RawRuleDraftWarning(string text, out int conditionCount)
     {
         conditionCount = 0;
-        if (string.IsNullOrWhiteSpace(text)) return "Rule is empty.";
-        if (!HasBalancedQuotes(text)) return "Unbalanced double quote.";
+        if (string.IsNullOrWhiteSpace(text)) return Loc.T("Rule is empty.");
+        if (!HasBalancedQuotes(text)) return Loc.T("Unbalanced double quote.");
         if (!TrySplitRuleForTest(text, out List<string> conditions))
-            return "Single Show/Hide block recommended; multi-block/Continue rules stay raw "
-                + "and cannot be quick-tested.";
+            return Loc.T("Single Show/Hide block recommended; multi-block/Continue rules stay raw "
+                + "and cannot be quick-tested.");
         conditionCount = conditions.Count;
         foreach (string condition in conditions)
         {
             string keyword = FirstLineKeyword(condition);
             if (!KnownFilterConditions.Contains(keyword))
-                return $"Unknown condition '{keyword}'; the client refuses filters with unknown conditions.";
+                return Loc.T("Unknown condition '{0}'; the client refuses filters with unknown conditions.", keyword);
         }
         return null;
     }
@@ -3862,8 +3924,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.TextColored(PoeWarn, warning);
             return;
         }
-        if (conditions == 0) ui.TextColored(PoeMuted, "Valid action with no conditions.");
-        else ui.TextColored(PoeOk, $"Single action block, {conditions} condition(s).");
+        if (conditions == 0) ui.TextColored(PoeMuted, Loc.T("Valid action with no conditions."));
+        else ui.TextColored(PoeOk, Loc.T("Single action block, {0} condition(s).", conditions));
     }
 
     internal static bool TryEvaluateCondition(IItemFilterService filter, uint entityId, string condition,
@@ -3950,7 +4012,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (hovered is { IsWorldItem: true, WorldItem: { } item })
             {
                 _hoverTestEntityId = hovered.EntityId;
-                _hoverTestLabel = string.IsNullOrWhiteSpace(item.BaseName) ? "(item)" : item.BaseName;
+                _hoverTestLabel = string.IsNullOrWhiteSpace(item.BaseName) ? Loc.T("(item)") : item.BaseName;
                 _hoverTestItemLevel = item.ItemLevel;
             }
         }
@@ -3966,7 +4028,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_ctx is not { } ctx) return;
         if (_hoverTestEntityId == 0)
         {
-            ui.TextDisabled("Hover a ground item to test this rule.");
+            ui.TextDisabled(Loc.T("Hover a ground item to test this rule."));
             return;
         }
         string key = _hoverTestEntityId.ToString(System.Globalization.CultureInfo.InvariantCulture)
@@ -3981,18 +4043,18 @@ public sealed class ServerFiltersClientMod : IClientMod
                     out results, out _hoverTestOverall);
             if (_hoverTestSupported) _hoverTestConditions.AddRange(results);
         }
-        string label = $"Hover: {_hoverTestLabel} (ilvl {_hoverTestItemLevel})";
+        string label = Loc.T("Hover: {0} (ilvl {1})", _hoverTestLabel, _hoverTestItemLevel);
         if (!_hoverTestSupported)
         {
-            ui.TextColored(PoeMuted, label + " - enter a single rule to test.");
+            ui.TextColored(PoeMuted, label + Loc.T(" - enter a single rule to test."));
             if (includeAllRules) DrawHoverAllRulesSummary(ui, ctx);
             return;
         }
         ui.TextColored(_hoverTestOverall ? PoeOk : PoeWarn,
-            label + (_hoverTestOverall ? " - MATCH" : " - no match"));
+            label + (_hoverTestOverall ? Loc.T(" - MATCH") : Loc.T(" - no match")));
         foreach (HoverConditionResult condition in _hoverTestConditions)
         {
-            string prefix = !condition.Evaluated ? "  ERR  " : (condition.Pass ? "  PASS " : "  FAIL ");
+            string prefix = !condition.Evaluated ? Loc.T("  ERR  ") : (condition.Pass ? Loc.T("  PASS ") : Loc.T("  FAIL "));
             ui.TextColored(!condition.Evaluated || !condition.Pass ? PoeWarn : PoeOk,
                 prefix + TruncateDisplay(condition.Text, 100));
         }
@@ -4003,7 +4065,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         ui.Indent(14f * s);
         ui.PushId("inspect");
-        ui.TextColored(PoeMuted, $"RULE #{index + 1} CONDITIONS");
+        ui.TextColored(PoeMuted, Loc.T("RULE #{0} CONDITIONS", index + 1));
         DrawHoverRuleTest(ui, rule.Text, false);
         ui.PopId();
         ui.Unindent(14f * s);
@@ -4027,9 +4089,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (enabled > 0)
         {
             int firstMatch = FirstMatchingEnabledRuleIndex(custom.Rules, results);
-            string firstText = firstMatch >= 0 ? $" | first match: #{firstMatch + 1}" : "";
+            string firstText = firstMatch >= 0 ? Loc.T(" | first match: #{0}", firstMatch + 1) : "";
             ui.TextColored(PoeMuted,
-                $"Enabled rules matching hovered item: {matched}/{enabled}{firstText}");
+                Loc.T("Enabled rules matching hovered item: {0}/{1}", matched, enabled) + firstText);
         }
     }
 
@@ -4498,7 +4560,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     static bool BadQuickRange(int min, int max) => min > 0 && max > 0 && min > max;
 
     static string? QuickRangeErrorFor(string label, int min, int max) =>
-        BadQuickRange(min, max) ? $"{label}: minimum is greater than maximum." : null;
+        BadQuickRange(min, max)
+            ? Loc.T("{0}: minimum is greater than maximum.", Loc.T(label))
+            : null;
 
     string? QuickRangeError()
     {
@@ -4551,26 +4615,28 @@ public sealed class ServerFiltersClientMod : IClientMod
     string? QuickRuleInputError()
     {
         if (QuickTargetCondition().Length == 0)
-            return "Pick a class or type a base name first.";
+            return Loc.T("Pick a class or type a base name first.");
         var baseNames = QuickBaseNames();
         if (QuickNeedsScopedBase() && baseNames.Count > 0
             && (baseNames.Count != 1 || !string.Equals(baseNames[0],
                 ExplicitModTable.BaseScopedBase, StringComparison.OrdinalIgnoreCase)))
-            return $"Minion added damage mods require base {ExplicitModTable.BaseScopedBase}.";
+            return Loc.T("Minion added damage mods require base {0}.", ExplicitModTable.BaseScopedBase);
         if (QuickRangeError() is { } rangeError) return rangeError;
         if (_quickSocketsMax > 0 && _quickLinksMin > _quickSocketsMax)
-            return "Linked sockets minimum is greater than Sockets maximum.";
+            return Loc.T("Linked sockets minimum is greater than Sockets maximum.");
         string socketGroup = NormalizeSocketGroup(_quickSocketGroup);
         if (socketGroup.Length > 0 && _quickLinksMax > 0 && socketGroup.Length > _quickLinksMax)
-            return $"SocketGroup needs {socketGroup.Length} linked sockets "
-                + $"but LinkedSockets maximum is {_quickLinksMax}.";
+            return Loc.T("SocketGroup needs {0} linked sockets but LinkedSockets maximum is {1}.",
+                socketGroup.Length, _quickLinksMax);
         if (socketGroup.Length > 0 && _quickSocketsMax > 0 && socketGroup.Length > _quickSocketsMax)
-            return $"SocketGroup needs {socketGroup.Length} sockets but Sockets maximum is {_quickSocketsMax}.";
+            return Loc.T("SocketGroup needs {0} sockets but Sockets maximum is {1}.",
+                socketGroup.Length, _quickSocketsMax);
         string socketColors = NormalizeSocketGroup(_quickSocketColors);
         if (socketColors.Length > 0 && _quickSocketsMax > 0 && socketColors.Length > _quickSocketsMax)
-            return $"Socket colors need {socketColors.Length} sockets but Sockets maximum is {_quickSocketsMax}.";
+            return Loc.T("Socket colors need {0} sockets but Sockets maximum is {1}.",
+                socketColors.Length, _quickSocketsMax);
         if (_quickMods.Count > 0 && ExplicitModConditions().Any(condition => condition.Length == 0))
-            return "Pick an item class supported by the explicit mod filter.";
+            return Loc.T("Pick an item class supported by the explicit mod filter.");
         foreach (QuickModCondition condition in _quickMods)
         {
             int minCount = Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
@@ -4580,8 +4646,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (names < minCount)
             {
                 int labelIndex = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
-                return $"Not enough mod names for {ExplicitModTable.GroupLabels[labelIndex]}: "
-                    + $"need {minCount}+, found {names}.";
+                return Loc.T("Not enough mod names for {0}: need {1}+, found {2}.",
+                    Loc.GroupLabel(labelIndex), minCount, names);
             }
         }
         return null;
@@ -4762,12 +4828,12 @@ public sealed class ServerFiltersClientMod : IClientMod
             || _quickFractured || _quickSynthesised || _quickEnchanted || _quickSpecialMask != 0;
         string[] tabs =
         [
-            "Type",
-            _quickMods.Count > 0 ? $"Mods ({_quickMods.Count})" : "Mods",
-            itemSet ? "Item *" : "Item",
-            socketsSet ? "Sockets *" : "Sockets",
-            statesSet ? "State *" : "State",
-            _quickStyle.HasAny ? "Style *" : "Style",
+            Loc.T("Type"),
+            _quickMods.Count > 0 ? Loc.T("Mods ({0})", _quickMods.Count) : Loc.T("Mods"),
+            itemSet ? Loc.T("Item *") : Loc.T("Item"),
+            socketsSet ? Loc.T("Sockets *") : Loc.T("Sockets"),
+            statesSet ? Loc.T("State *") : Loc.T("State"),
+            _quickStyle.HasAny ? Loc.T("Style *") : Loc.T("Style"),
         ];
         for (int i = 0; i < tabs.Length; i++)
         {
@@ -4793,18 +4859,18 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawQuickTypeFields(IOverlayDraw ui, string key, float s)
     {
-        if (PoeButton(ui, "HIDE", key + "hide", 74f * s, 26f * s,
+        if (PoeButton(ui, Loc.T("HIDE"), key + "hide", 74f * s, 26f * s,
                 _quickHide ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
             _quickHide = true;
         ui.SameLine(0f, 6f * s);
-        if (PoeButton(ui, "SHOW", key + "show", 74f * s, 26f * s,
+        if (PoeButton(ui, Loc.T("SHOW"), key + "show", 74f * s, 26f * s,
                 _quickHide ? PoeButtonKind.Neutral : PoeButtonKind.Primary))
             _quickHide = false;
         ui.SameLine(0f, 10f * s);
-        ui.TextDisabled(_quickHide ? "Hide matching items." : "Show matching items.");
+        ui.TextDisabled(_quickHide ? Loc.T("Hide matching items.") : Loc.T("Show matching items."));
 
         int rarityIndex = Math.Clamp(_quickRarityIndex, 0, QuickRarityLabels.Length - 1);
-        ui.TextColored(PoeMuted, "Class");
+        ui.TextColored(PoeMuted, Loc.T("Class"));
         ui.SameLine(0f, 6f * s);
         if (PoeButton(ui, CurrentQuickClassLabel() + "  v", key + "class_pick",
                 200f * s, 24f * s))
@@ -4820,7 +4886,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SetKeyboardFocusHere();
         }
         ui.SetNextItemWidth(240f * s);
-        ui.InputText("##class_search", ref _classSearch, "search class: helmet, ring...", 40);
+        ui.InputText("##class_search", ref _classSearch, Loc.T("search class: helmet, ring..."), 40);
         ui.Separator();
         ui.BeginChild("##class_list", 250f * s, 190f * s, OverlayChildFlags.None,
             OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
@@ -4828,7 +4894,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_classSearch.Trim().Length == 0)
         {
             shownClasses++;
-            if (ui.Selectable(QuickClasses[0], _quickClassMask == 0))
+            if (ui.Selectable(Loc.T(QuickClasses[0]), _quickClassMask == 0))
             {
                 _quickClassMask = 0;
                 ui.CloseCurrentPopup();
@@ -4839,25 +4905,25 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (!MatchesClass(i, _classSearch)) continue;
             shownClasses++;
             bool selected = (_quickClassMask & (1UL << i)) != 0;
-            if (ui.Selectable(QuickClasses[i], selected))
+            if (ui.Selectable(Loc.T(QuickClasses[i]), selected))
                 _quickClassMask ^= 1UL << i;
         }
-        if (shownClasses == 0) ui.TextDisabled("no matching classes");
+        if (shownClasses == 0) ui.TextDisabled(Loc.T("no matching classes"));
         ui.EndChild();
         ui.EndPopup();
         ui.SameLine(0f, 10f * s);
-        ui.TextColored(PoeMuted, "Rarity");
+        ui.TextColored(PoeMuted, Loc.T("Rarity"));
         ui.SameLine(0f, 6f * s);
         ui.SetNextItemWidth(140f * s);
-        ui.Combo("##quick_rarity", ref rarityIndex, QuickRarityLabels);
+        ui.Combo("##quick_rarity", ref rarityIndex, Loc.LocalizeAll(QuickRarityLabels));
         _quickRarityIndex = rarityIndex;
 
-        ui.TextColored(PoeMuted, "Influence");
+        ui.TextColored(PoeMuted, Loc.T("Influence"));
         for (int i = 0; i < QuickInfluenceLabels.Length; i++)
         {
             ui.SameLine(0f, 4f * s);
             bool on = (_quickInfluenceMask & (1 << i)) != 0;
-            if (!PoeToggle(ui, key + "infl" + i, QuickInfluenceLabels[i], on)) continue;
+            if (!PoeToggle(ui, key + "infl" + i, Loc.T(QuickInfluenceLabels[i]), on)) continue;
             if (i == 6)
                 _quickInfluenceMask = on ? 0 : QuickInfluenceNoneBit;
             else
@@ -4870,9 +4936,9 @@ public sealed class ServerFiltersClientMod : IClientMod
 
         ui.SetNextItemWidth(280f * s);
         ui.InputText("##quick_base", ref _quickBase,
-            "base(s), comma-separated: Astral Plate, Hubris Circlet", 160);
+            Loc.T("base(s), comma-separated: Astral Plate, Hubris Circlet"), 160);
         ui.SameLine(0f, 6f * s);
-        if (PoeSmallButton(ui, "Pick base", key + "base_pick"))
+        if (PoeSmallButton(ui, Loc.T("Pick base"), key + "base_pick"))
         {
             _baseSearch = "";
             _baseSearchFocus = true;
@@ -4885,24 +4951,24 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SetKeyboardFocusHere();
         }
         ui.SetNextItemWidth(300f * s);
-        ui.InputText("##base_search", ref _baseSearch, "search base: plate, hubris...", 60);
+        ui.InputText("##base_search", ref _baseSearch, Loc.T("search base: plate, hubris..."), 60);
         List<string> chosenBases = QuickBaseNames();
         if (chosenBases.Count > 0)
         {
             ui.SameLine(0f, 6f * s);
-            if (PoeSmallButton(ui, $"Clear selected ({chosenBases.Count})", key + "base_clear"))
+            if (PoeSmallButton(ui, Loc.T("Clear selected ({0})", chosenBases.Count), key + "base_clear"))
             {
                 chosenBases.Clear();
                 _quickBase = "";
             }
         }
-        ui.TextDisabled("Click bases to toggle; scoped by selected classes.");
+        ui.TextDisabled(Loc.T("Click bases to toggle; scoped by selected classes."));
         ui.Separator();
         ui.BeginChild("##base_list", 320f * s, 200f * s, OverlayChildFlags.None,
             OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
         string[] baseMatches = ExplicitBaseTable.Instance.Search(_quickClassMask, _baseSearch, 150,
             out int baseTotal, QuickClasses);
-        if (baseTotal == 0) ui.TextDisabled("no matching bases");
+        if (baseTotal == 0) ui.TextDisabled(Loc.T("no matching bases"));
         if (_baseSearch.Trim().Length == 0 && _pickerPrefs is not null
             && _pickerPrefs.RecentBases.Count > 0)
         {
@@ -4911,7 +4977,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             {
                 ulong recentMask = ExplicitBaseTable.Instance.ClassMaskFor(recentBase);
                 if (_quickClassMask != 0 && (recentMask & _quickClassMask) == 0) continue;
-                if (recentShown == 0) ui.TextDisabled("Recent");
+                if (recentShown == 0) ui.TextDisabled(Loc.T("Recent"));
                 recentShown++;
                 int chosen = chosenBases.FindIndex(n =>
                     string.Equals(n, recentBase, StringComparison.OrdinalIgnoreCase));
@@ -4920,7 +4986,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             if (recentShown > 0)
             {
-                ui.TextDisabled("All bases");
+                ui.TextDisabled(Loc.T("All bases"));
                 ui.Separator();
             }
         }
@@ -4932,7 +4998,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 ToggleQuickBase(chosenBases, baseMatch);
         }
         if (baseTotal > baseMatches.Length)
-            ui.TextDisabled($"showing {baseMatches.Length} of {baseTotal}; type to narrow");
+            ui.TextDisabled(Loc.T("showing {0} of {1}; type to narrow", baseMatches.Length, baseTotal));
         ui.EndChild();
         ui.EndPopup();
     }
@@ -4940,7 +5006,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     void DrawQuickRangeField(IOverlayDraw ui, string label, string key, ref int min, ref int max,
         int limit, float s)
     {
-        ui.TextColored(PoeMuted, label);
+        ui.TextColored(PoeMuted, Loc.T(label));
         ui.SameLine(0f, 4f * s);
         int minValue = min;
         ui.SetNextItemWidth(42f * s);
@@ -4983,7 +5049,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 10f * s);
         DrawQuickRangeField(ui, "Height", "quick_height",
             ref _quickHeightMin, ref _quickHeightMax, 10, s);
-        ui.TextDisabled("0 = any; ranges use min - max (e.g. Map tier 14 - 16)");
+        ui.TextDisabled(Loc.T("0 = any; ranges use min - max (e.g. Map tier 14 - 16)"));
 
         ui.Spacing();
         DrawQuickRangeField(ui, "Corr mods", "quick_corr_mods",
@@ -5015,7 +5081,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
         DrawQuickRangeField(ui, "Eater impl", "quick_eater_impl",
             ref _quickExtraMin[9], ref _quickExtraMax[9], QuickNumericLimit(20), s);
-        ui.TextDisabled("Extra predicates use the same min - max bounds (0 = any).");
+        ui.TextDisabled(Loc.T("Extra predicates use the same min - max bounds (0 = any)."));
     }
 
     void DrawQuickSocketsFields(IOverlayDraw ui, string key, float s)
@@ -5026,16 +5092,16 @@ public sealed class ServerFiltersClientMod : IClientMod
         DrawQuickRangeField(ui, "Links", "quick_links",
             ref _quickLinksMin, ref _quickLinksMax, 6, s);
         ui.SameLine(0f, 8f * s);
-        ui.TextDisabled("0 = any");
+        ui.TextDisabled(Loc.T("0 = any"));
 
-        ui.TextColored(PoeMuted, "Linked group");
+        ui.TextColored(PoeMuted, Loc.T("Linked group"));
         ui.SameLine(0f, 4f * s);
         string group = _quickSocketGroup;
         ui.SetNextItemWidth(84f * s);
-        ui.InputText("##quick_socket_group", ref group, "e.g. RGB", 6);
+        ui.InputText("##quick_socket_group", ref group, Loc.T("e.g. RGB"), 6);
         _quickSocketGroup = NormalizeSocketGroup(group);
         ui.SameLine(0f, 6f * s);
-        ui.TextDisabled("R G B W A D");
+        ui.TextDisabled(Loc.T("R G B W A D"));
         foreach (char color in "RGBWAD")
         {
             ui.SameLine(0f, 2f * s);
@@ -5043,18 +5109,18 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _quickSocketGroup = AppendSocketColor(_quickSocketGroup, color);
         }
         ui.SameLine(0f, 2f * s);
-        if (PoeSmallButton(ui, "Back", key + "sock_back"))
+        if (PoeSmallButton(ui, Loc.T("Back"), key + "sock_back"))
             _quickSocketGroup = RemoveLastSocketColor(_quickSocketGroup);
         ui.SameLine(0f, 2f * s);
-        if (PoeSmallButton(ui, "Clear", key + "sock_clear"))
+        if (PoeSmallButton(ui, Loc.T("Clear"), key + "sock_clear"))
             _quickSocketGroup = "";
-        ui.TextDisabled("Linked socket group; W = white, A = abyss, D = delve; max 6.");
+        ui.TextDisabled(Loc.T("Linked socket group; W = white, A = abyss, D = delve; max 6."));
 
-        ui.TextColored(PoeMuted, "Any sockets");
+        ui.TextColored(PoeMuted, Loc.T("Any sockets"));
         ui.SameLine(0f, 4f * s);
         string colors = _quickSocketColors;
         ui.SetNextItemWidth(84f * s);
-        ui.InputText("##quick_socket_colors", ref colors, "e.g. WWWW", 6);
+        ui.InputText("##quick_socket_colors", ref colors, Loc.T("e.g. WWWW"), 6);
         _quickSocketColors = NormalizeSocketGroup(colors);
         ui.SameLine(0f, 6f * s);
         foreach (char color in "RGBWAD")
@@ -5064,46 +5130,46 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _quickSocketColors = AppendSocketColor(_quickSocketColors, color);
         }
         ui.SameLine(0f, 2f * s);
-        if (PoeSmallButton(ui, "Back", key + "anysock_back"))
+        if (PoeSmallButton(ui, Loc.T("Back"), key + "anysock_back"))
             _quickSocketColors = RemoveLastSocketColor(_quickSocketColors);
         ui.SameLine(0f, 2f * s);
-        if (PoeSmallButton(ui, "Clear", key + "anysock_clear"))
+        if (PoeSmallButton(ui, Loc.T("Clear"), key + "anysock_clear"))
             _quickSocketColors = "";
-        ui.TextDisabled("Sockets >= <colors> matches linked or unlinked sockets; "
-            + "combine with exact Sockets count for white-only.");
+        ui.TextWrapped(Loc.T("Sockets >= <colors> matches linked or unlinked sockets; "
+            + "combine with exact Sockets count for white-only."), PoeMuted);
     }
 
     void DrawQuickStateFields(IOverlayDraw ui, string key, float s)
     {
-        ui.TextColored(PoeMuted, "Identified");
+        ui.TextColored(PoeMuted, Loc.T("Identified"));
         ui.SameLine(0f, 6f * s);
         int identified = Math.Clamp(_quickIdentified, 0, QuickIdentifiedLabels.Length - 1);
         ui.SetNextItemWidth(130f * s);
-        ui.Combo("##quick_identified", ref identified, QuickIdentifiedLabels);
+        ui.Combo("##quick_identified", ref identified, Loc.LocalizeAll(QuickIdentifiedLabels));
         _quickIdentified = identified;
         ui.SameLine(0f, 12f * s);
-        if (PoeToggle(ui, key + "corrupted", "Corrupted", _quickCorrupted))
+        if (PoeToggle(ui, key + "corrupted", Loc.T("Corrupted"), _quickCorrupted))
             _quickCorrupted = !_quickCorrupted;
         ui.SameLine(0f, 12f * s);
-        if (PoeToggle(ui, key + "mirrored", "Mirrored", _quickMirrored))
+        if (PoeToggle(ui, key + "mirrored", Loc.T("Mirrored"), _quickMirrored))
             _quickMirrored = !_quickMirrored;
 
-        if (PoeToggle(ui, key + "fractured", "Fractured", _quickFractured))
+        if (PoeToggle(ui, key + "fractured", Loc.T("Fractured"), _quickFractured))
             _quickFractured = !_quickFractured;
         ui.SameLine(0f, 12f * s);
-        if (PoeToggle(ui, key + "synthesised", "Synthesised", _quickSynthesised))
+        if (PoeToggle(ui, key + "synthesised", Loc.T("Synthesised"), _quickSynthesised))
             _quickSynthesised = !_quickSynthesised;
         ui.SameLine(0f, 12f * s);
-        if (PoeToggle(ui, key + "enchanted", "Enchanted", _quickEnchanted))
+        if (PoeToggle(ui, key + "enchanted", Loc.T("Enchanted"), _quickEnchanted))
             _quickEnchanted = !_quickEnchanted;
 
         ui.Spacing();
-        ui.TextColored(PoeMuted, "Special states");
+        ui.TextColored(PoeMuted, Loc.T("Special states"));
         for (int i = 0; i < QuickSpecialStates.Length; i++)
         {
             if (i % 3 != 0) ui.SameLine(0f, 8f * s);
             bool on = (_quickSpecialMask & (1 << i)) != 0;
-            if (PoeToggle(ui, key + "special" + i, QuickSpecialStates[i].Label, on))
+            if (PoeToggle(ui, key + "special" + i, Loc.T(QuickSpecialStates[i].Label), on))
                 _quickSpecialMask ^= 1 << i;
         }
     }
@@ -5124,11 +5190,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         try
         {
             bool added = _pickerPrefs.ToggleFavorite(groupId);
-            Toast(added ? "Added favourite mod group." : "Removed favourite mod group.", ToastSeverity.Info);
+            Toast(added ? Loc.T("Added favourite mod group.") : Loc.T("Removed favourite mod group."), ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Toast($"Saving picker preferences failed: {e.Message}", ToastSeverity.Warning);
+            Toast(Loc.T("Saving picker preferences failed: {0}", e.Message), ToastSeverity.Warning);
         }
     }
 
@@ -5137,7 +5203,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     bool DrawModPickerRow(IOverlayDraw ui, int groupId, bool selected, int nameCount = -1)
     {
-        string label = ExplicitModTable.GroupLabels[groupId];
+        string label = Loc.GroupLabel(groupId);
         if (nameCount >= 0) label += $" ({nameCount})";
         if (_pickerPrefs?.IsFavorite(groupId) == true) label = "* " + label;
         bool picked = ui.Selectable(label, selected);
@@ -5145,18 +5211,18 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (ui.IsItemHovered(OverlayHoveredFlags.ForTooltip))
         {
             ui.BeginItemTooltip();
-            ui.TextColored(PoeGold, ExplicitModTable.GroupLabels[groupId]);
+            ui.TextColored(PoeGold, Loc.GroupLabel(groupId));
             if (nameCount >= 0)
-                ui.TextDisabled($"{nameCount} mod name(s) for the selected class/tier.");
+                ui.TextDisabled(Loc.T("{0} mod name(s) for the selected class/tier.", nameCount));
             if (ExplicitModTable.RequiresBase(groupId))
             {
-                ui.TextWrapped("Base-scoped group: only rolls on "
-                    + $"{ExplicitModTable.BaseScopedBase}; quick rules add BaseType automatically.");
+                ui.TextWrapped(Loc.T("Base-scoped group: only rolls on {0}; "
+                    + "quick rules add BaseType automatically.", ExplicitModTable.BaseScopedBase));
             }
             else
             {
-                ui.TextWrapped("Names shared by different stats on the same item class are omitted "
-                    + "from HasExplicitMod conditions. Right-click to add/remove favourite.");
+                ui.TextWrapped(Loc.T("Names shared by different stats on the same item class are omitted "
+                    + "from HasExplicitMod conditions. Right-click to add/remove favourite."));
             }
             ui.EndTooltip();
         }
@@ -5166,14 +5232,14 @@ public sealed class ServerFiltersClientMod : IClientMod
     void DrawQuickModFields(IOverlayDraw ui, string key, float s)
     {
         ulong classMask = _quickClassMask;
-        ui.TextColored(PoeMuted, "Explicit mods");
+        ui.TextColored(PoeMuted, Loc.T("Explicit mods"));
         ui.SameLine(0f, 8f * s);
-        if (PoeSmallButton(ui, "+ Add mod", key + "addmod") && _quickMods.Count < MaxQuickMods)
+        if (PoeSmallButton(ui, Loc.T("+ Add mod"), key + "addmod") && _quickMods.Count < MaxQuickMods)
             _quickMods.Add(new QuickModCondition(0, 2));
         if (_quickMods.Count == 0)
         {
             ui.SameLine(0f, 8f * s);
-            ui.TextDisabled("no conditions; item must match every added mod");
+            ui.TextDisabled(Loc.T("no conditions; item must match every added mod"));
         }
         for (int m = 0; m < _quickMods.Count; m++)
         {
@@ -5187,8 +5253,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             bool GroupVisible(int candidate) =>
                 ShowPickerGroup(_pickerAvailableOnly && classMask != 0, GroupCount(candidate));
             ui.PushId(m);
-            if (PoeButton(ui, ExplicitModTable.GroupLabels[group] + "  v",
-                    key + $"modgroup{m}", 210f * s, 24f * s))
+            if (PoeButton(ui, Loc.GroupLabel(group) + "  v",
+                    key + $"modgroup{m}", 220f * s, 24f * s))
             {
                 _modSearch = "";
                 _modSearchFocus = true;
@@ -5201,20 +5267,20 @@ public sealed class ServerFiltersClientMod : IClientMod
                 ui.SetKeyboardFocusHere();
             }
             ui.SetNextItemWidth(240f * s);
-            ui.InputText("##mod_search", ref _modSearch, "search: res, life, armour...", 40);
-            ui.TextDisabled("Right-click a group to add/remove favourite.");
+            ui.InputText("##mod_search", ref _modSearch, Loc.T("search: res, life, armour..."), 40);
+            ui.TextDisabled(Loc.T("Right-click a group to add/remove favourite."));
             if (classMask != 0)
             {
-                if (PoeSmallButton(ui, _pickerAvailableOnly ? "Available for class *" : "Available for class",
+                if (PoeSmallButton(ui, _pickerAvailableOnly ? Loc.T("Available for class *") : Loc.T("Available for class"),
                         key + $"avail{m}",
                         _pickerAvailableOnly ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
                     _pickerAvailableOnly = !_pickerAvailableOnly;
                 ui.SameLine(0f, 6f * s);
-                ui.TextDisabled("hide groups with no names for class/tier");
+                ui.TextDisabled(Loc.T("hide groups with no names for class/tier"));
             }
-            else ui.TextDisabled("Pick a class to show group name counts.");
+            else ui.TextDisabled(Loc.T("Pick a class to show group name counts."));
             ui.Separator();
-            ui.BeginChild("##mod_list", 250f * s, 190f * s, OverlayChildFlags.None,
+            ui.BeginChild("##mod_list", 280f * s, 190f * s, OverlayChildFlags.None,
                 OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
             bool pickedInPopup = false;
             if (_modSearch.Trim().Length == 0 && _pickerPrefs is not null)
@@ -5222,7 +5288,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (_pickerPrefs.FavoriteGroups.Count > 0)
                 {
                     ui.PushId("fav_groups");
-                    ui.TextDisabled("Favorites");
+                    ui.TextDisabled(Loc.T("Favorites"));
                     foreach (int favGroup in _pickerPrefs.FavoriteGroups)
                     {
                         if (favGroup < 0 || favGroup > ExplicitModTable.MaxGroup) continue;
@@ -5244,7 +5310,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (!pickedInPopup && _pickerPrefs.RecentGroups.Count > 0)
                 {
                     ui.PushId("recent_groups");
-                    ui.TextDisabled("Recent");
+                    ui.TextDisabled(Loc.T("Recent"));
                     foreach (int recentGroup in _pickerPrefs.RecentGroups)
                     {
                         if (recentGroup < 0 || recentGroup > ExplicitModTable.MaxGroup) continue;
@@ -5268,7 +5334,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             int shown = 0;
             if (!pickedInPopup)
             {
-                foreach (int groupId in ExplicitModTable.SortedGroupIds)
+                foreach (int groupId in Loc.SortedGroupIds)
                 {
                     if (!ExplicitModTable.MatchesGroup(groupId, _modSearch)) continue;
                     if (!GroupVisible(groupId)) continue;
@@ -5284,29 +5350,31 @@ public sealed class ServerFiltersClientMod : IClientMod
                     break;
                 }
             }
-            if (shown == 0 && !pickedInPopup) ui.TextDisabled("no matching mods");
+            if (shown == 0 && !pickedInPopup) ui.TextDisabled(Loc.T("no matching mods"));
             ui.EndChild();
             ui.EndPopup();
             ui.SameLine(0f, 8f * s);
             ui.SetNextItemWidth(110f * s);
-            ui.Combo("##quick_mod_tier", ref tier, ExplicitModTable.TierLabels);
+            ui.Combo("##quick_mod_tier", ref tier, Loc.TierLabelsDisplay);
             _quickMods[m] = new QuickModCondition(group, tier, minCount);
             ui.SameLine(0f, 6f * s);
             int minCountIndex = minCount - 1;
             ui.SetNextItemWidth(74f * s);
-            ui.Combo("##quick_mod_mincount", ref minCountIndex, QuickModCountLabels);
+            ui.Combo("##quick_mod_mincount", ref minCountIndex, Loc.LocalizeAll(QuickModCountLabels));
             minCount = Math.Clamp(minCountIndex + 1, 1, MaxQuickModMinCount);
             _quickMods[m] = new QuickModCondition(group, tier, minCount);
             ui.SameLine(0f, 8f * s);
             int nameCount = ExplicitModTable.Instance.NamesFor(classMask, group, maxTier).Length;
             if (nameCount == 0)
                 ui.TextColored(PoeWarn,
-                    classMask == 0 ? "pick a class first" : "no mod names for this class/tier");
+                    classMask == 0 ? Loc.T("pick a class first") : Loc.T("no mod names for this class/tier"));
             else
                 ui.TextColored(PoeGoldDim,
-                    minCount > 1 ? $"{nameCount} names, need {minCount}+" : $"{nameCount} mod names");
+                    minCount > 1
+                        ? Loc.T("{0} names, need {1}+", nameCount, minCount)
+                        : Loc.T("{0} mod names", nameCount));
             ui.SameLine(0f, 8f * s);
-            if (PoeSmallButton(ui, "Remove", key + $"removemod{m}", PoeButtonKind.Danger))
+            if (PoeSmallButton(ui, Loc.T("Remove"), key + $"removemod{m}", PoeButtonKind.Danger))
             {
                 _quickMods.RemoveAt(m);
                 m--;
@@ -5320,11 +5388,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         QuickStyle st = _quickStyle;
         if (_quickHide)
         {
-            ui.TextColored(PoeWarn, "Style actions apply to SHOW rules; switch the action to SHOW on the Type tab.");
+            ui.TextWrapped(Loc.T("Style actions apply to SHOW rules; switch the action to SHOW on the Type tab."), PoeWarn);
             ui.BeginDisabled(true);
         }
 
-        if (PoeToggle(ui, key + "style_font_on", "Font size", st.FontSizeOn))
+        if (PoeToggle(ui, key + "style_font_on", Loc.T("Font size"), st.FontSizeOn))
             st.FontSizeOn = !st.FontSizeOn;
         ui.SameLine(0f, 8f * s);
         ui.SetNextItemWidth(64f * s);
@@ -5334,7 +5402,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 8f * s);
         ui.TextDisabled("10..64 px");
 
-        if (PoeToggle(ui, key + "style_text_on", "Text color", st.TextColorOn))
+        if (PoeToggle(ui, key + "style_text_on", Loc.T("Text color"), st.TextColorOn))
             st.TextColorOn = !st.TextColorOn;
         ui.SameLine(0f, 8f * s);
         float tr = ColorPart(st.TextR) / 255f, tg = ColorPart(st.TextG) / 255f;
@@ -5346,7 +5414,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             st.TextB = ColorByte(tb); st.TextA = ColorByte(ta);
         }
 
-        if (PoeToggle(ui, key + "style_border_on", "Border color", st.BorderColorOn))
+        if (PoeToggle(ui, key + "style_border_on", Loc.T("Border color"), st.BorderColorOn))
             st.BorderColorOn = !st.BorderColorOn;
         ui.SameLine(0f, 8f * s);
         float br = ColorPart(st.BorderR) / 255f, bg = ColorPart(st.BorderG) / 255f;
@@ -5358,7 +5426,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             st.BorderB = ColorByte(bb); st.BorderA = ColorByte(ba);
         }
 
-        if (PoeToggle(ui, key + "style_bg_on", "Background color", st.BackgroundColorOn))
+        if (PoeToggle(ui, key + "style_bg_on", Loc.T("Background color"), st.BackgroundColorOn))
             st.BackgroundColorOn = !st.BackgroundColorOn;
         ui.SameLine(0f, 8f * s);
         float gr = ColorPart(st.BackgroundR) / 255f, gg = ColorPart(st.BackgroundG) / 255f;
@@ -5370,53 +5438,53 @@ public sealed class ServerFiltersClientMod : IClientMod
             st.BackgroundB = ColorByte(gb); st.BackgroundA = ColorByte(ga);
         }
 
-        if (PoeToggle(ui, key + "style_minimap_on", "Minimap icon", st.MinimapOn))
+        if (PoeToggle(ui, key + "style_minimap_on", Loc.T("Minimap icon"), st.MinimapOn))
             st.MinimapOn = !st.MinimapOn;
         ui.SameLine(0f, 8f * s);
         int minimapSize = Math.Clamp(st.MinimapSize, 0, 2);
         ui.SetNextItemWidth(88f * s);
-        ui.Combo("##style_minimap_size", ref minimapSize, MinimapSizes);
+        ui.Combo("##style_minimap_size", ref minimapSize, Loc.LocalizeAll(MinimapSizes));
         st.MinimapSize = minimapSize;
         ui.SameLine(0f, 6f * s);
         int minimapColor = Math.Clamp(st.MinimapColor, 0, StyleColors.Length - 1);
         ui.SetNextItemWidth(100f * s);
-        ui.Combo("##style_minimap_color", ref minimapColor, StyleColors);
+        ui.Combo("##style_minimap_color", ref minimapColor, Loc.LocalizeAll(StyleColors));
         st.MinimapColor = minimapColor;
         ui.SameLine(0f, 6f * s);
         int minimapShape = Math.Clamp(st.MinimapShape, 0, StyleShapes.Length - 1);
         ui.SetNextItemWidth(150f * s);
-        ui.Combo("##style_minimap_shape", ref minimapShape, StyleShapes);
+        ui.Combo("##style_minimap_shape", ref minimapShape, Loc.LocalizeAll(StyleShapes));
         st.MinimapShape = minimapShape;
 
-        if (PoeToggle(ui, key + "style_effect_on", "Effect", st.EffectOn))
+        if (PoeToggle(ui, key + "style_effect_on", Loc.T("Effect"), st.EffectOn))
             st.EffectOn = !st.EffectOn;
         ui.SameLine(0f, 8f * s);
         int effectColor = Math.Clamp(st.EffectColor, 0, StyleColors.Length - 1);
         ui.SetNextItemWidth(110f * s);
-        ui.Combo("##style_effect_color", ref effectColor, StyleColors);
+        ui.Combo("##style_effect_color", ref effectColor, Loc.LocalizeAll(StyleColors));
         st.EffectColor = effectColor;
         ui.SameLine(0f, 8f * s);
-        if (PoeToggle(ui, key + "style_effect_temp", "Temp", st.EffectTemp))
+        if (PoeToggle(ui, key + "style_effect_temp", Loc.T("Temp"), st.EffectTemp))
             st.EffectTemp = !st.EffectTemp;
 
-        if (PoeToggle(ui, key + "style_sound_on", "Alert sound", st.SoundOn))
+        if (PoeToggle(ui, key + "style_sound_on", Loc.T("Alert sound"), st.SoundOn))
             st.SoundOn = !st.SoundOn;
         ui.SameLine(0f, 8f * s);
-        ui.TextColored(PoeMuted, "id");
+        ui.TextColored(PoeMuted, Loc.T("id"));
         ui.SameLine(0f, 4f * s);
         int soundId = Math.Clamp(st.SoundId, 1, 32);
         ui.SetNextItemWidth(50f * s);
         ui.InputInt("##style_sound_id", ref soundId, 0);
         st.SoundId = Math.Clamp(soundId, 1, 32);
         ui.SameLine(0f, 8f * s);
-        ui.TextColored(PoeMuted, "volume");
+        ui.TextColored(PoeMuted, Loc.T("volume"));
         ui.SameLine(0f, 4f * s);
         int soundVolume = Math.Clamp(st.SoundVolume, 0, 300);
         ui.SetNextItemWidth(64f * s);
         ui.InputInt("##style_sound_volume", ref soundVolume, 0);
         st.SoundVolume = Math.Clamp(soundVolume, 0, 300);
 
-        if (PoeSmallButton(ui, "Reset style", key + "style_reset", PoeButtonKind.Danger))
+        if (PoeSmallButton(ui, Loc.T("Reset style"), key + "style_reset", PoeButtonKind.Danger))
             st = QuickStyle.Default;
 
         if (_quickHide) ui.EndDisabled();
@@ -5426,29 +5494,30 @@ public sealed class ServerFiltersClientMod : IClientMod
     void DrawQuickRuleBuilder(IOverlayDraw ui, FilterSummary entry, float s)
     {
         ui.PushFont(TitleFont, 14f);
-        ui.TextColored(PoeOrange, "QUICK RULE");
+        ui.TextColored(PoeOrange, Loc.T("QUICK RULE"));
         ui.PopFont();
         string key = entry.Id + "/quick/";
         ui.SameLine(0f, 12f * s);
-        if (PoeButton(ui, "TEMPLATES  v", key + "templates", 118f * s, 24f * s))
+        if (PoeButton(ui, Loc.T("TEMPLATES  v"), key + "templates", 118f * s, 24f * s))
         {
             _templateSearch = "";
             ui.OpenPopup("quick_templates");
         }
         ui.SetNextWindowPos(_panelX + 70f * s, _panelY + _panelH - 24f * s, OverlayCond.Always, 0f, 1f);
         ui.BeginPopup("quick_templates");
-        ui.TextDisabled("Presets fill the fields below; edit them, then Add Quick Rule.");
+        ui.TextDisabled(Loc.T("Presets fill the fields below; edit them, then Add Quick Rule."));
         ui.SetNextItemWidth(260f * s);
-        ui.InputText("##template_search", ref _templateSearch, "search templates...", 40);
+        ui.InputText("##template_search", ref _templateSearch, Loc.T("search templates..."), 40);
         ui.Separator();
-        ui.BeginChild("##template_list", 330f * s, 260f * s, OverlayChildFlags.None,
+        ui.BeginChild("##template_list", 460f * s, 260f * s, OverlayChildFlags.None,
             OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
         int templateShown = 0;
         for (int i = 0; i < QuickTemplateLabels.Length; i++)
         {
-            if (!MenuTextMatches(QuickTemplateLabels[i], _templateSearch)) continue;
+            string templateLabel = Loc.T(QuickTemplateLabels[i]);
+            if (!MenuTextMatches(QuickTemplateLabels[i] + " " + templateLabel, _templateSearch)) continue;
             templateShown++;
-            if (ui.Selectable(QuickTemplateLabels[i]))
+            if (ui.Selectable(templateLabel))
             {
                 ApplyQuickTemplate(i);
                 ui.CloseCurrentPopup();
@@ -5457,7 +5526,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_serverPresets.Count > 0)
         {
             ui.Separator();
-            ui.TextColored(PoeGold, "SERVER PRESETS");
+            ui.TextColored(PoeGold, Loc.T("SERVER PRESETS"));
             int presetIndex = 0;
             foreach (QuickPreset preset in _serverPresets)
             {
@@ -5476,19 +5545,19 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickTemplates is not null)
         {
             ui.Separator();
-            ui.TextColored(PoeGold, "MY TEMPLATES");
+            ui.TextColored(PoeGold, Loc.T("MY TEMPLATES"));
             ui.SetNextItemWidth(170f * s);
             ui.InputText("##quick_template_name", ref _quickTemplateName,
-                "template name", QuickTemplateStore.MaxNameLength);
+                Loc.T("template name"), QuickTemplateStore.MaxNameLength);
             ui.SameLine(0f, 6f * s);
-            if (PoeSmallButton(ui, "Save current", key + "tpl_save"))
+            if (PoeSmallButton(ui, Loc.T("Save current"), key + "tpl_save"))
                 SaveQuickTemplate(_quickTemplateName);
             const int profileListMax = 180;
             float userListH = _quickTemplates.Names.Count > 0
                 ? MathF.Min(profileListMax * s, MathF.Max(28f * s, _quickTemplates.Names.Count * 26f * s + 8f * s))
                 : 0f;
             if (_quickTemplates.Names.Count > 0)
-                ui.BeginChild("##quick_template_list", 330f * s, userListH, OverlayChildFlags.None,
+                ui.BeginChild("##quick_template_list", 460f * s, userListH, OverlayChildFlags.None,
                     OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
             int templateIndex = 0;
             foreach (string templateName in _quickTemplates.Names)
@@ -5497,7 +5566,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (!MenuTextMatches(templateName, _templateSearch)) continue;
                 templateShown++;
                 ui.PushId(templateIndex);
-                string templateDisplay = TruncateDisplay(templateName, 26);
+                string templateDisplay = TruncateDisplay(templateName, 22);
                 float templateNameWidth = ui.CalcTextSize(templateDisplay).X + (8f * s);
                 if (ui.Selectable(templateDisplay, false, OverlaySelectableFlags.None, templateNameWidth))
                 {
@@ -5506,17 +5575,17 @@ public sealed class ServerFiltersClientMod : IClientMod
                     ui.CloseCurrentPopup();
                 }
                 ui.SameLine(0f, 4f * s);
-                if (PoeSmallButton(ui, "Copy", key + "tpl_copy/" + templateIndex))
+                if (PoeSmallButton(ui, Loc.T("Copy"), key + "tpl_copy/" + templateIndex))
                 {
                     if (DuplicateQuickTemplate(templateName)) { ui.PopId(); break; }
                 }
                 ui.SameLine(0f, 2f * s);
-                if (PoeSmallButton(ui, "Rename", key + "tpl_rename/" + templateIndex))
+                if (PoeSmallButton(ui, Loc.T("Rename"), key + "tpl_rename/" + templateIndex))
                 {
                     if (RenameQuickTemplate(templateName, _quickTemplateName)) { ui.PopId(); break; }
                 }
                 ui.SameLine(0f, 2f * s);
-                if (PoeSmallButton(ui, "Delete", key + "tpl_del/" + templateIndex, PoeButtonKind.Danger))
+                if (PoeSmallButton(ui, Loc.T("Delete"), key + "tpl_del/" + templateIndex, PoeButtonKind.Danger))
                 {
                     DeleteQuickTemplate(templateName);
                     ui.PopId();
@@ -5527,14 +5596,14 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (_quickTemplates.Names.Count > 0)
                 ui.EndChild();
             if (_quickTemplates.Names.Count == 0)
-                ui.TextDisabled("Save the current quick builder fields to reuse them.");
+                ui.TextDisabled(Loc.T("Save the current quick builder fields to reuse them."));
         }
-        if (templateShown == 0) ui.TextDisabled("no matching templates");
+        if (templateShown == 0) ui.TextDisabled(Loc.T("no matching templates"));
         ui.EndChild();
         ui.EndPopup();
-        ui.TextDisabled("Pick an action and conditions; no filter syntax needed.");
+        ui.TextDisabled(Loc.T("Pick an action and conditions; no filter syntax needed."));
         DrawQuickRuleFields(ui, key + "add/", s);
-        if (PoeButton(ui, "ADD QUICK RULE", key + "add", 160f * s, 28f * s,
+        if (PoeButton(ui, Loc.T("ADD QUICK RULE"), key + "add", 160f * s, 28f * s,
                 PoeButtonKind.Primary))
         {
             string rarityCondition = CurrentQuickRarityCondition();
@@ -5551,7 +5620,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
         }
         ui.SameLine(0f, 8f * s);
-        if (PoeButton(ui, "COPY RULE", key + "copy_rule", 92f * s, 28f * s))
+        if (PoeButton(ui, Loc.T("COPY RULE"), key + "copy_rule", 92f * s, 28f * s))
             CopyQuickRuleText();
     }
 
@@ -5562,7 +5631,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (ctx.Net.IsHandshakeComplete)
                 ctx.Net.Send(message, messageType);
             else
-                Toast("Waiting for the server bridge handshake; try again in a moment.", ToastSeverity.Info);
+                Toast(Loc.T("Waiting for the server bridge handshake; try again in a moment."), ToastSeverity.Info);
         }
         catch (Exception e)
         {

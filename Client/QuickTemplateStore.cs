@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Loc = LocalExile.Mods.ServerFilters.Client.ServerFiltersLoc;
 
 namespace LocalExile.Mods.ServerFilters.Client;
 
@@ -47,14 +48,14 @@ public sealed class QuickTemplateStore
     {
         name = name.Trim();
         text = text.Trim();
-        if (name.Length == 0) throw new ArgumentException("Template name is empty.", nameof(name));
+        if (name.Length == 0) throw new ArgumentException(Loc.T("Template name is empty."), nameof(name));
         if (name.Length > MaxNameLength)
-            throw new ArgumentException($"Template name is longer than {MaxNameLength} characters.",
-                nameof(name));
-        if (text.Length == 0) throw new ArgumentException("Template text is empty.", nameof(text));
+            throw new ArgumentException(
+                Loc.T("Template name is longer than {0} characters.", MaxNameLength), nameof(name));
+        if (text.Length == 0) throw new ArgumentException(Loc.T("Template text is empty."), nameof(text));
         if (text.Length > MaxTextLength)
-            throw new ArgumentException($"Template text is longer than {MaxTextLength} characters.",
-                nameof(text));
+            throw new ArgumentException(
+                Loc.T("Template text is longer than {0} characters.", MaxTextLength), nameof(text));
         _templates[name] = text;
         SaveFile();
     }
@@ -70,15 +71,15 @@ public sealed class QuickTemplateStore
     {
         oldName = oldName.Trim();
         newName = newName.Trim();
-        if (newName.Length == 0) throw new ArgumentException("Template name is empty.", nameof(newName));
+        if (newName.Length == 0) throw new ArgumentException(Loc.T("Template name is empty."), nameof(newName));
         if (newName.Length > MaxNameLength)
-            throw new ArgumentException($"Template name is longer than {MaxNameLength} characters.",
-                nameof(newName));
+            throw new ArgumentException(
+                Loc.T("Template name is longer than {0} characters.", MaxNameLength), nameof(newName));
         if (!_templates.TryGetValue(oldName, out string? text))
-            throw new KeyNotFoundException($"Template '{oldName}' was not found.");
+            throw new KeyNotFoundException(Loc.T("Template '{0}' was not found.", oldName));
         if (!string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)
             && _templates.ContainsKey(newName))
-            throw new InvalidOperationException($"Template '{newName}' already exists.");
+            throw new InvalidOperationException(Loc.T("Template '{0}' already exists.", newName));
         _templates.Remove(oldName);
         _templates[newName] = text;
         SaveFile();
@@ -88,7 +89,7 @@ public sealed class QuickTemplateStore
     {
         name = name.Trim();
         if (!_templates.TryGetValue(name, out string? text))
-            throw new KeyNotFoundException($"Template '{name}' was not found.");
+            throw new KeyNotFoundException(Loc.T("Template '{0}' was not found.", name));
         string candidate = name + " (copy)";
         int counter = 2;
         while (_templates.ContainsKey(candidate))
