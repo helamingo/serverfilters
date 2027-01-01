@@ -51,6 +51,51 @@ INFLUENCE_SUFFIXES = ("_elder", "_shaper", "_adjudicator", "_eyrie", "_basilisk"
 MINION_REFLECT_STATS = {11072, 11073, 22669, 22672}
 MAX_TIER = 13
 
+# Mod Finder group 28 contains every minion stat; these subgroups narrow it by Stats.Id.
+MINION_GROUP = 28
+MINION_DAMAGE_GROUP = 46
+MINION_SPEED_GROUP = 47
+MINION_LIFE_GROUP = 48
+MINION_RESIST_GROUP = 49
+MINION_CRIT_GROUP = 50
+MINION_MOVE_GROUP = 51
+MINION_DEFENCE_GROUP = 52
+MINION_GEM_GROUP = 53
+MINION_MISC_GROUP = 54
+
+
+def minion_subgroups(stat_ids: list[str]) -> set[int]:
+    """Narrow the Mod Finder Minions group using the mod's Stats.dat Ids."""
+    groups = set()
+    for stat in stat_ids:
+        if ("minion_damage" in stat or "minion_chance_to_deal_double_damage" in stat
+                or "minion_global_minimum_added" in stat
+                or "minion_global_maximum_added" in stat):
+            groups.add(MINION_DAMAGE_GROUP)
+        if ("minion_attack_speed" in stat or "minion_cast_speed" in stat
+                or "minion_attack_and_cast_speed" in stat
+                or "cast_speed_for_minion_skills" in stat):
+            groups.add(MINION_SPEED_GROUP)
+        if ("minion_maximum_life" in stat or "minion_life" in stat
+                or "minions_recover" in stat):
+            groups.add(MINION_LIFE_GROUP)
+        if ("minion_elemental_resistance" in stat or "minion_chaos_resistance" in stat
+                or "minion_maximum_all_elemental_resistances" in stat
+                or "spectres_base_maximum_all_resistances" in stat):
+            groups.add(MINION_RESIST_GROUP)
+        if "minion_critical" in stat or "spectres_additional_base_critical" in stat:
+            groups.add(MINION_CRIT_GROUP)
+        if "minion_movement_speed" in stat:
+            groups.add(MINION_MOVE_GROUP)
+        if ("minion_additional_physical_damage_reduction" in stat
+                or "minion_block" in stat or "minion_evasion" in stat):
+            groups.add(MINION_DEFENCE_GROUP)
+        if "minion_skill_gem_level" in stat or "socketed_minion_gem_level" in stat:
+            groups.add(MINION_GEM_GROUP)
+    if not groups:
+        groups.add(MINION_MISC_GROUP)
+    return groups
+
 
 def resolve_tag(tag: str) -> list[int]:
     for suffix in INFLUENCE_SUFFIXES:
@@ -79,6 +124,7 @@ def main() -> None:
 
     con = sqlite3.connect(f"file:{args.client_db.as_posix()}?mode=ro", uri=True)
     tags = {row[0]: row[1] for row in con.execute("select _row, Id from Tags")}
+    stats = {row[0]: row[1] for row in con.execute("select _row, Id from Stats")}
     mods = {row[0]: row for row in con.execute(
         "select Id, Name, GenerationType, Domain, StatsKey1, StatsKey2, StatsKey3, StatsKey4, "
         "StatsKey5, StatsKey6, StatsKey7, StatsKey8, SpawnWeight_TagsKeys, SpawnWeight_Values "
@@ -96,8 +142,11 @@ def main() -> None:
             continue
         groups = {int(part) for part in fields[2].split(",")
                   if part.strip().isdigit() and 0 <= int(part) <= 44}
-        if 28 in groups and set(row[4:12]) & MINION_REFLECT_STATS:
-            groups.discard(28)
+        if MINION_GROUP in groups and set(row[4:12]) & MINION_REFLECT_STATS:
+            groups.discard(MINION_GROUP)
+        if MINION_GROUP in groups:
+            groups.update(minion_subgroups(
+                [stats[key] for key in row[4:12] if key and key in stats]))
         if not groups:
             continue
         explicit, wildcard = [], []

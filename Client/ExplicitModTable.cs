@@ -11,8 +11,8 @@ namespace LocalExile.Mods.ServerFilters.Client;
 /// </summary>
 sealed class ExplicitModTable
 {
-    public const int MaxDataGroup = 44;
-    public const int MaxGroup = 45;
+    public const int MaxDataGroup = 54;
+    public const int MaxGroup = 54;
     public const int MaxTier = 13;
     public const int ElementalResistanceGroup = 45;
     static readonly int[] ElementalResistanceSources = [11, 12, 13];
@@ -32,6 +32,9 @@ sealed class ExplicitModTable
         "Added Lightning Damage", "Increased Chaos Damage", "Added Chaos Damage",
         "Increased Elemental Damage", "Added Elemental Damage", "Critical Chance", "Critical Multiplier",
         "Elemental Resistance (any)",
+        "Minion Damage", "Minion Attack/Cast Speed", "Minion Life", "Minion Resistances",
+        "Minion Critical", "Minion Movement Speed", "Minion Defences", "Minion Gem Levels",
+        "Minion Misc",
     ];
 
     public static readonly int[] SortedGroupIds =

@@ -47,7 +47,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   ...). Each mod condition opens a searchable, alphabetically sorted picker (type
   `res`, `life`, `armour`, `es`, ... to filter) and offers, besides every Mod Finder stat group,
   `Any Resistance` (all resistance types) and `Elemental Resistance (any)` (fire/cold/lightning
-  only, no chaos); each condition expands to every mod name of that group at the chosen tier or
+  only, no chaos). The `Minions` group is also split into `Minion Damage`,
+  `Minion Attack/Cast Speed`, `Minion Life`, `Minion Resistances`, `Minion Critical`,
+  `Minion Movement Speed`, `Minion Defences`, `Minion Gem Levels` and `Minion Misc`, while
+  `Minions` keeps all minion mod names. Each condition expands to every mod name of that group at the chosen tier or
   better for the item class (table generated from the 3.29.3 client data by
   `tools/gen_explicit_mods.py`, using Mod Finder's stat groups and per-class tiers, with classes
   resolved from spawn tags for influenced/jewel mods). Because `HasExplicitMod` matches by name,
