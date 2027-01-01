@@ -33,9 +33,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
 - `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters,
   subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
   every server update. The Customize section includes a Quick Rule builder (Hide/Show; class or exact base
-  type; rarity; item level comparison; quality/sockets/links/stack minimums; Corrupted; explicit stat mod at
-  a chosen minimum tier for the selected item class) as well as a raw
-  PoE-syntax editor. Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
+  type; rarity; `HasInfluence` any of Shaper/Elder/Crusader/Redeemer/Hunter/Warlord or `None`; item level
+  comparison; quality/sockets/links/stack minimums; `SocketGroup "RGB"` linked socket colors; `MapTier >=`
+  and `GemLevel >=` minimums; Corrupted; explicit stat mod at a chosen minimum tier for the selected item
+  class) as well as a raw PoE-syntax editor. Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
   **Sockets** and **Style** (active Item/Sockets/Style values are marked with `*`), and the
   Edit/Up/Down/Delete row actions use the same game button art as the rest of the panel. The
   Style tab controls `SetFontSize`, `SetTextColor`, `SetBorderColor`, `SetBackgroundColor`,

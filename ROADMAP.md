@@ -41,11 +41,14 @@ Limits to keep in mind:
 
 ## Quick Rule conditions
 
-- `HasInfluence` selector (Shaper, Elder, Crusader, Redeemer, Hunter, Warlord, Searing Exarch, Eater of Worlds).
+- `HasInfluence` selector done for the six LocalExile item influences (Shaper, Elder, Crusader, Redeemer, Hunter,
+  Warlord; multi-select matches any, plus `None`). Searing Exarch / Eater of Worlds are implicit generation types,
+  not item influence bits in 0.10.0-beta, so they have no `HasInfluence` value to select.
 - `HasExplicitMod >= N` ("at least 2 T1 mods") in addition to the current all-names-must-exist semantics.
-- Socket conditions: colors (e.g. `RGB`), `SocketGroup`/links, white sockets, abyss/delve sockets.
-- More item filters: map tier, area/item level ranges, width/height, gem level/quality, stack size, identified,
-  mirrored, split, synthesised, fractured, enchanted, corrupted.
+- Socket conditions: linked colors via `SocketGroup "..."` done (R/G/B/W/A); still open: exact/unlinked color
+  layouts, white-only sockets, abyss/delve sockets.
+- Item filters done: `MapTier >=`, `GemLevel >=`. Still open: ranges (not only minimums), width/height, gem quality,
+  identified, mirrored, split, synthesised, fractured, enchanted, area level.
 - Multiple classes and multiple base types in one quick rule; base picker with search and class-aware suggestions.
 - Built-in rule templates/presets: "T1 life + 2 resistances", "2+ good explicits", "hide white trash",
   "show currency/maps", league-start leveling filters.
