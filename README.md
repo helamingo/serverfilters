@@ -40,7 +40,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   Identified/Unidentified, Corrupted, Mirrored, Fractured,
   Synthesised and Enchanted; explicit stat mod at a chosen minimum tier for the selected item class) as
   well as a raw PoE-syntax editor with inline validation (single action block, balanced quotes, condition
-  count). Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
+  count) and a SNIPPETS menu in the new-rule section (6-links, RGB sockets, uniques, currency, T14+ maps,
+  hide normal items). Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
   **Sockets**, **State** and **Style** (active Item/Sockets/State/Style values are marked with `*`), and the
   Edit/Up/Down/Dup/Delete row actions use the same game button art as the rest of the panel; the rules
   header has Enable all / Disable all buttons, a rule search with Clear/Sort A-Z, Undo/Redo (up to 50 rule

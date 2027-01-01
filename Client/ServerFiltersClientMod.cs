@@ -161,6 +161,17 @@ public sealed class ServerFiltersClientMod : IClientMod
         "Hide normal body armour",
     ];
 
+    static readonly (string Label, string Text)[] RawRuleSnippets =
+    [
+        ("Show 6-links", "Show\n    LinkedSockets >= 6\n    SetFontSize 45\n    SetBorderColor 0 255 255 255"),
+        ("Show RGB sockets", "Show\n    SocketGroup \"RGB\"\n    SetFontSize 40\n    SetBorderColor 0 255 0 255"),
+        ("Show uniques", "Show\n    Rarity Unique\n    SetFontSize 42\n    SetBorderColor 255 178 0 255"),
+        ("Show currency", "Show\n    Class \"Stackable Currency\"\n    SetFontSize 40\n"
+            + "    SetBorderColor 255 200 100 255"),
+        ("Show T14+ maps", "Show\n    Class \"Maps\"\n    MapTier >= 14\n    SetFontSize 40"),
+        ("Hide normal items", "Hide\n    Rarity Normal"),
+    ];
+
     static readonly string[] HoverStyleKeywords =
     [
         "SetFontSize", "SetTextColor", "SetBorderColor", "SetBackgroundColor", "MinimapIcon",
@@ -2416,6 +2427,19 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _ruleDraft = "";
                 _ruleDraftNeedsSync = true;
             }
+            ui.SameLine(0f, 8f * s);
+            if (PoeButton(ui, "SNIPPETS  v", key + "snippets", 104f * s, 30f * s))
+                ui.OpenPopup("raw_snippets");
+            ui.BeginPopup("raw_snippets");
+            ui.TextDisabled("Load a ready-made raw rule into the editor.");
+            ui.Separator();
+            for (int i = 0; i < RawRuleSnippets.Length; i++)
+            {
+                if (!ui.Selectable(RawRuleSnippets[i].Label)) continue;
+                ApplyRawSnippet(i);
+                ui.CloseCurrentPopup();
+            }
+            ui.EndPopup();
         }
         ui.PopId();
     }
@@ -2711,6 +2735,14 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _quickRarityIndex = 1;
                 break;
         }
+    }
+
+    void ApplyRawSnippet(int index)
+    {
+        if (index < 0 || index >= RawRuleSnippets.Length) return;
+        _ruleDraft = RawRuleSnippets[index].Text;
+        _ruleDraftNeedsSync = true;
+        _rawRuleOpen = true;
     }
 
     static string StripFilterComment(string line)
