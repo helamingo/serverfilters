@@ -246,6 +246,17 @@ public sealed class ServerFiltersClientMod : IClientMod
             context.Logger.Warn($"reading local filter customizations failed: {e.Message}");
         }
 
+        try
+        {
+            ExplicitModTable.Instance.RefreshDynamic(
+                context.Game.DatTables,
+                message => context.Logger.Info(message));
+        }
+        catch (Exception e)
+        {
+            context.Logger.Warn($"loading dynamic explicit mods failed: {e.Message}");
+        }
+
         context.TrackDisposable(
             context.Net.OnGameThread<CatalogSnapshot>(OnCatalog, ServerFiltersProtocol.MsgCatalog));
         context.TrackDisposable(

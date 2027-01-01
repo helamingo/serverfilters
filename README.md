@@ -52,7 +52,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   `Minion Movement Speed`, `Minion Defences`, `Minion Gem Levels` and `Minion Misc`, while
   `Minions` keeps all minion mod names. `Minion Added Physical/Fire/Cold/Lightning/Chaos`
   are base-scoped to `Ghastly Eye Jewel` and emit `BaseType "Ghastly Eye Jewel"` automatically,
-  because their affix names are shared with non-minion abyss-jewel mods. Each condition expands
+  because their affix names are shared with non-minion abyss-jewel mods. Mods rows appended to
+  the client's dat tables by other LECE mods (merged-cache / content registry) are merged at
+  client load: known stat ids map to existing groups, unknown stats go to `Custom / Other`, and
+  tiers follow `Level` within the mod's `ModType` family. Each condition expands
   to every mod name of that group at the chosen tier or
   better for the item class (table generated from the 3.29.3 client data by
   `tools/gen_explicit_mods.py`, using Mod Finder's stat groups and per-class tiers, with classes

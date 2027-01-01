@@ -9,13 +9,15 @@ namespace LocalExile.Mods.ServerFilters.Client;
 /// the 3.29.3 client data. Used by the quick rule builder to turn "stat + best tier" into a
 /// <c>HasExplicitMod "Name" ...</c> condition.
 /// </summary>
-sealed class ExplicitModTable
+sealed partial class ExplicitModTable
 {
-    public const int MaxDataGroup = 59;
-    public const int MaxGroup = 59;
+    public const int MaxDataGroup = 60;
+    public const int MaxGroup = 60;
     public const int MaxTier = 13;
     public const int ElementalResistanceGroup = 45;
     public const int FirstBaseScopedGroup = 55;
+    public const int MaxBaseScopedGroup = 59;
+    public const int CustomGroup = 60;
     public const string BaseScopedBase = "Ghastly Eye Jewel";
     static readonly int[] ElementalResistanceSources = [11, 12, 13];
 
@@ -37,10 +39,11 @@ sealed class ExplicitModTable
         "Minion Damage", "Minion Attack/Cast Speed", "Minion Life", "Minion Resistances",
         "Minion Critical", "Minion Movement Speed", "Minion Defences", "Minion Gem Levels",
         "Minion Misc", "Minion Added Physical", "Minion Added Fire", "Minion Added Cold",
-        "Minion Added Lightning", "Minion Added Chaos",
+        "Minion Added Lightning", "Minion Added Chaos", "Custom / Other",
     ];
 
-    public static bool RequiresBase(int group) => group >= FirstBaseScopedGroup && group <= MaxGroup;
+    public static bool RequiresBase(int group) =>
+        group >= FirstBaseScopedGroup && group <= MaxBaseScopedGroup;
 
     public static readonly int[] SortedGroupIds =
         [.. Enumerable.Range(0, GroupLabels.Length).OrderBy(i => GroupLabels[i], StringComparer.OrdinalIgnoreCase)];
@@ -76,8 +79,12 @@ sealed class ExplicitModTable
     public static ExplicitModTable Instance => Lazy.Value;
 
     readonly List<Entry> _entries = [];
+    readonly List<Entry> _dynamicEntries = [];
+    readonly HashSet<string> _stockNames = new(StringComparer.Ordinal);
     readonly Dictionary<int, List<int>> _classes = [];
     readonly Dictionary<(int Class, int Group, int MaxTier), string[]> _cache = [];
+    int _stockModRows = -1;
+    bool _dynamicLoaded;
 
     ExplicitModTable()
     {
@@ -112,6 +119,13 @@ sealed class ExplicitModTable
                 using var reader = new StreamReader(stream, Encoding.UTF8);
                 while (reader.ReadLine() is { } line)
                 {
+                    if (line.StartsWith("# stock_mod_rows=", StringComparison.Ordinal))
+                    {
+                        if (int.TryParse(line["# stock_mod_rows=".Length..], NumberStyles.Integer,
+                                CultureInfo.InvariantCulture, out int rows))
+                            table._stockModRows = rows;
+                        continue;
+                    }
                     if (line.Length == 0 || line[0] == '#') continue;
                     string[] f = line.Split('\t');
                     if (f.Length < 3 || f[0].Length == 0) continue;
@@ -120,6 +134,7 @@ sealed class ExplicitModTable
                     (int Tier, int[] Classes)[] tiers = ParseTiers(f[2]);
                     if (tiers.Length == 0) continue;
                     table._entries.Add(new Entry(f[0], groups, tiers));
+                    table._stockNames.Add(f[0]);
                 }
             }
         }
@@ -185,14 +200,18 @@ sealed class ExplicitModTable
         if (_cache.TryGetValue(key, out string[]? cached)) return cached;
         int[] sources = GroupSources(group);
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (Entry entry in _entries)
+        for (int listIndex = 0; listIndex < 2; listIndex++)
         {
-            if (entry.Groups.Length == 0) continue;
-            bool inGroup = false;
-            foreach (int source in sources)
-                if (Array.IndexOf(entry.Groups, (byte)source) >= 0) { inGroup = true; break; }
-            if (!inGroup) continue;
-            if (TierFor(entry, rows) <= maxTier) names.Add(entry.Name);
+            List<Entry> sourceEntries = listIndex == 0 ? _entries : _dynamicEntries;
+            foreach (Entry entry in sourceEntries)
+            {
+                if (entry.Groups.Length == 0) continue;
+                bool inGroup = false;
+                foreach (int source in sources)
+                    if (Array.IndexOf(entry.Groups, (byte)source) >= 0) { inGroup = true; break; }
+                if (!inGroup) continue;
+                if (TierFor(entry, rows) <= maxTier) names.Add(entry.Name);
+            }
         }
         string[] result = [.. names.OrderBy(n => n, StringComparer.Ordinal)];
         _cache[key] = result;

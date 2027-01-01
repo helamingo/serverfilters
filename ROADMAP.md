@@ -1,32 +1,23 @@
 # Roadmap
 
-## Later: dynamic explicit mod catalog
+## Dynamic explicit mod catalog
 
-Today the explicit-mod quick rule uses the static `Client/Defaults/explicit_mods.tsv` generated from the 3.29.3
-client data by `tools/gen_explicit_mods.py` (plus `explicit_classes.tsv`). Mods/properties added by other mods or
-by later game data are not seen until the table is regenerated and `serverfilters` is rebuilt.
+The explicit-mod quick rule starts with the static `Client/Defaults/explicit_mods.tsv` generated from the 3.29.3
+client data by `tools/gen_explicit_mods.py` (plus `explicit_classes.tsv`). Mods rows appended to the client's
+dat tables by other LECE mods (`.merged-cache` / content registry) are merged at client load from
+`Game.DatTables`: known stat ids map to existing groups, unknown stats go to `Custom / Other`, and tiers follow
+`Level` within the mod's `ModType` family. The generator records the stock `Mods` row count so stock rows are
+never re-added as dynamic.
 
-Goal: let `serverfilters` pick up new explicit mods at runtime, including affixes registered by another server
-mod, without shipping a new build.
+Still open:
 
-Planned approach:
-
-- **Client tables merge:** read `Game.DatTables` (`Mods`, `Stats`, `Tags`, `BaseItemTypes`, `ItemClasses`) at
-  startup/refresh and merge new `Mods` rows with the embedded table. Patched `.merged-cache` tables are included,
-  so client halves that append `Mods` rows (like the Sentinel affix pattern) show up automatically.
-- **Server catalog sync:** optionally export `Program.Items.Mods.All` from the server half (including runtime
-  `ModCatalog.RegisterOverlay` rows from other mods: `Id`, `Name`, `Domain`, `GenerationType`, `Level`, `Stats`,
-  spawn weights, `ModType`) through the existing server bridge / catalog sync; refresh on
-  `ModCatalog.OverlayRevision` or `/filter sync`.
-- **Learn from items:** add a lightweight learned-mod cache from
-  `Game.Inventory.GetItemMods(entityHandle, ItemModKindMask.Explicit)` / `GetItemDetails` (`Id`, `Name`,
-  `Domain`, `GenerationType`, `Hash`, `Values`), and an "add mod from hovered item" action in the quick rule
-  picker. This works even without a full catalog.
-- **Groups and tiers for unknown stats:** map known stat ids to existing groups; for new stats infer a group from
-  the stat id/description or put them in a `Custom / Other` group. Compute tiers from `Level`/roll ladders when
-  available, otherwise fall back to `Any tier`.
-- **Keep the current safety rule:** `HasExplicitMod` matches by name, so shared/ambiguous names must stay omitted
-  or be shown with a warning; preserve conservative tiers so `T1 only` never matches a worse tier.
+- **Server catalog sync:** export runtime `ModCatalog.RegisterOverlay` rows through the server bridge if a
+  server-only row can be matched by the client filter; a row unknown to the client's own `Mods` table cannot be
+  displayed or matched, so this is only useful when the client half has the matching row/enriched metadata.
+- **Learn from items:** optional cache from `Game.Inventory.GetItemMods` / `GetItemDetails` and an "add mod from
+  hovered item" action; mostly redundant when the client dat table already contains the row.
+- **Richer custom stat grouping:** infer more groups from new `Stats.Id` names/ladders instead of falling back
+  to `Custom / Other`, and compute roll-based tiers where a new family has value ladders.
 
 Limits to keep in mind:
 
@@ -35,5 +26,3 @@ Limits to keep in mind:
   calculation support.
 - The filter language supports only `HasExplicitMod "Name"` (no stat-id/value/custom predicates). Properties that
   are not real explicit mods cannot be matched without engine/server filter support.
-
-Status: idea, not started. Current basics are finished; implement when dynamic mods/data updates become needed.

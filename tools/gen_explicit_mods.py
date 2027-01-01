@@ -146,6 +146,7 @@ def main() -> None:
     args = parser.parse_args()
 
     con = sqlite3.connect(f"file:{args.client_db.as_posix()}?mode=ro", uri=True)
+    stock_mod_rows = con.execute("select count(*) from Mods").fetchone()[0]
     tags = {row[0]: row[1] for row in con.execute("select _row, Id from Tags")}
     stats = {row[0]: row[1] for row in con.execute("select _row, Id from Stats")}
     mods = {row[0]: row for row in con.execute(
@@ -239,7 +240,7 @@ def main() -> None:
         for cls, tier in class_tiers.items():
             entries[key][cls] = min(entries[key].get(cls, 99), tier)
 
-    lines = []
+    lines = [f"# stock_mod_rows={stock_mod_rows}"]
     for name, group in sorted(entries, key=lambda key: (key[1], key[0].lower(), key[0])):
         by_tier = defaultdict(list)
         for cls, tier in entries[(name, group)].items():
@@ -249,7 +250,7 @@ def main() -> None:
         clean = name.replace("\t", " ").replace("\n", " ").replace("\r", " ")
         lines.append(f"{clean}\t{group}\t{tier_text}")
     args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"records={len(records)} entries={len(lines)} "
+    print(f"records={len(records)} entries={len(lines) - 1} "
           f"names={len({name for name, _ in entries})} dropped={sum(dropped.values())}")
 
 
