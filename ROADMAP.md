@@ -22,7 +22,8 @@ customization sync (upload/download via the SHARE popup, stored in `data/mods/se
 recent base picks, mod-picker per-class name counts and class-availability toggle, new counted/socket/state
 templates and snippets, clipboard rule text COPY/PASTE, searchable template/snippet menus, first matching
 enabled rule in the hover summary, rule profile Copy/Rename, available-filter search, cross-field Quick
-Rule socket/count validation.
+Rule socket/count validation, shared server quick presets (`presets.json` + SERVER PRESETS section), rule
+sort modes (A-Z / Z-A / Enabled first) and per-row Copy to clipboard.
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
@@ -127,7 +128,8 @@ Limits to keep in mind:
   import merges by filter id), Undo/Redo (50 snapshots per filter for add/delete/edit/move/duplicate/enable/
   sort/reset/import), **Enabled only** and **Matched only** list filters (matched uses the cached hovered
   ground item; combined with search and shown as `showing N/M`), PROFILES for named snapshots of all custom
-  rules (save/load/delete/copy/rename task profiles in `customizations.profiles.json`), drag reorder of rule rows by
+  rules (save/load/delete/copy/rename task profiles in `customizations.profiles.json`), sort modes A-Z / Z-A /
+  Enabled first, per-row Copy to clipboard, drag reorder of rule rows by
   dragging their preview vertically (gold highlight while dragging, drop moves the rule and updates edit
   index).
 - Raw rule editor quality of life done: inline validation (empty rule, balanced quotes, single action block,
@@ -153,7 +155,9 @@ Limits to keep in mind:
 - Manage the catalog from the Waypoint Web panel or chat: upload/edit/delete/reorder filters, tags, versions,
   visibility (public/private/shared), preview of rules before publishing.
 - Per-account customization sync done (see above); still open: catalog management from Waypoint Web/chat.
-- Shared presets/templates and subscriptions to other players' rule sets.
+- Shared quick presets done: `data/mods/serverfilters/presets.json` is pushed with catalog/sync and shown in
+  the Templates menu as SERVER PRESETS (client parses quick-rule text; invalid names/rules skipped). Still
+  open: subscriptions to other players' rule sets, Web/chat catalog management.
 - Automatic updates of bundled NeverSink presets with change review while preserving local customizations.
 
 ## Infrastructure and tests

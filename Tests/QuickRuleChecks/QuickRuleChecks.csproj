@@ -16,6 +16,7 @@
     <Compile Include="..\..\Client\*.cs" />
     <Compile Include="..\..\Server\CustomizationsStore.cs" Link="Server\CustomizationsStore.cs" />
     <Compile Include="..\..\Server\FilterCatalog.cs" Link="Server\FilterCatalog.cs" />
+    <Compile Include="..\..\Server\PresetCatalog.cs" Link="Server\PresetCatalog.cs" />
     <Reference Include="LocalExile.Client.Sdk">
       <HintPath>$(ClientSdkDll)</HintPath>
       <Private>true</Private>

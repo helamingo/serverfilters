@@ -14,6 +14,9 @@ files. Server updates are picked up on the next sync and the active filter is re
     An existing catalog is never overwritten.
   - `subscriptions.json` — account -> subscribed filter ids.
   - `customizations.json` - per-account uploaded customizations JSON payloads (for server sync).
+  - `presets.json` - optional shared quick-rule templates: `{ "presets": [ { "name": "...",
+    "rule": "Show\\n    Class \\\"Maps\\\"\\n    MapTier >= 16" } ] }` (max 100, 80-char names,
+    8 KiB rules; invalid/duplicate entries are skipped; pushed with catalog/sync).
 
 Bundled NeverSink's Indepth Loot Filter 8.20.2 is MIT licensed — see `LICENSE-NeverSink.txt`.
 
@@ -57,12 +60,14 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   condition needing more names than the class/tier provides. Quick Rule fields are split into the tabs
   **Type**, **Mods**, **Item**,
   **Sockets**, **State** and **Style** (active Item/Sockets/State/Style values are marked with `*`), and the
-  Edit/Test/Up/Down/Dup/Delete row actions use the same game button art as the rest of the panel; dragging a
+  Edit/Test/Up/Down/Dup/Copy/Delete row actions use the same game button art as the rest of the panel; dragging a
   rule preview vertically reorders it; the rules
-  header has Enable all / Disable all buttons, a rule search with Clear/Sort A-Z, Undo/Redo (up to 50 rule
+  header has Enable all / Disable all buttons, a rule search with Clear and Sort (A-Z / Z-A / Enabled
+  first), Undo/Redo (up to 50 rule
   states per filter, covering add/delete/edit/move/duplicate/enable/sort/reset/import), **Enabled only /
-  Matched only** list filters (the latter uses the cached hovered ground item), and Dup copies a rule
-  (including its enabled state) right below it. PROFILES opens named snapshots of all custom rules
+  Matched only** list filters (the latter uses the cached hovered ground item), Dup copies a rule
+  (including its enabled state) right below it, and Copy puts its text on the clipboard. PROFILES opens named
+  snapshots of all custom rules
   (`customizations.profiles.json` in the mod data folder; save/load/delete, Copy duplicates under a free name
   and Rename uses the name field above); EXPORT JSON /
   IMPORT JSON write and read `customizations.export.json` (import merges by filter id). The SHARE popup
@@ -114,7 +119,7 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   items; tiers are conservative so a T1-only rule never matches a worse tier. **Tab**/Shift+Tab
   cycle through the panel buttons, **Enter**/Space activates the focused
   control, and **Esc** closes the panel. Rules are compact aligned rows (enabled checkbox, index, QUICK/RAW
-  badge, preview, Edit/Test/Up/Down/Dup/Delete); pressing **Edit** expands the matching editor (button builder for
+  badge, preview, Edit/Test/Up/Down/Dup/Copy/Delete); pressing **Edit** expands the matching editor (button builder for
   quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it;
   the editor is scrolled into view. The AVAILABLE FILTERS list has a search box (id/name/description, multi-word AND),
   can be collapsed with Show/Hide and folds automatically when CUSTOMIZE opens the local rules.
@@ -124,8 +129,9 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels, 4-white-socket body armour, T1 life + 2+
   resists body armour, 90%+ defence body armour; searchable list); edit the filled fields and press Add Quick
   Rule.
-  **MY TEMPLATES** in the same menu saves the current quick builder fields under a name
-  (`quick_templates.json` in the mod data folder), with Load and Delete actions.
+  **SERVER PRESETS** in the same menu lists shared quick rules pushed by the server (`presets.json`);
+  **MY TEMPLATES** saves the current quick builder fields under a name (`quick_templates.json` in
+  the mod data folder), with Load and Delete actions.
   Buttons, the rule checkbox, chips, the panel frame/title bar, the active game cursor art and Fontin fonts are
   loaded from the player's client at runtime (nothing is shipped with the mod; 4K sprite sheets are used on
   high-resolution displays when available). The cursor follows the Cursor microtransaction equipped in the

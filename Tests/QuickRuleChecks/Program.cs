@@ -536,11 +536,26 @@ var sortable = new FilterCustomization();
 sortable.Rules.Add(new UserFilterRule { Text = "Zeta", Enabled = false });
 sortable.Rules.Add(new UserFilterRule { Text = "alpha", Enabled = true });
 sortable.Rules.Add(new UserFilterRule { Text = "Beta", Enabled = true });
-MethodInfo sortInPlace = t.GetMethod("SortRulesInPlace", Static)!;
+MethodInfo sortInPlace = t.GetMethod("SortRulesInPlace", Static, null,
+    [typeof(FilterCustomization)], null)!;
 sortInPlace.Invoke(null, [sortable]);
 Assert(sortable.Rules.Select(r => r.Text).SequenceEqual(["alpha", "Beta", "Zeta"]),
     "SortRulesInPlace sorts case-insensitively by rule text");
 Assert(!sortable.Rules[2].Enabled && sortable.Rules[0].Enabled, "sort keeps enabled states");
+MethodInfo sortModeMethod = t.GetMethods(Static).Single(m =>
+    m.Name == "SortRulesInPlace" && m.GetParameters().Length == 2);
+Type sortModeType = sortModeMethod.GetParameters()[1].ParameterType;
+var modeSorted = new FilterCustomization();
+modeSorted.Rules.Add(new UserFilterRule { Text = "B", Enabled = false });
+modeSorted.Rules.Add(new UserFilterRule { Text = "A", Enabled = true });
+modeSorted.Rules.Add(new UserFilterRule { Text = "C", Enabled = false });
+modeSorted.Rules.Add(new UserFilterRule { Text = "D", Enabled = true });
+sortModeMethod.Invoke(null, [modeSorted, Enum.Parse(sortModeType, "NameDescending")]);
+Assert(modeSorted.Rules.Select(r => r.Text).SequenceEqual(["D", "C", "B", "A"]),
+    "SortRulesInPlace NameDescending reverses name order");
+sortModeMethod.Invoke(null, [modeSorted, Enum.Parse(sortModeType, "EnabledFirst")]);
+Assert(modeSorted.Rules.Select(r => r.Text).SequenceEqual(["A", "D", "B", "C"]),
+    "SortRulesInPlace EnabledFirst sorts enabled first then name");
 
 // Export/import customizations JSON.
 string exportDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-export-test");
@@ -1277,6 +1292,36 @@ Assert(!serverCorrupt.IsHealthy && serverCorrupt.Get("account1") is null
     "server store reports corrupt file and refuses writes");
 Assert(Directory.GetFiles(serverStoreDir, "customizations.json.corrupt-*").Length == 1,
     "server store backs up corrupt file");
+
+// Server shared quick presets catalog.
+string presetDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-preset-catalog-test");
+if (Directory.Exists(presetDir)) Directory.Delete(presetDir, true);
+Directory.CreateDirectory(presetDir);
+File.WriteAllText(Path.Combine(presetDir, "presets.json"), """
+    {"presets":[
+      {"name":"  T16 maps  ","rule":"Show\\n    Class \\\"Maps\\\"\\n    MapTier >= 16"},
+      {"name":"invalid empty rule","rule":"   "},
+      {"name":"","rule":"Hide"},
+      {"name":"t16 MAPS","rule":"Hide"},
+      {"name":7,"rule":"Hide"},
+      {"name":"second","rule":"Show\\n    Rarity Unique"}
+    ]}
+    """);
+
+var presetCatalog = new PresetCatalog(_ => { }, presetDir);
+List<QuickPreset> loadedPresets = presetCatalog.LoadAll();
+Assert(loadedPresets.Count == 2 && loadedPresets[0].Name == "T16 maps"
+    && loadedPresets[0].Rule.Contains("MapTier >= 16") && loadedPresets[1].Name == "second",
+    "PresetCatalog trims names and skips invalid/duplicate entries");
+Assert(loadedPresets[0].Rule.StartsWith("Show"), "PresetCatalog keeps quick rule text");
+string presetMissingDir = Path.Combine(presetDir, "missing");
+Directory.CreateDirectory(presetMissingDir);
+Assert(new PresetCatalog(_ => { }, presetMissingDir).LoadAll().Count == 0,
+    "PresetCatalog returns empty list without presets.json");
+Directory.CreateDirectory(presetMissingDir);
+File.WriteAllText(Path.Combine(presetMissingDir, "presets.json"), "{bad");
+Assert(new PresetCatalog(_ => { }, presetMissingDir).LoadAll().Count == 0,
+    "PresetCatalog ignores corrupt JSON");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 

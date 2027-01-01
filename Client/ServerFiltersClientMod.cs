@@ -30,6 +30,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     readonly record struct QuickModCondition(int Group, int Tier, int MinCount = 1);
     const int MaxQuickModMinCount = 4;
     static readonly string[] QuickModCountLabels = ["1 (any)", "2+", "3+", "4+"];
+    static readonly string[] RuleSortLabels = ["Sort A-Z", "Sort Z-A", "Enabled first"];
+    internal enum RuleSortMode { NameAscending = 0, NameDescending = 1, EnabledFirst = 2 }
 
     struct QuickStyle
     {
@@ -290,6 +292,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     string _dataDirectory = "";
     readonly Dictionary<string, FilterSummary> _catalog = new(StringComparer.OrdinalIgnoreCase);
     readonly List<FilterSummary> _orderedCatalog = [];
+    readonly List<QuickPreset> _serverPresets = [];
     readonly HashSet<string> _subscribed = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> _requested = new(StringComparer.OrdinalIgnoreCase);
     bool _unloading;
@@ -372,6 +375,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     string _templateSearch = "";
     string _snippetSearch = "";
     string _catalogSearch = "";
+    int _ruleSortMode;
     string _ruleSearch = "";
     bool _onlyEnabledRules;
     bool _onlyMatchingRules;
@@ -475,6 +479,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             context.Net.OnGameThread<CustomizationsSnapshot>(OnCustomizations,
                 ServerFiltersProtocol.MsgCustomizations));
         context.TrackDisposable(
+            context.Net.OnGameThread<PresetSnapshot>(OnPresets, ServerFiltersProtocol.MsgPresets));
+        context.TrackDisposable(
             context.Net.OnGameThread<OpenPanel>(_ => OpenPanelFromServer(), ServerFiltersProtocol.MsgOpenPanel));
         context.TrackDisposable(
             context.Net.OnGameThread<CursorState>(OnCursor, ServerFiltersProtocol.MsgCursor));
@@ -537,6 +543,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _art = null;
         _catalog.Clear();
         _orderedCatalog.Clear();
+        _serverPresets.Clear();
         _subscribed.Clear();
         _requested.Clear();
         ClosePanel();
@@ -610,6 +617,22 @@ public sealed class ServerFiltersClientMod : IClientMod
         _requested.Clear();
         if (!status.Ok) Toast(status.Message, ToastSeverity.Warning);
         else if (!string.IsNullOrWhiteSpace(status.Message)) Toast(status.Message, ToastSeverity.Info);
+    }
+
+    void OnPresets(PresetSnapshot snapshot)
+    {
+        if (_unloading) return;
+        _serverPresets.Clear();
+        foreach (QuickPreset? preset in snapshot?.Presets ?? [])
+        {
+            if (preset is null) continue;
+            string name = (preset.Name ?? "").Trim();
+            string rule = (preset.Rule ?? "").Trim();
+            if (name.Length == 0 || name.Length > 80) continue;
+            if (rule.Length == 0 || rule.Length > 8192) continue;
+            _serverPresets.Add(new QuickPreset(name, rule));
+            if (_serverPresets.Count >= 100) break;
+        }
     }
 
     void OnCustomizations(CustomizationsSnapshot snapshot)
@@ -2015,8 +2038,13 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (PoeSmallButton(ui, "Clear", entry.Id + "/search_clear")) _ruleSearch = "";
             }
             ui.SameLine(0f, 8f * s);
-            if (PoeSmallButton(ui, "Sort A-Z", entry.Id + "/sort_rules"))
-                SortRules(custom, entry.Id);
+            if (PoeSmallButton(ui, RuleSortLabels[Math.Clamp(_ruleSortMode, 0, RuleSortLabels.Length - 1)],
+                    entry.Id + "/sort_rules"))
+            {
+                RuleSortMode mode = (RuleSortMode)Math.Clamp(_ruleSortMode, 0, RuleSortLabels.Length - 1);
+                _ruleSortMode = (_ruleSortMode + 1) % RuleSortLabels.Length;
+                SortRulesByMode(custom, entry.Id, mode);
+            }
             ui.SameLine(0f, 8f * s);
             if (CanUndoRules(entry.Id))
             {
@@ -2306,9 +2334,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         float upW = 36f * s;
         float downW = 46f * s;
         float dupW = 44f * s;
+        float copyW = 44f * s;
         float delW = 60f * s;
         float gap = 3f * s;
-        float actionsW = editW + testW + upW + downW + dupW + delW + (gap * 5f);
+        float actionsW = editW + testW + upW + downW + dupW + copyW + delW + (gap * 6f);
         float xCheck = padX;
         float xIdx = xCheck + checkW;
         float xType = xIdx + idxW;
@@ -2427,6 +2456,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool dupClicked = RuleRowButton(ui, input, rowH, ruleKey + "duplicate",
             ax, ax + dupW, "Dup", s, true, false);
         ax += dupW + gap;
+        bool copyClicked = RuleRowButton(ui, input, rowH, ruleKey + "copy",
+            ax, ax + copyW, "Copy", s, true, false);
+        ax += copyW + gap;
         bool deleteClicked = RuleRowButton(ui, input, rowH, ruleKey + "delete",
             ax, ax + delW, "Delete", s, true, true);
         ui.EndCanvas();
@@ -2455,6 +2487,11 @@ public sealed class ServerFiltersClientMod : IClientMod
             rule.Enabled = !enabled;
             SaveCustomizations();
             RerenderFilter(entry.Id);
+            return false;
+        }
+        if (copyClicked)
+        {
+            CopyTextToClipboard(rule.Text, $"rule #{index + 1}");
             return false;
         }
         if (dupClicked)
@@ -3044,16 +3081,34 @@ public sealed class ServerFiltersClientMod : IClientMod
         return true;
     }
 
-    static void SortRulesInPlace(FilterCustomization custom)
+    static void SortRulesInPlace(FilterCustomization custom) =>
+        SortRulesInPlace(custom, RuleSortMode.NameAscending);
+
+    internal static void SortRulesInPlace(FilterCustomization custom, RuleSortMode mode)
     {
-        custom.Rules.Sort((a, b) => string.Compare(a.Text, b.Text, StringComparison.OrdinalIgnoreCase));
+        Comparison<UserFilterRule> compare = mode switch
+        {
+            RuleSortMode.NameDescending => (a, b) =>
+                string.Compare(b.Text, a.Text, StringComparison.OrdinalIgnoreCase),
+            RuleSortMode.EnabledFirst => (a, b) =>
+            {
+                int enabled = b.Enabled.CompareTo(a.Enabled);
+                return enabled != 0 ? enabled
+                    : string.Compare(a.Text, b.Text, StringComparison.OrdinalIgnoreCase);
+            },
+            _ => (a, b) => string.Compare(a.Text, b.Text, StringComparison.OrdinalIgnoreCase),
+        };
+        custom.Rules.Sort(compare);
     }
 
-    void SortRules(FilterCustomization custom, string filterId)
+    void SortRules(FilterCustomization custom, string filterId) =>
+        SortRulesByMode(custom, filterId, RuleSortMode.NameAscending);
+
+    void SortRulesByMode(FilterCustomization custom, string filterId, RuleSortMode mode)
     {
         if (custom.Rules.Count < 2) return;
         PushRuleUndo(filterId, custom);
-        SortRulesInPlace(custom);
+        SortRulesInPlace(custom, mode);
         CancelRuleEdit();
         SaveCustomizations();
         RerenderFilter(filterId);
@@ -5246,6 +5301,25 @@ public sealed class ServerFiltersClientMod : IClientMod
             {
                 ApplyQuickTemplate(i);
                 ui.CloseCurrentPopup();
+            }
+        }
+        if (_serverPresets.Count > 0)
+        {
+            ui.Separator();
+            ui.TextColored(PoeGold, "SERVER PRESETS");
+            int presetIndex = 0;
+            foreach (QuickPreset preset in _serverPresets)
+            {
+                presetIndex++;
+                if (!MenuTextMatches(preset.Name, _templateSearch)) continue;
+                templateShown++;
+                ui.PushId(1000 + presetIndex);
+                if (ui.Selectable(TruncateDisplay(preset.Name, 34)))
+                {
+                    ApplyQuickTemplateText(preset.Rule);
+                    ui.CloseCurrentPopup();
+                }
+                ui.PopId();
             }
         }
         if (_quickTemplates is not null)

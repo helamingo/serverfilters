@@ -20,6 +20,7 @@ public sealed class ServerFiltersMod : IMod
     FilterCatalog _catalog = null!;
     SubscriptionsStore _subscriptions = null!;
     CustomizationsStore _customizations = null!;
+    PresetCatalog _presets = null!;
     ServerBridgeLite<Player> _bridge = null!;
 
     public void Load(IModContext mod)
@@ -30,6 +31,7 @@ public sealed class ServerFiltersMod : IMod
         _catalog.EnsureDefaults();
         _subscriptions = new SubscriptionsStore(mod.Log);
         _customizations = new CustomizationsStore(mod.Log);
+        _presets = new PresetCatalog(mod.Log);
 
         _bridge = new ServerBridgeLite<Player>(
             new LiteBridgeOptions
@@ -88,7 +90,8 @@ public sealed class ServerFiltersMod : IMod
         mod.Lifetime.Own(GameEvents.Command(id, "filters", FiltersUsage, (player, _) => ListFiltersAsync(player)));
         mod.Lifetime.Own(GameEvents.Command(id, "filter", FilterUsage, HandleFilterCommandAsync));
 
-        mod.Log($"Loaded; catalog has {_catalog.LoadAll().Count} filter(s).");
+        mod.Log($"Loaded; catalog has {_catalog.LoadAll().Count} filter(s), "
+            + $"{_presets.LoadAll().Count} shared preset(s).");
         if (!_subscriptions.IsHealthy)
             mod.Log($"{SubscriptionsStore.FilePath} is unreadable; subscriptions are disabled until it is fixed.");
         if (!_customizations.IsHealthy)
@@ -166,6 +169,10 @@ public sealed class ServerFiltersMod : IMod
                 .Select(e => new FilterSummary(e.Id, e.Name, e.Description, e.Version, e.Sha256, e.Size))
                 .ToList();
             await _bridge.SendAsync(player, new CatalogSnapshot(summaries), ServerFiltersProtocol.MsgCatalog);
+            await _bridge.SendAsync(
+                player,
+                new PresetSnapshot(_presets.LoadAll()),
+                ServerFiltersProtocol.MsgPresets);
             await _bridge.SendAsync(
                 player,
                 new CursorState(ActiveCursorArt(player)),

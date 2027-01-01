@@ -27,6 +27,7 @@ public static class ServerFiltersProtocol
     public const string MsgOpenPanel = "OpenPanel";
     public const string MsgCursor = "Cursor";
     public const string MsgCustomizations = "Customizations";
+    public const string MsgPresets = "Presets";
 
     // Client -> Server message types
     public const string MsgRequestSync = "RequestSync";
@@ -93,3 +94,8 @@ public sealed record SaveCustomizationsRequest(string Json);
 
 /// <summary>Server-stored per-account customizations JSON; null when none saved, Error explains failures.</summary>
 public sealed record CustomizationsSnapshot(string? Json, string? Error = null);
+
+/// <summary>One shared quick-rule template published by the server (rule text uses quick-rule syntax).</summary>
+public sealed record QuickPreset(string Name, string Rule);
+
+public sealed record PresetSnapshot(List<QuickPreset> Presets);
