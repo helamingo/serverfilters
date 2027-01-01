@@ -6,6 +6,7 @@ namespace LocalExile.Mods.ServerFilters.Client;
 public sealed class PickerPrefsStore
 {
     public const int MaxRecent = 8;
+    public const int MaxRecentBases = 8;
 
     readonly string _path;
 
@@ -17,6 +18,7 @@ public sealed class PickerPrefsStore
 
     public List<int> RecentGroups { get; } = [];
     public List<int> FavoriteGroups { get; } = [];
+    public List<string> RecentBases { get; } = [];
 
     static bool ValidGroup(int group) => group >= 0 && group <= ExplicitModTable.MaxGroup;
 
@@ -24,11 +26,29 @@ public sealed class PickerPrefsStore
     {
         RecentGroups.Clear();
         FavoriteGroups.Clear();
+        RecentBases.Clear();
         if (!File.Exists(_path)) return;
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(_path));
         if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
         ReadGroups(doc.RootElement, "recent", RecentGroups, MaxRecent);
         ReadGroups(doc.RootElement, "favorites", FavoriteGroups, int.MaxValue);
+        ReadBases(doc.RootElement, "recentBases", RecentBases, MaxRecentBases);
+    }
+
+    void ReadBases(JsonElement root, string property, List<string> target, int limit)
+    {
+        if (!root.TryGetProperty(property, out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+            return;
+        foreach (JsonElement item in array.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) continue;
+            string name = (item.GetString() ?? "").Trim();
+            if (name.Length == 0 || name.Length > 80
+                || target.Contains(name, StringComparer.OrdinalIgnoreCase))
+                continue;
+            target.Add(name);
+            if (target.Count >= limit) break;
+        }
     }
 
     void ReadGroups(JsonElement root, string property, List<int> target, int limit)
@@ -51,6 +71,17 @@ public sealed class PickerPrefsStore
         RecentGroups.Remove(group);
         RecentGroups.Insert(0, group);
         if (RecentGroups.Count > MaxRecent) RecentGroups.RemoveRange(MaxRecent, RecentGroups.Count - MaxRecent);
+        Save();
+    }
+
+    public void RecordRecentBase(string? name)
+    {
+        string trimmed = (name ?? "").Trim();
+        if (trimmed.Length == 0 || trimmed.Length > 80) return;
+        RecentBases.RemoveAll(b => string.Equals(b, trimmed, StringComparison.OrdinalIgnoreCase));
+        RecentBases.Insert(0, trimmed);
+        if (RecentBases.Count > MaxRecentBases)
+            RecentBases.RemoveRange(MaxRecentBases, RecentBases.Count - MaxRecentBases);
         Save();
     }
 
@@ -82,6 +113,9 @@ public sealed class PickerPrefsStore
             writer.WriteEndArray();
             writer.WriteStartArray("favorites");
             foreach (int group in FavoriteGroups) writer.WriteNumberValue(group);
+            writer.WriteEndArray();
+            writer.WriteStartArray("recentBases");
+            foreach (string name in RecentBases) writer.WriteStringValue(name);
             writer.WriteEndArray();
             writer.WriteEndObject();
         }

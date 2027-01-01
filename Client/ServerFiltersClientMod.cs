@@ -204,6 +204,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         "Show 20/20 gems",
         "Show currency",
         "Show rare ilvl 84+ jewels",
+        "Show 4-white-socket body armour",
+        "Show T1 life + 2+ resists body armour",
+        "Show 90%+ defence body armour",
     ];
 
     static readonly (string Label, string Text)[] RawRuleSnippets =
@@ -225,6 +228,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         ("Show enchanted helmets", "Show\n    Class \"Helmets\"\n    AnyEnchantment True\n"
             + "    SetBackgroundColor 30 60 90 255"),
         ("Show ilvl 86+ rares", "Show\n    Rarity Rare\n    ItemLevel >= 86\n    SetFontSize 38"),
+        ("Show replica uniques", "Show\n    Rarity Unique\n    Replica True\n    SetFontSize 45\n"
+            + "    SetBorderColor 0 200 255 255"),
+        ("Show blighted maps", "Show\n    Class \"Maps\"\n    BlightedMap True\n    SetFontSize 45"),
+        ("Show 60+ memory strands", "Show\n    MemoryStrands >= 60\n    SetBorderColor 160 80 255 255"),
+        ("Show 2 corrupted mods", "Show\n    Corrupted True\n    CorruptedMods >= 2\n"
+            + "    SetBorderColor 255 60 60 255"),
     ];
 
     static readonly string[] HoverStyleKeywords =
@@ -355,6 +364,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     int _quickTab;
     string _modSearch = "";
     bool _modSearchFocus;
+    bool _pickerAvailableOnly;
     string _classSearch = "";
     bool _classSearchFocus;
     string _baseSearch = "";
@@ -2521,6 +2531,37 @@ public sealed class ServerFiltersClientMod : IClientMod
         return names;
     }
 
+    void ToggleQuickBase(List<string> chosenBases, string baseName)
+    {
+        int chosen = chosenBases.FindIndex(n =>
+            string.Equals(n, baseName, StringComparison.OrdinalIgnoreCase));
+        if (chosen >= 0)
+        {
+            chosenBases.RemoveAt(chosen);
+        }
+        else
+        {
+            chosenBases.Add(baseName);
+            if (_quickClassMask == 0)
+            {
+                ulong baseMask = ExplicitBaseTable.Instance.ClassMaskFor(baseName);
+                if (baseMask != 0) _quickClassMask = baseMask;
+            }
+            RecordRecentBase(baseName);
+        }
+        _quickBase = string.Join(", ", chosenBases);
+    }
+
+    void RecordRecentBase(string baseName)
+    {
+        if (_pickerPrefs is null) return;
+        try { _pickerPrefs.RecordRecentBase(baseName); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _ctx?.Logger.Warn($"saving recent base failed: {e.Message}");
+        }
+    }
+
     static bool MatchesClass(int index, string query)
     {
         if (index < 0 || index >= QuickClasses.Length) return false;
@@ -3228,6 +3269,24 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _quickClassMask = QuickClassBit("Jewels");
                 _quickRarityIndex = 3;
                 _quickItemLevelMin = 84;
+                break;
+            case 14:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickSocketsMin = 4;
+                _quickSocketsMax = 4;
+                _quickSocketColors = "WWWW";
+                break;
+            case 15:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickMods.Add(new QuickModCondition(0, 1));
+                _quickMods.Add(new QuickModCondition(45, 3, 2));
+                break;
+            case 16:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickExtraMin[5] = 90;
                 break;
         }
     }
@@ -4433,25 +4492,33 @@ public sealed class ServerFiltersClientMod : IClientMod
             out int baseTotal, QuickClasses);
         if (baseTotal == 0) ui.TextDisabled("no matching bases");
         List<string> chosenBases = QuickBaseNames();
+        if (_baseSearch.Trim().Length == 0 && _pickerPrefs is not null
+            && _pickerPrefs.RecentBases.Count > 0)
+        {
+            int recentShown = 0;
+            foreach (string recentBase in _pickerPrefs.RecentBases)
+            {
+                ulong recentMask = ExplicitBaseTable.Instance.ClassMaskFor(recentBase);
+                if (_quickClassMask != 0 && (recentMask & _quickClassMask) == 0) continue;
+                if (recentShown == 0) ui.TextDisabled("Recent");
+                recentShown++;
+                int chosen = chosenBases.FindIndex(n =>
+                    string.Equals(n, recentBase, StringComparison.OrdinalIgnoreCase));
+                if (ui.Selectable(recentBase, chosen >= 0))
+                    ToggleQuickBase(chosenBases, recentBase);
+            }
+            if (recentShown > 0)
+            {
+                ui.TextDisabled("All bases");
+                ui.Separator();
+            }
+        }
         foreach (string baseMatch in baseMatches)
         {
             int chosen = chosenBases.FindIndex(n =>
                 string.Equals(n, baseMatch, StringComparison.OrdinalIgnoreCase));
-            if (!ui.Selectable(baseMatch, chosen >= 0)) continue;
-            if (chosen >= 0)
-            {
-                chosenBases.RemoveAt(chosen);
-            }
-            else
-            {
-                chosenBases.Add(baseMatch);
-                if (_quickClassMask == 0)
-                {
-                    ulong baseMask = ExplicitBaseTable.Instance.ClassMaskFor(baseMatch);
-                    if (baseMask != 0) _quickClassMask = baseMask;
-                }
-            }
-            _quickBase = string.Join(", ", chosenBases);
+            if (ui.Selectable(baseMatch, chosen >= 0))
+                ToggleQuickBase(chosenBases, baseMatch);
         }
         if (baseTotal > baseMatches.Length)
             ui.TextDisabled($"showing {baseMatches.Length} of {baseTotal}; type to narrow");
@@ -4654,9 +4721,13 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
-    bool DrawModPickerRow(IOverlayDraw ui, int groupId, bool selected)
+    internal static bool ShowPickerGroup(bool onlyAvailable, int nameCount) =>
+        !onlyAvailable || nameCount > 0;
+
+    bool DrawModPickerRow(IOverlayDraw ui, int groupId, bool selected, int nameCount = -1)
     {
         string label = ExplicitModTable.GroupLabels[groupId];
+        if (nameCount >= 0) label += $" ({nameCount})";
         if (_pickerPrefs?.IsFavorite(groupId) == true) label = "* " + label;
         bool picked = ui.Selectable(label, selected);
         if (ui.IsItemClicked(OverlayMouseButton.Right)) ToggleGroupFavorite(groupId);
@@ -4664,6 +4735,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             ui.BeginItemTooltip();
             ui.TextColored(PoeGold, ExplicitModTable.GroupLabels[groupId]);
+            if (nameCount >= 0)
+                ui.TextDisabled($"{nameCount} mod name(s) for the selected class/tier.");
             if (ExplicitModTable.RequiresBase(groupId))
             {
                 ui.TextWrapped("Base-scoped group: only rolls on "
@@ -4697,6 +4770,11 @@ public sealed class ServerFiltersClientMod : IClientMod
             int group = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
             int tier = Math.Clamp(condition.Tier, 0, ExplicitModTable.MaxTier);
             int minCount = Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
+            int maxTier = tier <= 0 ? ExplicitModTable.MaxTier : tier;
+            int GroupCount(int candidate) => classMask == 0 ? -1
+                : ExplicitModTable.Instance.NamesFor(classMask, candidate, maxTier).Length;
+            bool GroupVisible(int candidate) =>
+                ShowPickerGroup(_pickerAvailableOnly && classMask != 0, GroupCount(candidate));
             ui.PushId(m);
             if (PoeButton(ui, ExplicitModTable.GroupLabels[group] + "  v",
                     key + $"modgroup{m}", 210f * s, 24f * s))
@@ -4714,6 +4792,16 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SetNextItemWidth(240f * s);
             ui.InputText("##mod_search", ref _modSearch, "search: res, life, armour...", 40);
             ui.TextDisabled("Right-click a group to add/remove favourite.");
+            if (classMask != 0)
+            {
+                if (PoeSmallButton(ui, _pickerAvailableOnly ? "Available for class *" : "Available for class",
+                        key + $"avail{m}",
+                        _pickerAvailableOnly ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
+                    _pickerAvailableOnly = !_pickerAvailableOnly;
+                ui.SameLine(0f, 6f * s);
+                ui.TextDisabled("hide groups with no names for class/tier");
+            }
+            else ui.TextDisabled("Pick a class to show group name counts.");
             ui.Separator();
             ui.BeginChild("##mod_list", 250f * s, 190f * s, OverlayChildFlags.None,
                 OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
@@ -4727,8 +4815,9 @@ public sealed class ServerFiltersClientMod : IClientMod
                     foreach (int favGroup in _pickerPrefs.FavoriteGroups)
                     {
                         if (favGroup < 0 || favGroup > ExplicitModTable.MaxGroup) continue;
+                        if (!GroupVisible(favGroup)) continue;
                         ui.PushId(favGroup);
-                        bool pickedFav = DrawModPickerRow(ui, favGroup, favGroup == group);
+                        bool pickedFav = DrawModPickerRow(ui, favGroup, favGroup == group, GroupCount(favGroup));
                         ui.PopId();
                         if (!pickedFav) continue;
                         group = favGroup;
@@ -4748,8 +4837,10 @@ public sealed class ServerFiltersClientMod : IClientMod
                     foreach (int recentGroup in _pickerPrefs.RecentGroups)
                     {
                         if (recentGroup < 0 || recentGroup > ExplicitModTable.MaxGroup) continue;
+                        if (!GroupVisible(recentGroup)) continue;
                         ui.PushId(recentGroup);
-                        bool pickedRecent = DrawModPickerRow(ui, recentGroup, recentGroup == group);
+                        bool pickedRecent = DrawModPickerRow(ui, recentGroup, recentGroup == group,
+                            GroupCount(recentGroup));
                         ui.PopId();
                         if (!pickedRecent) continue;
                         group = recentGroup;
@@ -4769,9 +4860,10 @@ public sealed class ServerFiltersClientMod : IClientMod
                 foreach (int groupId in ExplicitModTable.SortedGroupIds)
                 {
                     if (!ExplicitModTable.MatchesGroup(groupId, _modSearch)) continue;
+                    if (!GroupVisible(groupId)) continue;
                     shown++;
                     ui.PushId(groupId);
-                    bool picked = DrawModPickerRow(ui, groupId, groupId == group);
+                    bool picked = DrawModPickerRow(ui, groupId, groupId == group, GroupCount(groupId));
                     ui.PopId();
                     if (!picked) continue;
                     group = groupId;
@@ -4795,7 +4887,6 @@ public sealed class ServerFiltersClientMod : IClientMod
             minCount = Math.Clamp(minCountIndex + 1, 1, MaxQuickModMinCount);
             _quickMods[m] = new QuickModCondition(group, tier, minCount);
             ui.SameLine(0f, 8f * s);
-            int maxTier = tier <= 0 ? ExplicitModTable.MaxTier : tier;
             int nameCount = ExplicitModTable.Instance.NamesFor(classMask, group, maxTier).Length;
             if (nameCount == 0)
                 ui.TextColored(PoeWarn,

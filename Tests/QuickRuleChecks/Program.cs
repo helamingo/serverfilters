@@ -378,7 +378,7 @@ Assert(reloaded.Items.TryGetValue("sample", out FilterCustomization? left)
 
 // Quick rule templates: every preset builds expected text and round-trips through the parser.
 string[] tplLabels = (string[])t.GetField("QuickTemplateLabels", Static)!.GetValue(null)!;
-Assert(tplLabels.Length == 14, "fourteen quick rule templates registered");
+Assert(tplLabels.Length == 17, "seventeen quick rule templates registered");
 MethodInfo applyTpl = t.GetMethod("ApplyQuickTemplate", Instance)!;
 string[] tplExpected =
 [
@@ -396,6 +396,9 @@ string[] tplExpected =
     "Show\n    Class \"Skill Gems\" \"Support Gems\"\n    Quality >= 20\n    GemLevel >= 20",
     "Show\n    Class \"Stackable Currency\"",
     "Show\n    Class \"Jewels\"\n    Rarity Rare\n    ItemLevel >= 84",
+    "Show\n    Class \"Body Armours\"\n    Sockets >= 4\n    Sockets <= 4\n    Sockets >= WWWW",
+    "Show\n    Class \"Body Armours\"\n    HasExplicitMod ",
+    "Show\n    Class \"Body Armours\"\n    BaseDefencePercentile >= 90",
 ];
 for (int ti = 0; ti < tplExpected.Length; ti++)
 {
@@ -406,6 +409,9 @@ for (int ti = 0; ti < tplExpected.Length; ti++)
     if (ti == 9)
         Assert(tplText.Split('\n').Count(line => line.TrimStart().StartsWith("HasExplicitMod ")) == 3,
             "life + two resists template has three mod conditions");
+    if (ti == 15)
+        Assert(tplText.Split('\n').Count(line => line.TrimStart().StartsWith("HasExplicitMod ")) == 2
+            && tplText.Contains("HasExplicitMod >=2"), "2+ resists template has counted mod condition");
     (bool ok, PropertyInfo[] fields, object? box, string text) tp = Parse(tplText);
     Assert(tp.ok, $"template {ti} parses as quick rule");
     ResetQuick();
@@ -491,6 +497,13 @@ bool MG(int g, string q) => (bool)matchesGroup.Invoke(null, [g, q])!;
 Assert(MG(0, "hp") && MG(2, "es"), "group search hp/es aliases");
 Assert(MG(1, "life recovery") && !MG(0, "life recovery"), "group search multi-word AND");
 Assert(MG(10, "res") && MG(45, "elemental resistance any"), "group search res/word tokens");
+MethodInfo showPickerGroup = t.GetMethod("ShowPickerGroup", Static)!;
+bool ShowGroup(bool only, int count) => (bool)showPickerGroup.Invoke(null, [only, count])!;
+Assert(ShowGroup(false, 0) && ShowGroup(true, 0) == false && ShowGroup(true, 3) && ShowGroup(false, 3),
+    "ShowPickerGroup filters unavailable groups when enabled");
+Assert(ExplicitModTable.Instance.NamesFor(1UL << 19, 0, 1).Length > 0
+    && ExplicitModTable.Instance.NamesFor(1UL << 19, 45, 3).Length > 0,
+    "picker counts resolve names for body armour groups");
 
 // Rule search and sort helpers.
 var searchRule = new UserFilterRule { Text = "Hide\n    Rarity Normal" };
@@ -670,7 +683,7 @@ Assert(histSaved is not null, "history mutations persist customizations.json");
 
 // Raw rule snippets.
 var snippets = ((string Label, string Text)[])t.GetField("RawRuleSnippets", Static)!.GetValue(null)!;
-Assert(snippets.Length == 12, "twelve raw rule snippets registered");
+Assert(snippets.Length == 16, "sixteen raw rule snippets registered");
 Assert(snippets.Select(x => x.Label).Distinct().Count() == snippets.Length, "raw snippet labels unique");
 foreach (var snippet in snippets)
 {
@@ -869,8 +882,30 @@ File.WriteAllText(Path.Combine(pickerDir, "picker_prefs.json"),
 var pickerFiltered = new PickerPrefsStore(pickerDir);
 pickerFiltered.Load();
 Assert(pickerFiltered.RecentGroups.SequenceEqual([3, 4])
-    && pickerFiltered.FavoriteGroups.SequenceEqual([5, 7]),
+    && pickerFiltered.FavoriteGroups.SequenceEqual([5, 7])
+    && pickerFiltered.RecentBases.Count == 0,
     "picker prefs load filters invalid/duplicate entries");
+pickerPrefs.RecordRecentBase("Astral Plate");
+pickerPrefs.RecordRecentBase("  Hubris Circlet  ");
+pickerPrefs.RecordRecentBase("astral plate");
+Assert(pickerPrefs.RecentBases.SequenceEqual(["astral plate", "Hubris Circlet"]),
+    "recent bases are MRU and case-insensitively deduplicated");
+for (int i = 0; i < 10; i++) pickerPrefs.RecordRecentBase("Base " + i);
+Assert(pickerPrefs.RecentBases.Count == PickerPrefsStore.MaxRecentBases
+    && pickerPrefs.RecentBases[0] == "Base 9" && pickerPrefs.RecentBases[^1] == "Base 2",
+    "recent bases are capped at 8");
+pickerPrefs.RecordRecentBase("   ");
+Assert(pickerPrefs.RecentBases.Count == 8, "empty recent base ignored");
+var pickerBasesReloaded = new PickerPrefsStore(pickerDir);
+pickerBasesReloaded.Load();
+Assert(pickerBasesReloaded.RecentBases.SequenceEqual(pickerPrefs.RecentBases),
+    "recent bases persist through file reload");
+File.WriteAllText(Path.Combine(pickerDir, "picker_prefs.json"),
+    """{"version":1,"recentBases":["",7,"Astral Plate","astral plate","  Hubris Circlet  ",null,"   "]}""");
+var pickerBasesFiltered = new PickerPrefsStore(pickerDir);
+pickerBasesFiltered.Load();
+Assert(pickerBasesFiltered.RecentBases.SequenceEqual(["Astral Plate", "Hubris Circlet"]),
+    "recent bases load filters invalid/duplicate entries");
 
 // Drag reorder helper and edit-index adjustment.
 var dragCustom = new FilterCustomization();

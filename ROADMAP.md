@@ -18,7 +18,9 @@ unlinked socket color counts (`Sockets >= <colors>`), D/delve socket color, 19 a
 10 additional numeric range predicates (`CorruptedMods`, base defences, memory strands, enchant passives,
 Exarch/Eater implicits), counted `HasExplicitMod >=N` per mod condition, raw unknown-condition validation,
 Enabled only / Matched only rule list filters, clipboard customizations JSON sharing and per-account server
-customization sync (upload/download via the SHARE popup, stored in `data/mods/serverfilters/customizations.json`).
+customization sync (upload/download via the SHARE popup, stored in `data/mods/serverfilters/customizations.json`),
+recent base picks, mod-picker per-class name counts and class-availability toggle, new counted/socket/state
+templates and snippets.
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
@@ -101,7 +103,8 @@ Limits to keep in mind:
   Damerau-Levenshtein matching.
 - Built-in rule templates/presets done: Templates menu in the Quick Rule builder fills 6-link / RGB / T1 life /
   T1 life + two resists / ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets,
-  enchanted helmets, hide normal body armour, 20/20 gems, currency and rare ilvl 84+ jewels. User-defined
+  enchanted helmets, hide normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels, 4-white-socket
+  body armour, T1 life + 2+ resists body armour and 90%+ defence body armour. User-defined
   templates in the same menu save the current builder fields into `quick_templates.json` (Load/Delete, case-
   insensitive names). Still open: "2+ good explicits" (engine support), league-start leveling filters.
 
@@ -126,11 +129,13 @@ Limits to keep in mind:
   condition count; comment quotes ignored; unknown condition keywords rejected against the client's 59
   supported conditions), colored syntax-highlighted preview (actions/comments/styles/conditions), SNIPPETS
   menu in the new-rule section (6-links, RGB sockets, uniques, currency, T14+/T16+ maps, hide normal items,
-  influenced rares, 20/20 gems, fractured items, enchanted helmets, ilvl 86+ rares).
+  influenced rares, 20/20 gems, fractured items, enchanted helmets, ilvl 86+ rares, replica uniques,
+  blighted maps, 60+ memory strands, 2 corrupted mods).
 - Picker improvements done: multi-word search and aliases for classes (`1h`, `2h`, `armor`/`armour`) and mod
   groups (`hp`, `es`, multi-word AND), multi-word base search, hover tooltips explaining base-scoped groups
   and omitted shared names, Favorites and Recent group sections (right-click toggles favourite, MRU list
-  capped at 8, persisted in `picker_prefs.json`).
+  capped at 8, persisted in `picker_prefs.json`), per-class/tier `(N)` name counts and Available for class
+  filter; Pick base also keeps recent base picks in `picker_prefs.json`.
 - Localization of panel strings (RU/CN) following the game language; current panel strings are English-only.
 - Per-account customization sync done: SHARE popup Copy JSON / Paste JSON uses the clipboard;
   Upload to server / Download from server exchanges the full export JSON through ServerBridge; the server
