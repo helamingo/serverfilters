@@ -1,5 +1,6 @@
 ﻿using System.Reflection;
 using LocalExile.Client.Sdk.Engine;
+using LocalExile.Mods.ServerFilters;
 using LocalExile.Mods.ServerFilters.Client;
 
 static void Assert(bool cond, string msg)
@@ -551,6 +552,22 @@ bool badImportThrew = false;
 try { storeB.ImportFrom(badJsonPath); }
 catch (System.Text.Json.JsonException) { badImportThrew = true; }
 Assert(badImportThrew && storeB.Get("alpha")!.Rules.Count == 2, "ImportFrom rejects bad JSON without changes");
+string exportedJson = storeA.ExportJson();
+Assert(exportedJson.Contains("\"filters\"") && exportedJson.Contains("\"rules\""),
+    "ExportJson serializes filters and rules");
+string jsonDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-json-import-test");
+if (Directory.Exists(jsonDir)) Directory.Delete(jsonDir, true);
+var jsonStore = new CustomizationStore(jsonDir);
+int jsonRules = jsonStore.ImportJson(exportedJson);
+Assert(jsonRules == 3 && jsonStore.Get("alpha")!.Rules.Count == 2 && jsonStore.Get("beta")!.Rules.Count == 1,
+    "ImportJson restores filters and rule counts");
+bool badJsonTextThrew = false;
+try { jsonStore.ImportJson("{bad json"); }
+catch (System.Text.Json.JsonException) { badJsonTextThrew = true; }
+Assert(badJsonTextThrew && jsonStore.Get("alpha")!.Rules.Count == 2,
+    "ImportJson rejects bad JSON without changes");
+string emptyJson = new CustomizationStore(Path.Combine(jsonDir, "empty")).ExportJson();
+Assert(emptyJson.Contains("\"filters\": {}"), "ExportJson handles empty store");
 
 // Raw rule draft validation.
 MethodInfo rawWarn = t.GetMethod("RawRuleDraftWarning", Static)!;
@@ -1095,6 +1112,32 @@ var spacedCount = Parse("Show\n    Class \"Body Armours\"\n    HasExplicitMod >=
 Assert(spacedCount.ok, "counted HasExplicitMod accepts space after >=");
 var badCount = Parse("Show\n    Class \"Body Armours\"\n    HasExplicitMod >=9 \"Prime\"");
 Assert(!badCount.ok, "counted HasExplicitMod rejects count above UI max");
+
+// Server per-account customizations store.
+string serverStoreDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-server-store-test");
+if (Directory.Exists(serverStoreDir)) Directory.Delete(serverStoreDir, true);
+var serverStore = new CustomizationsStore(_ => { }, serverStoreDir);
+Assert(serverStore.IsHealthy, "server customizations store starts healthy");
+Assert(CustomizationsStore.IsValidPayload(exportedJson), "server store accepts exported customizations JSON");
+Assert(!CustomizationsStore.IsValidPayload("") && !CustomizationsStore.IsValidPayload("{bad")
+    && !CustomizationsStore.IsValidPayload("{\"version\":1}"),
+    "server store rejects empty/bad/missing-filters payloads");
+Assert(serverStore.Set("Account1", exportedJson), "server store saves valid payload");
+Assert(serverStore.Get("account1") == exportedJson, "server store lookup is case-insensitive");
+Assert(!serverStore.Set("Account1", "{\"filters\":1}") && serverStore.Get("Account1") == exportedJson,
+    "server store rejects invalid update without changes");
+var serverReloaded = new CustomizationsStore(_ => { }, serverStoreDir);
+Assert(serverReloaded.Get("account1") == exportedJson, "server store persists through reload");
+Assert(serverReloaded.Get("unknown") is null, "server store missing account returns null");
+string serverStoreFile = Path.Combine(serverStoreDir, "customizations.json");
+Assert(File.Exists(serverStoreFile), "server store writes customizations.json");
+File.WriteAllText(serverStoreFile, "{bad");
+var serverCorrupt = new CustomizationsStore(_ => { }, serverStoreDir);
+Assert(!serverCorrupt.IsHealthy && serverCorrupt.Get("account1") is null
+    && !serverCorrupt.Set("a", exportedJson),
+    "server store reports corrupt file and refuses writes");
+Assert(Directory.GetFiles(serverStoreDir, "customizations.json.corrupt-*").Length == 1,
+    "server store backs up corrupt file");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 

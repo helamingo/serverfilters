@@ -17,7 +17,8 @@ Test inspector with per-condition PASS/FAIL breakdown, user-defined quick templa
 unlinked socket color counts (`Sockets >= <colors>`), D/delve socket color, 19 additional special item states,
 10 additional numeric range predicates (`CorruptedMods`, base defences, memory strands, enchant passives,
 Exarch/Eater implicits), counted `HasExplicitMod >=N` per mod condition, raw unknown-condition validation,
-Enabled only / Matched only rule list filters.
+Enabled only / Matched only rule list filters, clipboard customizations JSON sharing and per-account server
+customization sync (upload/download via the SHARE popup, stored in `data/mods/serverfilters/customizations.json`).
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
@@ -131,13 +132,16 @@ Limits to keep in mind:
   and omitted shared names, Favorites and Recent group sections (right-click toggles favourite, MRU list
   capped at 8, persisted in `picker_prefs.json`).
 - Localization of panel strings (RU/CN) following the game language; current panel strings are English-only.
-- Optional per-account sync of customizations so rules move between PCs/characters.
+- Per-account customization sync done: SHARE popup Copy JSON / Paste JSON uses the clipboard;
+  Upload to server / Download from server exchanges the full export JSON through ServerBridge; the server
+  stores one payload per account in
+  `data/mods/serverfilters/customizations.json` (max 256 KiB, validated JSON, atomic writes, corrupt files backed up).
 
 ## Server catalog and sharing
 
 - Manage the catalog from the Waypoint Web panel or chat: upload/edit/delete/reorder filters, tags, versions,
   visibility (public/private/shared), preview of rules before publishing.
-- Sync local customizations to the server per account and restore them on another machine.
+- Per-account customization sync done (see above); still open: catalog management from Waypoint Web/chat.
 - Shared presets/templates and subscriptions to other players' rule sets.
 - Automatic updates of bundled NeverSink presets with change review while preserving local customizations.
 

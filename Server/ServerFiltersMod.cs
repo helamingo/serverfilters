@@ -19,6 +19,7 @@ public sealed class ServerFiltersMod : IMod
     IModContext _mod = null!;
     FilterCatalog _catalog = null!;
     SubscriptionsStore _subscriptions = null!;
+    CustomizationsStore _customizations = null!;
     ServerBridgeLite<Player> _bridge = null!;
 
     public void Load(IModContext mod)
@@ -28,6 +29,7 @@ public sealed class ServerFiltersMod : IMod
         _catalog = new FilterCatalog(mod.Log);
         _catalog.EnsureDefaults();
         _subscriptions = new SubscriptionsStore(mod.Log);
+        _customizations = new CustomizationsStore(mod.Log);
 
         _bridge = new ServerBridgeLite<Player>(
             new LiteBridgeOptions
@@ -56,6 +58,12 @@ public sealed class ServerFiltersMod : IMod
         mod.Lifetime.Own(_bridge.On<UnfollowRequest>(
             async (player, req) => await UnfollowAsync(player, req.FilterId, viaBridge: true),
             ServerFiltersProtocol.MsgUnfollow));
+        mod.Lifetime.Own(_bridge.On<RequestCustomizations>(
+            async (player, _) => await SendCustomizationsAsync(player),
+            ServerFiltersProtocol.MsgRequestCustomizations));
+        mod.Lifetime.Own(_bridge.On<SaveCustomizationsRequest>(
+            async (player, req) => await SaveCustomizationsAsync(player, req),
+            ServerFiltersProtocol.MsgSaveCustomizations));
 
         mod.Lifetime.Own(GameEvents.RulesetAction(global::Client.DefaultRulesetId).Add(
             id,
@@ -83,6 +91,8 @@ public sealed class ServerFiltersMod : IMod
         mod.Log($"Loaded; catalog has {_catalog.LoadAll().Count} filter(s).");
         if (!_subscriptions.IsHealthy)
             mod.Log($"{SubscriptionsStore.FilePath} is unreadable; subscriptions are disabled until it is fixed.");
+        if (!_customizations.IsHealthy)
+            mod.Log($"{CustomizationsStore.FilePath} is unreadable; customization sync is disabled until it is fixed.");
     }
 
     const byte CursorCosmeticSlot = 23;
@@ -229,6 +239,67 @@ public sealed class ServerFiltersMod : IMod
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
         {
             _mod.Log($"sending filter '{entry.Id}' failed: {e.Message}");
+        }
+    }
+
+    async Task SendCustomizationsAsync(Player player)
+    {
+        if (_bridge.IsPluginReady(player) != true) return;
+        try
+        {
+            if (!_customizations.IsHealthy)
+            {
+                await _bridge.TrySendAsync(
+                    player,
+                    new CustomizationsSnapshot(null, "Server customization data is unreadable."),
+                    ServerFiltersProtocol.MsgCustomizations);
+                return;
+            }
+            string? json = _customizations.Get(AccountOf(player));
+            await _bridge.SendAsync(
+                player,
+                new CustomizationsSnapshot(json),
+                ServerFiltersProtocol.MsgCustomizations);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            _mod.Log($"sending customizations failed: {e.Message}");
+        }
+    }
+
+    async Task SaveCustomizationsAsync(Player player, SaveCustomizationsRequest request)
+    {
+        if (_bridge.IsPluginReady(player) != true) return;
+        try
+        {
+            if (!_customizations.IsHealthy)
+            {
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus("Server customization data is unreadable; upload failed.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
+                return;
+            }
+            string json = request?.Json ?? "";
+            if (!CustomizationsStore.IsValidPayload(json))
+            {
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus("Uploaded customizations are invalid or too large.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
+                return;
+            }
+            bool saved = _customizations.Set(AccountOf(player), json);
+            await _bridge.TrySendAsync(
+                player,
+                new SyncStatus(
+                    saved ? "Saved customizations on the server." : "Could not save customizations on the server.",
+                    saved),
+                ServerFiltersProtocol.MsgSyncStatus);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            _mod.Log($"saving customizations failed: {e.Message}");
         }
     }
 

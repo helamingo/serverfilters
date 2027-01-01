@@ -26,12 +26,18 @@ public static class ServerFiltersProtocol
     public const string MsgSyncStatus = "SyncStatus";
     public const string MsgOpenPanel = "OpenPanel";
     public const string MsgCursor = "Cursor";
+    public const string MsgCustomizations = "Customizations";
 
     // Client -> Server message types
     public const string MsgRequestSync = "RequestSync";
     public const string MsgRequestFilter = "RequestFilter";
     public const string MsgFollow = "Follow";
     public const string MsgUnfollow = "Unfollow";
+    public const string MsgRequestCustomizations = "RequestCustomizations";
+    public const string MsgSaveCustomizations = "SaveCustomizations";
+
+    /// <summary>Largest accepted per-account customization JSON payload.</summary>
+    public const int MaxCustomizationsBytes = 256 * 1024;
 
     /// <summary>Valid filter id: starts alphanumeric, then ASCII letters, digits, '.', '_' or '-'.</summary>
     public static bool IsValidId(string? id)
@@ -80,3 +86,10 @@ public sealed record OpenPanel();
 /// <summary>Active cursor art base name from the player's equipped Cursor cosmetic, or empty for the config
 /// cursor.</summary>
 public sealed record CursorState(string Art);
+
+public sealed record RequestCustomizations();
+
+public sealed record SaveCustomizationsRequest(string Json);
+
+/// <summary>Server-stored per-account customizations JSON; null when none saved, Error explains failures.</summary>
+public sealed record CustomizationsSnapshot(string? Json, string? Error = null);

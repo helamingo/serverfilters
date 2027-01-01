@@ -1,4 +1,4 @@
-﻿# Server Filters
+# Server Filters
 
 Server-hosted loot filters for LocalExile. The server publishes a catalog of filters; players subscribe per account
 with chat commands (`/filters`, `/filter follow`, `/filter unfollow`, `/filter sync`), and the LECE client component
@@ -13,6 +13,7 @@ files. Server updates are picked up on the next sync and the active filter is re
     missing) the server seeds the bundled NeverSink 8.20.2 presets (0-SOFT … 6-UBER-PLUS-STRICT, DEFAULT style).
     An existing catalog is never overwritten.
   - `subscriptions.json` — account -> subscribed filter ids.
+  - `customizations.json` - per-account uploaded customizations JSON payloads (for server sync).
 
 Bundled NeverSink's Indepth Loot Filter 8.20.2 is MIT licensed — see `LICENSE-NeverSink.txt`.
 
@@ -59,7 +60,9 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   Matched only** list filters (the latter uses the cached hovered ground item), and Dup copies a rule
   (including its enabled state) right below it. PROFILES opens named snapshots of all custom rules
   (`customizations.profiles.json` in the mod data folder; save/load/delete task profiles); EXPORT JSON /
-  IMPORT JSON write and read `customizations.export.json` (import merges by filter id). While the panel is open
+  IMPORT JSON write and read `customizations.export.json` (import merges by filter id). The SHARE popup
+  copies/pastes the same JSON through the clipboard and uploads/downloads per-account customizations
+  to/from the server (merges by filter id). While the panel is open
   it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
   overall MATCH or no match plus
   PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`), and counts enabled rules matching

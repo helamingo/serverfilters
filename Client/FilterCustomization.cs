@@ -108,13 +108,27 @@ public sealed class CustomizationStore
 
     public void Save() => WriteFile(_path);
 
+    /// <summary>Serializes all customizations as pretty JSON (file/clipboard/server sync).</summary>
+    public string ExportJson()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("version", 1);
+            WriteFilters(writer, Items);
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
     /// <summary>Writes the current rules to an arbitrary JSON file (backup/share).</summary>
     public void ExportTo(string path) => WriteFile(path);
 
-    /// <summary>Merges filters from a JSON export: imported filter ids replace their local rules.</summary>
-    public int ImportFrom(string path)
+    /// <summary>Merges filters from JSON text: imported filter ids replace their local rules.</summary>
+    public int ImportJson(string json)
     {
-        Dictionary<string, FilterCustomization> loaded = ParseJson(File.ReadAllText(path));
+        Dictionary<string, FilterCustomization> loaded = ParseJson(json);
         int rules = 0;
         foreach (var pair in loaded)
         {
@@ -124,17 +138,14 @@ public sealed class CustomizationStore
         return rules;
     }
 
+    /// <summary>Merges filters from a JSON export: imported filter ids replace their local rules.</summary>
+    public int ImportFrom(string path) => ImportJson(File.ReadAllText(path));
+
     void WriteFile(string path)
     {
+        string json = ExportJson();
         string tmp = path + ".tmp";
-        using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
-        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
-        {
-            writer.WriteStartObject();
-            writer.WriteNumber("version", 1);
-            WriteFilters(writer, Items);
-            writer.WriteEndObject();
-        }
+        File.WriteAllText(tmp, json, new UTF8Encoding(false));
         File.Move(tmp, path, overwrite: true);
     }
 

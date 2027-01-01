@@ -459,6 +459,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         context.TrackDisposable(
             context.Net.OnGameThread<SyncStatus>(OnSyncStatus, ServerFiltersProtocol.MsgSyncStatus));
         context.TrackDisposable(
+            context.Net.OnGameThread<CustomizationsSnapshot>(OnCustomizations,
+                ServerFiltersProtocol.MsgCustomizations));
+        context.TrackDisposable(
             context.Net.OnGameThread<OpenPanel>(_ => OpenPanelFromServer(), ServerFiltersProtocol.MsgOpenPanel));
         context.TrackDisposable(
             context.Net.OnGameThread<CursorState>(OnCursor, ServerFiltersProtocol.MsgCursor));
@@ -594,6 +597,30 @@ public sealed class ServerFiltersClientMod : IClientMod
         _requested.Clear();
         if (!status.Ok) Toast(status.Message, ToastSeverity.Warning);
         else if (!string.IsNullOrWhiteSpace(status.Message)) Toast(status.Message, ToastSeverity.Info);
+    }
+
+    void OnCustomizations(CustomizationsSnapshot snapshot)
+    {
+        if (_unloading) return;
+        if (!string.IsNullOrWhiteSpace(snapshot?.Error))
+        {
+            Toast($"Server customizations: {snapshot.Error}", ToastSeverity.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(snapshot?.Json))
+        {
+            Toast("No customizations saved on the server for this account.", ToastSeverity.Info);
+            return;
+        }
+        try
+        {
+            ApplyImportedCustomizations(snapshot.Json!, "the server");
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException
+            or NotSupportedException)
+        {
+            Toast($"Server download failed: {e.Message}", ToastSeverity.Warning);
+        }
     }
 
     void OnCursor(CursorState state)
@@ -2053,6 +2080,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (PoeButton(ui, "IMPORT JSON", entry.Id + "/import_json", 124f * s, 28f * s))
             ImportCustomizations();
         ui.SameLine(0f, 6f * s);
+        if (PoeButton(ui, "SHARE  v", entry.Id + "/share", 88f * s, 28f * s))
+            ui.OpenPopup("custom_share");
+        ui.SameLine(0f, 6f * s);
         if (PoeButton(ui, "RESET FILTER", entry.Id + "/reset", 128f * s, 28f * s, PoeButtonKind.Danger))
         {
             if (_customizations?.Get(entry.Id) is { } resetCustom)
@@ -2104,6 +2134,34 @@ public sealed class ServerFiltersClientMod : IClientMod
                 profileIndex++;
                 if (acted) break;
             }
+        }
+        ui.EndPopup();
+        ui.BeginPopup("custom_share");
+        ui.TextColored(PoeGold, "SHARE & SERVER SYNC");
+        ui.TextDisabled("Clipboard JSON or per-account server copy (merges by filter id).");
+        if (PoeSmallButton(ui, "Copy JSON", entry.Id + "/copy_json"))
+        {
+            CopyCustomizationsJson();
+            ui.CloseCurrentPopup();
+        }
+        ui.SameLine(0f, 6f * s);
+        if (PoeSmallButton(ui, "Paste JSON", entry.Id + "/paste_json"))
+        {
+            PasteCustomizationsJson();
+            ui.CloseCurrentPopup();
+        }
+        ui.Separator();
+        ui.TextDisabled("Upload/download your local rules for this account.");
+        if (PoeSmallButton(ui, "Upload to server", entry.Id + "/sync_up"))
+        {
+            UploadCustomizationsToServer();
+            ui.CloseCurrentPopup();
+        }
+        ui.SameLine(0f, 6f * s);
+        if (PoeSmallButton(ui, "Download from server", entry.Id + "/sync_down"))
+        {
+            RequestCustomizationsFromServer();
+            ui.CloseCurrentPopup();
         }
         ui.EndPopup();
     }
@@ -2902,6 +2960,57 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
+    void CopyCustomizationsJson()
+    {
+        if (_customizations is null || _ctx is null) return;
+        try
+        {
+            _ctx.Game.Clipboard.SetText(_customizations.ExportJson());
+            Toast("Copied customizations JSON to clipboard.", ToastSeverity.Info);
+        }
+        catch (Exception e)
+        {
+            Toast($"Clipboard copy failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    void PasteCustomizationsJson()
+    {
+        if (_customizations is null || _ctx is null) return;
+        try
+        {
+            string? text = _ctx.Game.Clipboard.GetText();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                Toast("Clipboard has no JSON text.", ToastSeverity.Warning);
+                return;
+            }
+            ApplyImportedCustomizations(text, "clipboard");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+            or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
+        {
+            Toast($"Paste failed: {e.Message}", ToastSeverity.Warning);
+        }
+        catch (Exception e)
+        {
+            Toast($"Clipboard read failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    void UploadCustomizationsToServer()
+    {
+        if (_customizations is null || _ctx is not { } ctx) return;
+        SendToServer(ctx, new SaveCustomizationsRequest(_customizations.ExportJson()),
+            ServerFiltersProtocol.MsgSaveCustomizations);
+    }
+
+    void RequestCustomizationsFromServer()
+    {
+        if (_ctx is not { } ctx) return;
+        SendToServer(ctx, new RequestCustomizations(), ServerFiltersProtocol.MsgRequestCustomizations);
+    }
+
     void ImportCustomizations()
     {
         if (_customizations is null) return;
@@ -2913,20 +3022,26 @@ public sealed class ServerFiltersClientMod : IClientMod
                 Toast("No customizations.export.json found in mod data.", ToastSeverity.Warning);
                 return;
             }
-            string? currentId = _customizingFilterId;
-            if (currentId is not null)
-                PushRuleUndo(currentId, _customizations.GetOrCreate(currentId));
-            int rules = _customizations.ImportFrom(path);
-            SaveCustomizations();
-            CancelRuleEdit();
-            if (currentId is not null) RerenderFilter(currentId);
-            Toast($"Imported {rules} rule(s) from customizations.export.json", ToastSeverity.Info);
+            ApplyImportedCustomizations(File.ReadAllText(path), "customizations.export.json");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
             or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
         {
             Toast($"Import failed: {e.Message}", ToastSeverity.Warning);
         }
+    }
+
+    void ApplyImportedCustomizations(string json, string source)
+    {
+        if (_customizations is null) return;
+        string? currentId = _customizingFilterId;
+        if (currentId is not null)
+            PushRuleUndo(currentId, _customizations.GetOrCreate(currentId));
+        int rules = _customizations.ImportJson(json);
+        SaveCustomizations();
+        CancelRuleEdit();
+        if (currentId is not null) RerenderFilter(currentId);
+        Toast($"Imported {rules} rule(s) from {source}.", ToastSeverity.Info);
     }
 
     void SaveProfile(string name)
