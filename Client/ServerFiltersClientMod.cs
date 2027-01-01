@@ -187,6 +187,11 @@ public sealed class ServerFiltersClientMod : IClientMod
     OverlayFontHandle _titleFont;
     LocalFilterStateStore? _store;
     CustomizationStore? _customizations;
+    readonly Dictionary<string, List<List<UserFilterRule>>> _undoHistory =
+        new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, List<List<UserFilterRule>>> _redoHistory =
+        new(StringComparer.OrdinalIgnoreCase);
+    const int MaxRuleHistory = 50;
     string _dataDirectory = "";
     readonly Dictionary<string, FilterSummary> _catalog = new(StringComparer.OrdinalIgnoreCase);
     readonly List<FilterSummary> _orderedCatalog = [];
@@ -1827,6 +1832,26 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 8f * s);
             if (PoeSmallButton(ui, "Sort A-Z", entry.Id + "/sort_rules"))
                 SortRules(custom, entry.Id);
+            ui.SameLine(0f, 8f * s);
+            if (CanUndoRules(entry.Id))
+            {
+                if (PoeSmallButton(ui, "Undo", entry.Id + "/undo"))
+                {
+                    UndoRules(entry.Id);
+                    return;
+                }
+            }
+            else ui.TextDisabled("Undo");
+            ui.SameLine(0f, 4f * s);
+            if (CanRedoRules(entry.Id))
+            {
+                if (PoeSmallButton(ui, "Redo", entry.Id + "/redo"))
+                {
+                    RedoRules(entry.Id);
+                    return;
+                }
+            }
+            else ui.TextDisabled("Redo");
             if (_ruleSearch.Trim().Length > 0)
             {
                 int matched = 0;
@@ -1869,6 +1894,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 6f * s);
         if (PoeButton(ui, "RESET FILTER", entry.Id + "/reset", 128f * s, 28f * s, PoeButtonKind.Danger))
         {
+            if (_customizations?.Get(entry.Id) is { } resetCustom)
+                PushRuleUndo(entry.Id, resetCustom);
             _customizations?.Items.Remove(entry.Id);
             SaveCustomizations();
             CancelRuleEdit();
@@ -2076,6 +2103,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
         if (chkClicked)
         {
+            PushRuleUndo(entry.Id, custom);
             rule.Enabled = !enabled;
             SaveCustomizations();
             RerenderFilter(entry.Id);
@@ -2088,6 +2116,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         if (deleteClicked)
         {
+            PushRuleUndo(entry.Id, custom);
             custom.Rules.RemoveAt(index);
             SaveCustomizations();
             if (_editingRuleIndex == index) CancelRuleEdit();
@@ -2288,6 +2317,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             else if (_customizations?.Get(entry.Id) is { } target
                 && index >= 0 && index < target.Rules.Count)
             {
+                PushRuleUndo(entry.Id, target);
                 target.Rules[index].Text = BuildQuickRuleText(rarityCondition);
                 CommitRuleEdit(entry.Id);
             }
@@ -2326,6 +2356,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             else if (_customizations?.Get(entry.Id) is { } target
                 && index >= 0 && index < target.Rules.Count)
             {
+                PushRuleUndo(entry.Id, target);
                 target.Rules[index].Text = text;
                 CommitRuleEdit(entry.Id);
             }
@@ -2373,11 +2404,10 @@ public sealed class ServerFiltersClientMod : IClientMod
                 else
                 {
                     FilterCustomization target = _customizations!.GetOrCreate(entry.Id);
-                    target.Rules.Add(new UserFilterRule { Text = text, Enabled = true });
-                    SaveCustomizations();
+                    AddRule(target, entry.Id, target.Rules.Count,
+                        new UserFilterRule { Text = text, Enabled = true });
                     _ruleDraft = "";
                     _ruleDraftNeedsSync = true;
-                    RerenderFilter(entry.Id);
                 }
             }
             ui.SameLine(0f, 8f * s);
@@ -2390,10 +2420,87 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PopId();
     }
 
+    static List<UserFilterRule> CloneRules(FilterCustomization custom) =>
+        [.. custom.Rules.Select(r => new UserFilterRule { Text = r.Text, Enabled = r.Enabled })];
+
+    static void RestoreRules(FilterCustomization custom, List<UserFilterRule> snapshot)
+    {
+        custom.Rules.Clear();
+        foreach (UserFilterRule rule in snapshot)
+            custom.Rules.Add(new UserFilterRule { Text = rule.Text, Enabled = rule.Enabled });
+    }
+
+    static void PushRuleHistory(Dictionary<string, List<List<UserFilterRule>>> history, string filterId,
+        List<UserFilterRule> snapshot)
+    {
+        if (!history.TryGetValue(filterId, out List<List<UserFilterRule>>? stack))
+            history[filterId] = stack = [];
+        stack.Add(snapshot);
+        if (stack.Count > MaxRuleHistory) stack.RemoveAt(0);
+    }
+
+    static bool PopRuleHistory(Dictionary<string, List<List<UserFilterRule>>> history, string filterId,
+        out List<UserFilterRule> snapshot)
+    {
+        if (history.TryGetValue(filterId, out List<List<UserFilterRule>>? stack) && stack.Count > 0)
+        {
+            snapshot = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
+            return true;
+        }
+        snapshot = [];
+        return false;
+    }
+
+    void PushRuleUndo(string filterId, FilterCustomization custom)
+    {
+        PushRuleHistory(_undoHistory, filterId, CloneRules(custom));
+        _redoHistory.Remove(filterId);
+    }
+
+    bool CanUndoRules(string filterId) =>
+        _undoHistory.TryGetValue(filterId, out List<List<UserFilterRule>>? stack) && stack.Count > 0;
+
+    bool CanRedoRules(string filterId) =>
+        _redoHistory.TryGetValue(filterId, out List<List<UserFilterRule>>? stack) && stack.Count > 0;
+
+    void UndoRules(string filterId)
+    {
+        if (_customizations is null) return;
+        if (!PopRuleHistory(_undoHistory, filterId, out List<UserFilterRule> snapshot)) return;
+        FilterCustomization custom = _customizations.GetOrCreate(filterId);
+        PushRuleHistory(_redoHistory, filterId, CloneRules(custom));
+        RestoreRules(custom, snapshot);
+        CancelRuleEdit();
+        SaveCustomizations();
+        RerenderFilter(filterId);
+    }
+
+    void RedoRules(string filterId)
+    {
+        if (_customizations is null) return;
+        if (!PopRuleHistory(_redoHistory, filterId, out List<UserFilterRule> snapshot)) return;
+        FilterCustomization custom = _customizations.GetOrCreate(filterId);
+        PushRuleHistory(_undoHistory, filterId, CloneRules(custom));
+        RestoreRules(custom, snapshot);
+        CancelRuleEdit();
+        SaveCustomizations();
+        RerenderFilter(filterId);
+    }
+
+    void AddRule(FilterCustomization custom, string filterId, int index, UserFilterRule rule)
+    {
+        PushRuleUndo(filterId, custom);
+        custom.Rules.Insert(Math.Clamp(index, 0, custom.Rules.Count), rule);
+        SaveCustomizations();
+        RerenderFilter(filterId);
+    }
+
     void MoveRule(FilterCustomization custom, string filterId, int index, int delta)
     {
         int target = index + delta;
         if (target < 0 || target >= custom.Rules.Count) return;
+        PushRuleUndo(filterId, custom);
         (custom.Rules[index], custom.Rules[target]) = (custom.Rules[target], custom.Rules[index]);
         if (_editingRuleIndex == index) _editingRuleIndex = target;
         else if (_editingRuleIndex == target) _editingRuleIndex = index;
@@ -2411,6 +2518,8 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DuplicateRule(FilterCustomization custom, string filterId, int index)
     {
+        if (index < 0 || index >= custom.Rules.Count) return;
+        PushRuleUndo(filterId, custom);
         if (DuplicateRuleAt(custom, index) < 0) return;
         if (_editingRuleIndex > index) _editingRuleIndex++;
         SaveCustomizations();
@@ -2431,7 +2540,9 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void SetAllRulesEnabled(FilterCustomization custom, string filterId, bool enabled)
     {
-        if (!SetAllRulesEnabledIn(custom, enabled)) return;
+        if (custom.Rules.Count == 0 || custom.Rules.All(r => r.Enabled == enabled)) return;
+        PushRuleUndo(filterId, custom);
+        SetAllRulesEnabledIn(custom, enabled);
         SaveCustomizations();
         RerenderFilter(filterId);
     }
@@ -2450,6 +2561,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     void SortRules(FilterCustomization custom, string filterId)
     {
         if (custom.Rules.Count < 2) return;
+        PushRuleUndo(filterId, custom);
         SortRulesInPlace(custom);
         CancelRuleEdit();
         SaveCustomizations();
@@ -2483,10 +2595,13 @@ public sealed class ServerFiltersClientMod : IClientMod
                 Toast("No customizations.export.json found in mod data.", ToastSeverity.Warning);
                 return;
             }
+            string? currentId = _customizingFilterId;
+            if (currentId is not null)
+                PushRuleUndo(currentId, _customizations.GetOrCreate(currentId));
             int rules = _customizations.ImportFrom(path);
             SaveCustomizations();
             CancelRuleEdit();
-            if (_customizingFilterId is { } id) RerenderFilter(id);
+            if (currentId is not null) RerenderFilter(currentId);
             Toast($"Imported {rules} rule(s) from customizations.export.json", ToastSeverity.Info);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
@@ -3853,10 +3968,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             else
             {
                 FilterCustomization target = _customizations!.GetOrCreate(entry.Id);
-                string ruleText = BuildQuickRuleText(rarityCondition);
-                target.Rules.Insert(0, new UserFilterRule { Text = ruleText, Enabled = true });
-                SaveCustomizations();
-                RerenderFilter(entry.Id);
+                AddRule(target, entry.Id, 0,
+                    new UserFilterRule { Text = BuildQuickRuleText(rarityCondition), Enabled = true });
             }
         }
     }

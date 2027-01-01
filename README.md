@@ -43,7 +43,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   count). Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
   **Sockets**, **State** and **Style** (active Item/Sockets/State/Style values are marked with `*`), and the
   Edit/Up/Down/Dup/Delete row actions use the same game button art as the rest of the panel; the rules
-  header has Enable all / Disable all buttons, a rule search with Clear/Sort A-Z, and Dup copies a rule
+  header has Enable all / Disable all buttons, a rule search with Clear/Sort A-Z, Undo/Redo (up to 50 rule
+  states per filter, covering add/delete/edit/move/duplicate/enable/sort/reset/import), and Dup copies a rule
   (including its enabled state) right below it. EXPORT JSON / IMPORT JSON write and read
   `customizations.export.json` in the mod data folder (import merges by filter id). While the panel is open
   it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
