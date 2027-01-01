@@ -1907,8 +1907,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
-    internal static bool FilterMatchesSearch(FilterSummary entry, string query) =>
-        MenuTextMatches(entry.Id + " " + entry.Name + " " + entry.Description, query);
+    internal static bool FilterMatchesSearch(FilterSummary entry, string query)
+    {
+        string tags = entry.Tags is { Count: > 0 } ? string.Join(" ", entry.Tags) : "";
+        return MenuTextMatches(entry.Id + " " + entry.Name + " " + entry.Description + " " + tags, query);
+    }
 
     internal static bool FilterVisibleInList(FilterSummary entry, bool subscribed, string query,
         bool onlySubscribed) =>
@@ -1961,6 +1964,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         if (description.Length > 0)
             ui.TextDisabled(description);
+        if (entry.Tags is { Count: > 0 } tags)
+            ui.TextColored(PoeGoldDim, "Tags: " + TruncateDisplay(string.Join(", ", tags), 100));
 
         string filterKey = entry.Id + "/";
         if (PoeButton(ui, subscribed ? "UNSUBSCRIBE" : "SUBSCRIBE", filterKey + "follow",
@@ -2114,8 +2119,20 @@ public sealed class ServerFiltersClientMod : IClientMod
                     entry.Id + "/filter_type",
                     _ruleTypeFilter == 0 ? PoeButtonKind.Neutral : PoeButtonKind.Primary))
                 _ruleTypeFilter = (_ruleTypeFilter + 1) % RuleTypeFilterLabels.Length;
-            bool hasListFilter = _ruleSearch.Trim().Length > 0 || _onlyEnabledRules || onlyMatchedActive
-                || _ruleTypeFilter != 0;
+            bool hasListFilter = HasActiveRuleListFilters(_ruleSearch, _onlyEnabledRules,
+                onlyMatchedActive, _ruleTypeFilter);
+            if (hasListFilter)
+            {
+                ui.SameLine(0f, 4f * s);
+                if (PoeSmallButton(ui, "Reset filters", entry.Id + "/filters_reset"))
+                {
+                    _ruleSearch = "";
+                    _onlyEnabledRules = false;
+                    _onlyMatchingRules = false;
+                    _ruleTypeFilter = 0;
+                    return;
+                }
+            }
             if (hasListFilter)
             {
                 int matched = 0;
@@ -2811,6 +2828,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 8f * s);
         if (PoeButton(ui, "COPY RULE", key + "copy_rule", 92f * s, 28f * s))
             CopyQuickRuleText();
+        ui.SameLine(0f, 8f * s);
+        if (PoeButton(ui, "CLEAR FIELDS", key + "clear_fields", 108f * s, 28f * s))
+        {
+            ResetQuickBuilder();
+            Toast("Cleared quick rule fields.", ToastSeverity.Info);
+        }
     }
 
     void DrawRawRuleEditor(IOverlayDraw ui, FilterSummary entry, int index, float s)
@@ -3125,6 +3148,10 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     internal static bool RuleMatchesTypeFilter(bool isQuick, int mode) =>
         mode == 0 || (mode == 1 && isQuick) || (mode == 2 && !isQuick);
+
+    internal static bool HasActiveRuleListFilters(string query, bool onlyEnabled, bool onlyMatching,
+        int typeFilter) =>
+        query.Trim().Length > 0 || onlyEnabled || onlyMatching || typeFilter != 0;
 
     static void SortRulesInPlace(FilterCustomization custom) =>
         SortRulesInPlace(custom, RuleSortMode.NameAscending);

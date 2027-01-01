@@ -11,7 +11,8 @@ files. Server updates are picked up on the next sync and the active filter is re
 - Server data lives in `data/mods/serverfilters/`:
   - `catalog/catalog.json` and `catalog/*.filter` — published filters; on first load (when `catalog.json` is
     missing) the server seeds the bundled NeverSink 8.20.2 presets (0-SOFT … 6-UBER-PLUS-STRICT, DEFAULT style).
-    An existing catalog is never overwritten.
+    Optional `tags` arrays per filter are normalized (up to 12 tags, 32 chars) and shown/searched in the
+    client filter list. An existing catalog is never overwritten.
   - `subscriptions.json` — account -> subscribed filter ids.
   - `customizations.json` - per-account uploaded customizations JSON payloads (for server sync).
   - `presets.json` - optional shared quick-rule templates: `{ "presets": [ { "name": "...",
@@ -65,7 +66,7 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   Edit/Test/Up/Down/Dup/Copy/Delete row actions use the same game button art as the rest of the panel; dragging a
   rule preview vertically reorders it; the rules
   header has Enable all / Disable all buttons, a rule search with Clear and Sort (A-Z / Z-A / Enabled
-  first), Type: All / Quick / Raw filter, Undo/Redo (up to 50 rule
+  first), Type: All / Quick / Raw filter, Reset filters, Undo/Redo (up to 50 rule
   states per filter, covering add/delete/edit/move/duplicate/enable/sort/reset/import), **Enabled only /
   Matched only** list filters (the latter uses the cached hovered ground item), Dup copies a rule
   (including its enabled state) right below it, and Copy puts its text on the clipboard. PROFILES opens named
@@ -137,8 +138,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   quick builder's Templates menu fills ready-made presets (6-link / RGB / T1 life / T1 life + two resists /
   ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets, enchanted helmets, hide
   normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels, 4-white-socket body armour, T1 life + 2+
-  resists body armour, 90%+ defence body armour; searchable list); edit the filled fields and press Add Quick
-  Rule.
+  resists body armour, 90%+ defence body armour; searchable list); edit the filled fields and press Add
+  Quick Rule (CLEAR FIELDS resets the builder).
   **SERVER PRESETS** in the same menu lists shared quick rules pushed by the server (`presets.json`);
   **MY TEMPLATES** saves the current quick builder fields under a name (`quick_templates.json` in
   the mod data folder), with Load, Copy, Rename (uses the name field) and Delete actions.

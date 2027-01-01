@@ -514,6 +514,17 @@ Assert(FS(catalogEntry, ""), "empty filter search matches");
 Assert(FS(catalogEntry, "regular") && FS(catalogEntry, "neversink soft")
     && FS(catalogEntry, "neversink-1"), "filter search matches id/name/description tokens");
 Assert(!FS(catalogEntry, "strict"), "filter search rejects absent tokens");
+var taggedEntry = new FilterSummary("tagged", "Tagged Filter", "desc", "1", "sha", 10,
+    ["maps", "strict"]);
+Assert(FS(taggedEntry, "maps") && FS(taggedEntry, "STRICT") && FS(taggedEntry, "tagged maps"),
+    "filter search matches catalog tags");
+Assert(!FS(taggedEntry, "cards"), "filter search rejects absent tags");
+List<string> normalizedTags = FilterCatalog.NormalizeTags(
+    [" maps ", "maps", "", "strict", "verylongtagname_verylongtagname_x", "fast"]);
+Assert(normalizedTags.SequenceEqual(["maps", "strict", "fast"]),
+    "FilterCatalog.NormalizeTags trims, dedupes and drops invalid tags");
+var manyTags = Enumerable.Range(0, 20).Select(i => "tag" + i).ToList();
+Assert(FilterCatalog.NormalizeTags(manyTags).Count == 12, "FilterCatalog.NormalizeTags caps at 12");
 MethodInfo filterVisible = t.GetMethod("FilterVisibleInList", Static)!;
 bool FV(FilterSummary entry, bool subscribed, string query, bool onlySubscribed) =>
     (bool)filterVisible.Invoke(null, [entry, subscribed, query, onlySubscribed])!;
@@ -555,6 +566,14 @@ bool RTF(bool quick, int mode) => (bool)ruleTypeFilter.Invoke(null, [quick, mode
 Assert(RTF(true, 0) && RTF(false, 0), "type filter all keeps quick and raw rules");
 Assert(RTF(true, 1) && !RTF(false, 1), "type filter quick keeps only quick rules");
 Assert(!RTF(true, 2) && RTF(false, 2), "type filter raw keeps only raw rules");
+MethodInfo activeFilters = t.GetMethod("HasActiveRuleListFilters", Static)!;
+bool AF(string query, bool enabled, bool matching, int type) =>
+    (bool)activeFilters.Invoke(null, [query, enabled, matching, type])!;
+Assert(!AF("", false, false, 0) && !AF("   ", false, false, 0),
+    "no active rule list filters when defaults");
+Assert(AF("maps", false, false, 0) && AF("", true, false, 0)
+    && AF("", false, true, 0) && AF("", false, false, 2),
+    "active rule list filter detects each dimension");
 var sortable = new FilterCustomization();
 sortable.Rules.Add(new UserFilterRule { Text = "Zeta", Enabled = false });
 sortable.Rules.Add(new UserFilterRule { Text = "alpha", Enabled = true });
@@ -1419,6 +1438,23 @@ Assert(backupReload.ImportFrom(backupPath) == 1
     "customizations backup restores rules");
 Set("_customizations", null);
 Set("_dataDirectory", "");
+
+// Quick builder Clear fields resets every field including new socket/state/extra ranges.
+ResetQuick();
+Set("_quickSocketColors", "WWWW");
+Set("_quickSpecialMask", 3);
+Set("_quickSocketGroup", "RGB");
+((int[])Get("_quickExtraMin")!)[5] = 90;
+((System.Collections.IList)Get("_quickMods")!).Add(Activator.CreateInstance(
+    t.GetNestedType("QuickModCondition", BindingFlags.NonPublic)!,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { 0, 1, 2 }, null)!);
+t.GetMethod("ResetQuickBuilder", Instance)!.Invoke(mod, null);
+Assert((string)Get("_quickSocketColors")! == "" && (string)Get("_quickSocketGroup")! == ""
+    && (int)Get("_quickSpecialMask")! == 0 && (ulong)Get("_quickClassMask")! == 0
+    && ((int[])Get("_quickExtraMin")!).All(v => v == 0)
+    && ((System.Collections.IList)Get("_quickMods")!).Count == 0,
+    "ResetQuickBuilder clears sockets, states, extra ranges and mods");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 

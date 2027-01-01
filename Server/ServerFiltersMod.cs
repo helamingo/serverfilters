@@ -170,7 +170,7 @@ public sealed class ServerFiltersMod : IMod
         try
         {
             List<FilterSummary> summaries = _catalog.LoadAll()
-                .Select(e => new FilterSummary(e.Id, e.Name, e.Description, e.Version, e.Sha256, e.Size))
+                .Select(e => new FilterSummary(e.Id, e.Name, e.Description, e.Version, e.Sha256, e.Size, e.Tags))
                 .ToList();
             await _bridge.SendAsync(player, new CatalogSnapshot(summaries), ServerFiltersProtocol.MsgCatalog);
             await _bridge.SendAsync(

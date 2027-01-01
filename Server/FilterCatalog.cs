@@ -14,7 +14,8 @@ public sealed record FilterEntry(
     string FileName,
     string Sha256,
     int Size,
-    string Content);
+    string Content,
+    List<string> Tags);
 
 /// <summary>
 /// Reads the server's filter catalog from <c>data/mods/serverfilters/catalog/</c> (catalog.json + *.filter).
@@ -69,6 +70,22 @@ public sealed class FilterCatalog
         public string? Description { get; set; }
         public string? Version { get; set; }
         public string? File { get; set; }
+        public List<string>? Tags { get; set; }
+    }
+
+    public static List<string> NormalizeTags(IEnumerable<string?>? tags)
+    {
+        var result = new List<string>();
+        if (tags is null) return result;
+        foreach (string? raw in tags)
+        {
+            string tag = (raw ?? "").Trim();
+            if (tag.Length == 0 || tag.Length > 32) continue;
+            if (result.Contains(tag, StringComparer.OrdinalIgnoreCase)) continue;
+            result.Add(tag);
+            if (result.Count >= 12) break;
+        }
+        return result;
     }
 
     /// <summary>
@@ -207,7 +224,7 @@ public sealed class FilterCatalog
                 string version = string.IsNullOrWhiteSpace(item.Version) ? "1" : item.Version!.Trim();
                 result.Add(new FilterEntry(
                     id, name, item.Description?.Trim() ?? "", version, file,
-                    cached.Sha256, cached.Size, cached.Content));
+                    cached.Sha256, cached.Size, cached.Content, NormalizeTags(item.Tags)));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

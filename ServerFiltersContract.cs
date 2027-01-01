@@ -60,7 +60,8 @@ public sealed record FilterSummary(
     string Description,
     string Version,
     string Sha256,
-    int Size);
+    int Size,
+    List<string>? Tags = null);
 
 public sealed record CatalogSnapshot(List<FilterSummary> Filters);
 
