@@ -23,7 +23,9 @@ recent base picks, mod-picker per-class name counts and class-availability toggl
 templates and snippets, clipboard rule text COPY/PASTE, searchable template/snippet menus, first matching
 enabled rule in the hover summary, rule profile Copy/Rename, available-filter search, cross-field Quick
 Rule socket/count validation, shared server quick presets (`presets.json` + SERVER PRESETS section), rule
-sort modes (A-Z / Z-A / Enabled first) and per-row Copy to clipboard.
+sort modes (A-Z / Z-A / Enabled first) and per-row Copy to clipboard, quick template Copy/Rename, mod picker
+abbreviation aliases (`ms`/`movespeed`, `ias`, `fcr`, `dot`, `allres`), server `/filter info` and `/filter presets`
+chat commands.
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
@@ -111,8 +113,8 @@ Limits to keep in mind:
   T1 life + two resists / ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets,
   enchanted helmets, hide normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels, 4-white-socket
   body armour, T1 life + 2+ resists body armour and 90%+ defence body armour; searchable list. User-defined
-  templates in the same menu save the current builder fields into `quick_templates.json` (Load/Delete, case-
-  insensitive names). Still open: "2+ good explicits" (engine support), league-start leveling filters.
+  templates in the same menu save the current builder fields into `quick_templates.json` (Load/Copy/Rename/
+  Delete, case-insensitive names). Still open: "2+ good explicits" (engine support), league-start leveling filters.
 
 ## Rule management and UI
 
@@ -140,7 +142,8 @@ Limits to keep in mind:
   blighted maps, 60+ memory strands, 2 corrupted mods; searchable list), plus COPY TEXT / PASTE TEXT in raw
   editors and COPY RULE in the quick builder/editor (clipboard).
 - Picker improvements done: multi-word search and aliases for classes (`1h`, `2h`, `armor`/`armour`) and mod
-  groups (`hp`, `es`, multi-word AND), multi-word base search, hover tooltips explaining base-scoped groups
+  groups (`hp`, `es`, `ms`/`movespeed`, `ias`, `fcr`, `dot`, `allres`, multi-word AND), multi-word base search,
+  hover tooltips explaining base-scoped groups
   and omitted shared names, Favorites and Recent group sections (right-click toggles favourite, MRU list
   capped at 8, persisted in `picker_prefs.json`), per-class/tier `(N)` name counts and Available for class
   filter; Pick base also keeps recent base picks in `picker_prefs.json`.

@@ -13,7 +13,8 @@ namespace LocalExile.Mods.ServerFilters;
 public sealed class ServerFiltersMod : IMod
 {
     const string FilterUsage =
-        "/filter follow <id|name> | unfollow <id|name> | list | sync | ui  (server-hosted filters)";
+        "/filter follow <id|name> | unfollow <id|name> | list | info <id|name> | presets | sync | ui"
+        + "  (server-hosted filters)";
     const string FiltersUsage = "/filters  (list server filters and your subscriptions)";
 
     IModContext _mod = null!;
@@ -336,6 +337,35 @@ public sealed class ServerFiltersMod : IMod
         await Tell(player, "Use /filter follow <id|name> or /filter unfollow <id|name>.");
     }
 
+    async Task ShowFilterInfoAsync(Player player, string query)
+    {
+        FilterEntry? entry = _catalog.Find(query);
+        if (entry is null)
+        {
+            await Tell(player, $"No server filter matches '{query}'. Use /filters to list them.");
+            return;
+        }
+        await Tell(player, $"{entry.Id} - {entry.Name} v{entry.Version}");
+        if (entry.Description.Length > 0) await Tell(player, entry.Description);
+        int rules = FilterCatalog.CountRules(entry.Content);
+        string sha = entry.Sha256.Length > 12 ? entry.Sha256[..12] : entry.Sha256;
+        await Tell(player, $"file: {entry.FileName}; size: {entry.Size} bytes; rules: {rules}; sha256: {sha}");
+    }
+
+    async Task ListPresetsAsync(Player player)
+    {
+        List<QuickPreset> presets = _presets.LoadAll();
+        if (presets.Count == 0)
+        {
+            await Tell(player, "No shared quick presets are published.");
+            return;
+        }
+        await Tell(player, $"Shared quick presets ({presets.Count}):");
+        foreach (QuickPreset preset in presets)
+            await Tell(player, $"- {preset.Name}");
+        await Tell(player, "Open the client panel Templates menu to apply a preset.");
+    }
+
     async Task FollowAsync(Player player, string? query, bool viaBridge)
     {
         FilterEntry? entry = _catalog.Find(query);
@@ -426,6 +456,14 @@ public sealed class ServerFiltersMod : IMod
             case "list":
             case "ls":
                 await ListFiltersAsync(player);
+                break;
+            case "info":
+            case "show":
+                if (query.Length == 0) { await Tell(player, "Usage: /filter info <id|name>"); return; }
+                await ShowFilterInfoAsync(player, query);
+                break;
+            case "presets":
+                await ListPresetsAsync(player);
                 break;
             case "sync":
             case "update":

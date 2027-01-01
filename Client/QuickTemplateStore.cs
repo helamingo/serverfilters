@@ -66,6 +66,38 @@ public sealed class QuickTemplateStore
         return true;
     }
 
+    public void Rename(string oldName, string newName)
+    {
+        oldName = oldName.Trim();
+        newName = newName.Trim();
+        if (newName.Length == 0) throw new ArgumentException("Template name is empty.", nameof(newName));
+        if (newName.Length > MaxNameLength)
+            throw new ArgumentException($"Template name is longer than {MaxNameLength} characters.",
+                nameof(newName));
+        if (!_templates.TryGetValue(oldName, out string? text))
+            throw new KeyNotFoundException($"Template '{oldName}' was not found.");
+        if (!string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)
+            && _templates.ContainsKey(newName))
+            throw new InvalidOperationException($"Template '{newName}' already exists.");
+        _templates.Remove(oldName);
+        _templates[newName] = text;
+        SaveFile();
+    }
+
+    public string Duplicate(string name)
+    {
+        name = name.Trim();
+        if (!_templates.TryGetValue(name, out string? text))
+            throw new KeyNotFoundException($"Template '{name}' was not found.");
+        string candidate = name + " (copy)";
+        int counter = 2;
+        while (_templates.ContainsKey(candidate))
+            candidate = $"{name} (copy {counter++})";
+        _templates[candidate] = text;
+        SaveFile();
+        return candidate;
+    }
+
     void SaveFile()
     {
         string tmp = _path + ".tmp";

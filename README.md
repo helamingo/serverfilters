@@ -33,6 +33,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
 - `/filters` — list server filters and your subscriptions.
 - `/filter follow <id|name>` — subscribe to a filter.
 - `/filter unfollow <id|name>` — unsubscribe.
+- `/filter info <id|name>` - show filter metadata, size, sha256 prefix and rule count.
+- `/filter presets` - list shared quick presets published in `presets.json`.
 - `/filter sync` — ask the server to push the catalog and subscription state again.
 - `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters,
   subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
@@ -96,7 +98,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   and small typos such as `astrla` or `hubrs` match too; a Recent section shows the last 8 picked bases,
   persisted in `picker_prefs.json`). Each mod condition opens
   a searchable, alphabetically sorted picker; queries match all typed words and aliases (`hp`, `es`, `1h`,
-  `2h`, `armor`/`armour`), rows show `(N)` mod-name counts for the selected class/tier and an **Available for
+  `2h`, `armor`/`armour`, `ms`/`movespeed`, `ias`, `fcr`, `dot`, `allres`), rows show `(N)` mod-name counts for the
+  selected class/tier and an **Available for
   class** toggle hides empty groups; right-click a group to add/remove a favourite, Favorites and Recent sections sit
   above the list and are persisted in `picker_prefs.json`; hover tooltips explain base-scoped groups and
   omitted shared names; it offers, besides every Mod Finder stat group,
@@ -131,7 +134,7 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   Rule.
   **SERVER PRESETS** in the same menu lists shared quick rules pushed by the server (`presets.json`);
   **MY TEMPLATES** saves the current quick builder fields under a name (`quick_templates.json` in
-  the mod data folder), with Load and Delete actions.
+  the mod data folder), with Load, Copy, Rename (uses the name field) and Delete actions.
   Buttons, the rule checkbox, chips, the panel frame/title bar, the active game cursor art and Fontin fonts are
   loaded from the player's client at runtime (nothing is shipped with the mod; 4K sprite sheets are used on
   high-resolution displays when available). The cursor follows the Cursor microtransaction equipped in the

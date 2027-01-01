@@ -68,6 +68,24 @@ sealed partial class ExplicitModTable
                 if (group != 2) return false;
                 continue;
             }
+            int aliasGroup = token.ToLowerInvariant() switch
+            {
+                "ms" or "movespeed" => 9,
+                "ias" => 15,
+                "fcr" => 16,
+                "dot" => 27,
+                _ => -1,
+            };
+            if (aliasGroup >= 0)
+            {
+                if (group != aliasGroup) return false;
+                continue;
+            }
+            if (token.Equals("allres", StringComparison.OrdinalIgnoreCase))
+            {
+                if (group != 10 && group != ElementalResistanceGroup) return false;
+                continue;
+            }
             if (!label.Contains(token, StringComparison.OrdinalIgnoreCase)) return false;
         }
         return true;

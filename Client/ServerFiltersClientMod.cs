@@ -3572,6 +3572,42 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
+    bool DuplicateQuickTemplate(string name)
+    {
+        if (_quickTemplates is null) return false;
+        try
+        {
+            string copy = _quickTemplates.Duplicate(name);
+            _quickTemplateName = "";
+            Toast($"Copied template '{name}' to '{copy}'.", ToastSeverity.Info);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+            or KeyNotFoundException or InvalidOperationException)
+        {
+            Toast($"Template copy failed: {e.Message}", ToastSeverity.Warning);
+            return false;
+        }
+    }
+
+    bool RenameQuickTemplate(string oldName, string newName)
+    {
+        if (_quickTemplates is null) return false;
+        try
+        {
+            _quickTemplates.Rename(oldName, newName);
+            _quickTemplateName = "";
+            Toast($"Renamed template '{oldName}' to '{newName.Trim()}'.", ToastSeverity.Info);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+            or KeyNotFoundException or InvalidOperationException or ArgumentException)
+        {
+            Toast($"Template rename failed: {e.Message}", ToastSeverity.Warning);
+            return false;
+        }
+    }
+
     void ApplyRawSnippet(int index)
     {
         if (index < 0 || index >= RawRuleSnippets.Length) return;
@@ -5339,13 +5375,23 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (!MenuTextMatches(templateName, _templateSearch)) continue;
                 templateShown++;
                 ui.PushId(templateIndex);
-                if (ui.Selectable(TruncateDisplay(templateName, 32)))
+                if (ui.Selectable(TruncateDisplay(templateName, 26)))
                 {
                     if (_quickTemplates.Get(templateName) is { } templateText)
                         ApplyQuickTemplateText(templateText);
                     ui.CloseCurrentPopup();
                 }
-                ui.SameLine(0f, 6f * s);
+                ui.SameLine(0f, 4f * s);
+                if (PoeSmallButton(ui, "Copy", key + "tpl_copy"))
+                {
+                    if (DuplicateQuickTemplate(templateName)) { ui.PopId(); break; }
+                }
+                ui.SameLine(0f, 2f * s);
+                if (PoeSmallButton(ui, "Rename", key + "tpl_rename"))
+                {
+                    if (RenameQuickTemplate(templateName, _quickTemplateName)) { ui.PopId(); break; }
+                }
+                ui.SameLine(0f, 2f * s);
                 if (PoeSmallButton(ui, "Delete", key + "tpl_del", PoeButtonKind.Danger))
                 {
                     DeleteQuickTemplate(templateName);

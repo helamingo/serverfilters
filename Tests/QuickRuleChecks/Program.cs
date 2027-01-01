@@ -497,6 +497,15 @@ bool MG(int g, string q) => (bool)matchesGroup.Invoke(null, [g, q])!;
 Assert(MG(0, "hp") && MG(2, "es"), "group search hp/es aliases");
 Assert(MG(1, "life recovery") && !MG(0, "life recovery"), "group search multi-word AND");
 Assert(MG(10, "res") && MG(45, "elemental resistance any"), "group search res/word tokens");
+Assert(MG(9, "ms") && MG(9, "movespeed") && !MG(0, "ms"), "group aliases ms/movespeed");
+Assert(MG(15, "ias") && !MG(16, "ias"), "group alias ias");
+Assert(MG(16, "fcr") && !MG(15, "fcr"), "group alias fcr");
+Assert(MG(27, "dot"), "group alias dot");
+Assert(MG(10, "allres") && MG(45, "allres") && !MG(0, "allres"), "group alias allres");
+Assert(FilterCatalog.CountRules("# comment Show\nShow # one\n  Hide\nMinimal\n\nShow\nRarity Rare") == 4,
+    "FilterCatalog.CountRules counts Show/Hide/Minimal actions");
+Assert(FilterCatalog.CountRules("") == 0 && FilterCatalog.CountRules("# only comment") == 0,
+    "FilterCatalog.CountRules ignores empty/comment content");
 var catalogEntry = new FilterSummary("neversink-1", "NeverSink 1 Regular", "Standard soft filter",
     "8.20.2", "sha", 123);
 MethodInfo filterSearch = t.GetMethod("FilterMatchesSearch", Static)!;
@@ -772,6 +781,30 @@ saveTemplate.Invoke(mod, ["Saved via builder"]);
 string savedViaBuilder = Build();
 Assert(templateAfterDelete.Get("Saved via builder") == savedViaBuilder,
     "SaveQuickTemplate stores the current builder rule text");
+string tplOpsDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-quick-templates-ops");
+if (Directory.Exists(tplOpsDir)) Directory.Delete(tplOpsDir, true);
+var tplOps = new QuickTemplateStore(tplOpsDir);
+tplOps.Save("One", "Show\n    Class \"Maps\"");
+string tplCopyOne = tplOps.Duplicate("One");
+string tplCopyTwo = tplOps.Duplicate("One");
+Assert(tplCopyOne == "One (copy)" && tplCopyTwo == "One (copy 2)"
+    && tplOps.Get(tplCopyOne) == tplOps.Get("One"),
+    "QuickTemplateStore duplicate creates independent unique names");
+tplOps.Rename("One", "Maps");
+Assert(tplOps.Names.Contains("Maps") && !tplOps.Names.Contains("One"), "QuickTemplateStore renames template");
+var tplOpsReload = new QuickTemplateStore(tplOpsDir);
+tplOpsReload.Load();
+Assert(tplOpsReload.Get("Maps") == tplOps.Get("Maps") && tplOpsReload.Names.Count == 3,
+    "renamed/duplicated quick templates persist");
+bool tplRenameExistsThrew = false;
+try { tplOps.Rename("Maps", "One (copy)"); } catch (InvalidOperationException) { tplRenameExistsThrew = true; }
+Assert(tplRenameExistsThrew, "QuickTemplateStore rename rejects existing target");
+bool tplRenameMissingThrew = false;
+try { tplOps.Rename("missing", "Other"); } catch (KeyNotFoundException) { tplRenameMissingThrew = true; }
+Assert(tplRenameMissingThrew, "QuickTemplateStore rename rejects missing source");
+bool tplRenameEmptyThrew = false;
+try { tplOps.Rename("Maps", "   "); } catch (ArgumentException) { tplRenameEmptyThrew = true; }
+Assert(tplRenameEmptyThrew, "QuickTemplateStore rename rejects empty target");
 
 // Hover evaluation logic with a fake filter service (per-condition + all-rules helper).
 var fakeFilter = new FakeFilterService();

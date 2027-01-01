@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -218,6 +218,26 @@ public sealed class FilterCatalog
         foreach (string cachedPath in _cache.Keys)
             if (!seenPaths.Contains(cachedPath)) _cache.TryRemove(cachedPath, out _);
         return result;
+    }
+
+    /// <summary>Counts top-level Show/Hide/Minimal rule actions (comments ignored).</summary>
+    public static int CountRules(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content)) return 0;
+        int count = 0;
+        foreach (string raw in content.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            string line = raw.TrimStart();
+            if (line.Length == 0 || line[0] == '#') continue;
+            int end = 0;
+            while (end < line.Length && !char.IsWhiteSpace(line[end])) end++;
+            string word = line[..end];
+            if (word.Equals("Show", StringComparison.OrdinalIgnoreCase)
+                || word.Equals("Hide", StringComparison.OrdinalIgnoreCase)
+                || word.Equals("Minimal", StringComparison.OrdinalIgnoreCase))
+                count++;
+        }
+        return count;
     }
 
     /// <summary>Finds a filter by id or display name (case-insensitive).</summary>
