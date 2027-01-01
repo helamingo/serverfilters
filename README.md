@@ -65,7 +65,7 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   Edit/Test/Up/Down/Dup/Copy/Delete row actions use the same game button art as the rest of the panel; dragging a
   rule preview vertically reorders it; the rules
   header has Enable all / Disable all buttons, a rule search with Clear and Sort (A-Z / Z-A / Enabled
-  first), Undo/Redo (up to 50 rule
+  first), Type: All / Quick / Raw filter, Undo/Redo (up to 50 rule
   states per filter, covering add/delete/edit/move/duplicate/enable/sort/reset/import), **Enabled only /
   Matched only** list filters (the latter uses the cached hovered ground item), Dup copies a rule
   (including its enabled state) right below it, and Copy puts its text on the clipboard. PROFILES opens named
@@ -73,8 +73,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   (`customizations.profiles.json` in the mod data folder; save/load/delete, Copy duplicates under a free name
   and Rename uses the name field above); EXPORT JSON /
   IMPORT JSON write and read `customizations.export.json` (import merges by filter id). The SHARE popup
-  copies/pastes the same JSON through the clipboard and uploads/downloads per-account customizations
-  to/from the server (merges by filter id); on a fresh client with an empty local store the server copy is
+  copies/pastes the same JSON through the clipboard, uploads/downloads/deletes per-account customizations
+  on/from the server (merges by filter id); on a fresh client with an empty local store the server copy is
   requested automatically, and destructive imports/profile loads first write `customizations.backup.json`.
   While the panel is open
   it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
@@ -130,8 +130,9 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   control, and **Esc** closes the panel. Rules are compact aligned rows (enabled checkbox, index, QUICK/RAW
   badge, preview, Edit/Test/Up/Down/Dup/Copy/Delete); pressing **Edit** expands the matching editor (button builder for
   quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it;
-  the editor is scrolled into view. The AVAILABLE FILTERS list has a search box (id/name/description, multi-word AND),
-  can be collapsed with Show/Hide and folds automatically when CUSTOMIZE opens the local rules.
+  the editor is scrolled into view. The AVAILABLE FILTERS list has a search box (id/name/description,
+  multi-word AND), a **Subscribed only** toggle, can be collapsed with Show/Hide and folds automatically when
+  CUSTOMIZE opens the local rules.
   Adding a new rule is a collapsible section (quick builder plus an optional raw syntax section). The
   quick builder's Templates menu fills ready-made presets (6-link / RGB / T1 life / T1 life + two resists /
   ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets, enchanted helmets, hide

@@ -36,6 +36,7 @@ public static class ServerFiltersProtocol
     public const string MsgUnfollow = "Unfollow";
     public const string MsgRequestCustomizations = "RequestCustomizations";
     public const string MsgSaveCustomizations = "SaveCustomizations";
+    public const string MsgDeleteCustomizations = "DeleteCustomizations";
 
     /// <summary>Largest accepted per-account customization JSON payload.</summary>
     public const int MaxCustomizationsBytes = 256 * 1024;
@@ -91,6 +92,8 @@ public sealed record CursorState(string Art);
 public sealed record RequestCustomizations();
 
 public sealed record SaveCustomizationsRequest(string Json);
+
+public sealed record DeleteCustomizationsRequest();
 
 /// <summary>Server-stored per-account customizations JSON; null when none saved, Error explains failures.</summary>
 public sealed record CustomizationsSnapshot(string? Json, string? Error = null);

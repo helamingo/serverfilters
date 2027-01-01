@@ -136,6 +136,22 @@ public sealed class CustomizationsStore
         }
     }
 
+    public enum RemoveResult { Removed, Missing, Failed }
+
+    public RemoveResult Remove(string account)
+    {
+        lock (_gate)
+        {
+            var accounts = LoadLocked();
+            if (_loadFailed) return RemoveResult.Failed;
+            if (!accounts.TryGetValue(account, out string? previous)) return RemoveResult.Missing;
+            accounts.Remove(account);
+            if (SaveLocked()) return RemoveResult.Removed;
+            accounts[account] = previous;
+            return RemoveResult.Failed;
+        }
+    }
+
     public bool Set(string account, string json)
     {
         if (string.IsNullOrWhiteSpace(account) || !IsValidPayload(json)) return false;

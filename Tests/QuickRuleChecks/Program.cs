@@ -514,6 +514,15 @@ Assert(FS(catalogEntry, ""), "empty filter search matches");
 Assert(FS(catalogEntry, "regular") && FS(catalogEntry, "neversink soft")
     && FS(catalogEntry, "neversink-1"), "filter search matches id/name/description tokens");
 Assert(!FS(catalogEntry, "strict"), "filter search rejects absent tokens");
+MethodInfo filterVisible = t.GetMethod("FilterVisibleInList", Static)!;
+bool FV(FilterSummary entry, bool subscribed, string query, bool onlySubscribed) =>
+    (bool)filterVisible.Invoke(null, [entry, subscribed, query, onlySubscribed])!;
+Assert(FV(catalogEntry, true, "", true) && !FV(catalogEntry, false, "", true),
+    "filter list respects subscribed-only toggle");
+Assert(FV(catalogEntry, false, "regular", false) && !FV(catalogEntry, false, "regular", true),
+    "filter list combines subscribed toggle and search");
+Assert(FV(catalogEntry, true, "regular", true) && !FV(catalogEntry, true, "strict", true),
+    "filter list keeps subscribed matching entry");
 MethodInfo showPickerGroup = t.GetMethod("ShowPickerGroup", Static)!;
 bool ShowGroup(bool only, int count) => (bool)showPickerGroup.Invoke(null, [only, count])!;
 Assert(ShowGroup(false, 0) && ShowGroup(true, 0) == false && ShowGroup(true, 3) && ShowGroup(false, 3),
@@ -541,6 +550,11 @@ Assert(!RLF(enabledRule, false, true, true, false) && RLF(enabledRule, false, tr
     "matching filter keeps only matched rules");
 Assert(!RLF(disabledRule, true, true, true, true), "combined filters remove disabled even if matched");
 Assert(RLF(enabledRule, true, true, true, true), "combined filters keep enabled matched rule");
+MethodInfo ruleTypeFilter = t.GetMethod("RuleMatchesTypeFilter", Static)!;
+bool RTF(bool quick, int mode) => (bool)ruleTypeFilter.Invoke(null, [quick, mode])!;
+Assert(RTF(true, 0) && RTF(false, 0), "type filter all keeps quick and raw rules");
+Assert(RTF(true, 1) && !RTF(false, 1), "type filter quick keeps only quick rules");
+Assert(!RTF(true, 2) && RTF(false, 2), "type filter raw keeps only raw rules");
 var sortable = new FilterCustomization();
 sortable.Rules.Add(new UserFilterRule { Text = "Zeta", Enabled = false });
 sortable.Rules.Add(new UserFilterRule { Text = "alpha", Enabled = true });
@@ -1344,6 +1358,20 @@ Assert(!serverCorrupt.IsHealthy && serverCorrupt.Get("account1") is null
     "server store reports corrupt file and refuses writes");
 Assert(Directory.GetFiles(serverStoreDir, "customizations.json.corrupt-*").Length == 1,
     "server store backs up corrupt file");
+string removeStoreDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-server-remove-test");
+if (Directory.Exists(removeStoreDir)) Directory.Delete(removeStoreDir, true);
+var removeStore = new CustomizationsStore(_ => { }, removeStoreDir);
+Assert(removeStore.Set("acc", exportedJson), "server store saves before remove test");
+Assert(removeStore.Remove("acc") == CustomizationsStore.RemoveResult.Removed && removeStore.Get("acc") is null,
+    "server store Remove deletes account payload");
+Assert(removeStore.Remove("acc") == CustomizationsStore.RemoveResult.Missing,
+    "server store Remove reports missing account");
+var removeReload = new CustomizationsStore(_ => { }, removeStoreDir);
+Assert(removeReload.Get("acc") is null, "server store removal persists through reload");
+File.WriteAllText(Path.Combine(removeStoreDir, "customizations.json"), "{bad");
+var removeCorrupt = new CustomizationsStore(_ => { }, removeStoreDir);
+Assert(removeCorrupt.Remove("acc") == CustomizationsStore.RemoveResult.Failed,
+    "server store Remove fails on corrupt file");
 
 // Server shared quick presets catalog.
 string presetDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-preset-catalog-test");

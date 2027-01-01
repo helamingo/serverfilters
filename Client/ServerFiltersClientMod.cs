@@ -31,6 +31,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     const int MaxQuickModMinCount = 4;
     static readonly string[] QuickModCountLabels = ["1 (any)", "2+", "3+", "4+"];
     static readonly string[] RuleSortLabels = ["Sort A-Z", "Sort Z-A", "Enabled first"];
+    static readonly string[] RuleTypeFilterLabels = ["Type: All", "Type: Quick", "Type: Raw"];
     internal enum RuleSortMode { NameAscending = 0, NameDescending = 1, EnabledFirst = 2 }
 
     struct QuickStyle
@@ -375,6 +376,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     string _templateSearch = "";
     string _snippetSearch = "";
     string _catalogSearch = "";
+    bool _onlySubscribedFilters;
+    int _ruleTypeFilter;
     int _ruleSortMode;
     bool _autoCustomizationsRequest;
     string _ruleSearch = "";
@@ -1875,10 +1878,17 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 4f * s);
             if (PoeSmallButton(ui, "Clear", "filters/search_clear")) _catalogSearch = "";
         }
+        ui.SameLine(0f, 6f * s);
+        if (PoeSmallButton(ui, _onlySubscribedFilters ? "Subscribed only *" : "Subscribed only",
+                "filters/search_subscribed",
+                _onlySubscribedFilters ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
+            _onlySubscribedFilters = !_onlySubscribedFilters;
         int shownFilters = 0;
         foreach (FilterSummary entry in _orderedCatalog)
         {
-            if (!FilterMatchesSearch(entry, _catalogSearch)) continue;
+            if (!FilterVisibleInList(entry, _subscribed.Contains(entry.Id), _catalogSearch,
+                    _onlySubscribedFilters))
+                continue;
             shownFilters++;
             ui.PushId(entry.Id);
             DrawFilterCard(ui, ctx, entry, folder, s);
@@ -1899,6 +1909,10 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     internal static bool FilterMatchesSearch(FilterSummary entry, string query) =>
         MenuTextMatches(entry.Id + " " + entry.Name + " " + entry.Description, query);
+
+    internal static bool FilterVisibleInList(FilterSummary entry, bool subscribed, string query,
+        bool onlySubscribed) =>
+        (!onlySubscribed || subscribed) && FilterMatchesSearch(entry, query);
 
     void DrawFilterCard(IOverlayDraw ui, IClientContext ctx, FilterSummary entry,
         string filterFolder, float s)
@@ -1965,6 +1979,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             _ruleSearch = "";
             _onlyEnabledRules = false;
             _onlyMatchingRules = false;
+            _ruleTypeFilter = 0;
             _editingRuleIndex = -1;
             _inspectRuleIndex = -1;
             _quickEditing = false;
@@ -2094,7 +2109,13 @@ public sealed class ServerFiltersClientMod : IClientMod
                     _onlyMatchingRules = !_onlyMatchingRules;
             }
             else ui.TextDisabled("Matched only");
-            bool hasListFilter = _ruleSearch.Trim().Length > 0 || _onlyEnabledRules || onlyMatchedActive;
+            ui.SameLine(0f, 4f * s);
+            if (PoeSmallButton(ui, RuleTypeFilterLabels[Math.Clamp(_ruleTypeFilter, 0, 2)],
+                    entry.Id + "/filter_type",
+                    _ruleTypeFilter == 0 ? PoeButtonKind.Neutral : PoeButtonKind.Primary))
+                _ruleTypeFilter = (_ruleTypeFilter + 1) % RuleTypeFilterLabels.Length;
+            bool hasListFilter = _ruleSearch.Trim().Length > 0 || _onlyEnabledRules || onlyMatchedActive
+                || _ruleTypeFilter != 0;
             if (hasListFilter)
             {
                 int matched = 0;
@@ -2103,8 +2124,10 @@ public sealed class ServerFiltersClientMod : IClientMod
                     UserFilterRule rule = custom.Rules[i];
                     bool ruleMatched = hoverResults is not null && i < hoverResults.Count
                         && hoverResults[i].Supported && hoverResults[i].Matched;
+                    bool ruleQuick = TryParseQuickRule(rule.Text, out _);
                     if (RuleMatchesListFilter(rule, _onlyEnabledRules, onlyMatchedActive,
                         hoverResults is not null, ruleMatched)
+                        && RuleMatchesTypeFilter(ruleQuick, _ruleTypeFilter)
                         && RuleMatchesSearch(rule, _ruleSearch))
                         matched++;
                 }
@@ -2120,8 +2143,10 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (hoverResults is not null && i < hoverResults.Count && hoverResults[i].Supported)
                     hoverMatch = hoverResults[i].Matched;
                 bool matchedForFilter = hoverMatch == true;
+                bool quickRule = TryParseQuickRule(rule.Text, out _);
                 if (!RuleMatchesListFilter(rule, _onlyEnabledRules, onlyMatchedActive,
                         hoverResults is not null, matchedForFilter)
+                    || !RuleMatchesTypeFilter(quickRule, _ruleTypeFilter)
                     || !RuleMatchesSearch(rule, _ruleSearch))
                     continue;
                 shown++;
@@ -2248,6 +2273,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (PoeSmallButton(ui, "Download from server", entry.Id + "/sync_down"))
         {
             RequestCustomizationsFromServer();
+            ui.CloseCurrentPopup();
+        }
+        ui.SameLine(0f, 6f * s);
+        if (PoeSmallButton(ui, "Delete server copy", entry.Id + "/sync_delete", PoeButtonKind.Danger))
+        {
+            DeleteServerCustomizations();
             ui.CloseCurrentPopup();
         }
         ui.EndPopup();
@@ -3092,6 +3123,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         return true;
     }
 
+    internal static bool RuleMatchesTypeFilter(bool isQuick, int mode) =>
+        mode == 0 || (mode == 1 && isQuick) || (mode == 2 && !isQuick);
+
     static void SortRulesInPlace(FilterCustomization custom) =>
         SortRulesInPlace(custom, RuleSortMode.NameAscending);
 
@@ -3198,6 +3232,13 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_customizations is null || _ctx is not { } ctx) return;
         SendToServer(ctx, new SaveCustomizationsRequest(_customizations.ExportJson()),
             ServerFiltersProtocol.MsgSaveCustomizations);
+    }
+
+    void DeleteServerCustomizations()
+    {
+        if (_ctx is not { } ctx) return;
+        SendToServer(ctx, new DeleteCustomizationsRequest(),
+            ServerFiltersProtocol.MsgDeleteCustomizations);
     }
 
     void RequestCustomizationsFromServer(bool automatic = false)

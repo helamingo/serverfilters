@@ -27,7 +27,8 @@ sort modes (A-Z / Z-A / Enabled first) and per-row Copy to clipboard, quick temp
 abbreviation aliases (`ms`/`movespeed`, `ias`, `fcr`, `dot`, `allres`), server `/filter info` and `/filter presets`
 chat commands, fallback explicit-mod generator coverage from `client.db` for mods missing in Mod Finder
 (new 3.29 ward/necropolis/deepwater/shield mods) and a new `Ward` group (61), automatic fresh-client server
-customization restore, pre-import `customizations.backup.json`, base picker Clear selected.
+customization restore, pre-import `customizations.backup.json`, base picker Clear selected, delete server
+customization copy, Subscribed-only filter list toggle, Quick/Raw rule list type filter.
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).

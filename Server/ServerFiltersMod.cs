@@ -67,6 +67,9 @@ public sealed class ServerFiltersMod : IMod
         mod.Lifetime.Own(_bridge.On<SaveCustomizationsRequest>(
             async (player, req) => await SaveCustomizationsAsync(player, req),
             ServerFiltersProtocol.MsgSaveCustomizations));
+        mod.Lifetime.Own(_bridge.On<DeleteCustomizationsRequest>(
+            async (player, _) => await DeleteCustomizationsAsync(player),
+            ServerFiltersProtocol.MsgDeleteCustomizations));
 
         mod.Lifetime.Own(GameEvents.RulesetAction(global::Client.DefaultRulesetId).Add(
             id,
@@ -308,6 +311,35 @@ public sealed class ServerFiltersMod : IMod
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
         {
             _mod.Log($"saving customizations failed: {e.Message}");
+        }
+    }
+
+    async Task DeleteCustomizationsAsync(Player player)
+    {
+        if (_bridge.IsPluginReady(player) != true) return;
+        try
+        {
+            if (!_customizations.IsHealthy)
+            {
+                await _bridge.TrySendAsync(
+                    player,
+                    new SyncStatus("Server customization data is unreadable; delete failed.", false),
+                    ServerFiltersProtocol.MsgSyncStatus);
+                return;
+            }
+            CustomizationsStore.RemoveResult result = _customizations.Remove(AccountOf(player));
+            (string message, bool ok) = result switch
+            {
+                CustomizationsStore.RemoveResult.Removed => ("Deleted customizations from the server.", true),
+                CustomizationsStore.RemoveResult.Missing => ("No customizations saved on the server.", true),
+                _ => ("Could not delete customizations from the server.", false),
+            };
+            await _bridge.TrySendAsync(player, new SyncStatus(message, ok),
+                ServerFiltersProtocol.MsgSyncStatus);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            _mod.Log($"deleting customizations failed: {e.Message}");
         }
     }
 
