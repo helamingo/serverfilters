@@ -907,6 +907,34 @@ pickerBasesFiltered.Load();
 Assert(pickerBasesFiltered.RecentBases.SequenceEqual(["Astral Plate", "Hubris Circlet"]),
     "recent bases load filters invalid/duplicate entries");
 
+// Menu search and first matching hover rule helpers.
+MethodInfo menuMatches = t.GetMethod("MenuTextMatches", Static)!;
+bool MenuMatch(string label, string query) => (bool)menuMatches.Invoke(null, [label, query])!;
+Assert(MenuMatch("Show T14+ maps", ""), "empty menu search matches");
+Assert(MenuMatch("Show T14+ maps", "maps") && MenuMatch("Show T14+ maps", "T14 maps")
+    && MenuMatch("Show T14+ maps", "SHOW") && !MenuMatch("Show T14+ maps", "chaos"),
+    "menu search is multi-word AND case-insensitive");
+MethodInfo firstMatch = t.GetMethod("FirstMatchingEnabledRuleIndex", Static)!;
+var fmRules = new List<UserFilterRule>
+{
+    new() { Text = "disabled match", Enabled = false },
+    new() { Text = "unsupported", Enabled = true },
+    new() { Text = "enabled match", Enabled = true },
+    new() { Text = "second match", Enabled = true },
+};
+var fmResults = new List<(bool Supported, bool Matched)>
+{
+    (true, true), (false, false), (true, true), (true, true),
+};
+Assert((int)firstMatch.Invoke(null, [fmRules, fmResults])! == 2,
+    "first matching enabled rule skips disabled/unsupported rules");
+var fmNone = new List<(bool Supported, bool Matched)> { (true, false), (true, false), (true, false), (true, false) };
+Assert((int)firstMatch.Invoke(null, [fmRules, fmNone])! == -1,
+    "first matching enabled rule returns -1 when nothing matches");
+var fmShort = new List<(bool Supported, bool Matched)> { (true, true) };
+Assert((int)firstMatch.Invoke(null, [fmRules, fmShort])! == -1,
+    "first matching enabled rule ignores missing result rows");
+
 // Drag reorder helper and edit-index adjustment.
 var dragCustom = new FilterCustomization();
 foreach (string text in new[] { "A", "B", "C", "D" })

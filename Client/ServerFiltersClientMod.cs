@@ -369,6 +369,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _classSearchFocus;
     string _baseSearch = "";
     bool _baseSearchFocus;
+    string _templateSearch = "";
+    string _snippetSearch = "";
     string _ruleSearch = "";
     bool _onlyEnabledRules;
     bool _onlyMatchingRules;
@@ -2691,6 +2693,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 8f * s);
         if (PoeButton(ui, "CANCEL EDIT", key + "cancel", 116f * s, 28f * s))
             CancelRuleEdit();
+        ui.SameLine(0f, 8f * s);
+        if (PoeButton(ui, "COPY RULE", key + "copy_rule", 92f * s, 28f * s))
+            CopyQuickRuleText();
     }
 
     void DrawRawRuleEditor(IOverlayDraw ui, FilterSummary entry, int index, float s)
@@ -2731,6 +2736,12 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 8f * s);
         if (PoeButton(ui, "CANCEL EDIT", entry.Id + "/cancel", 116f * s, 30f * s))
             CancelRuleEdit();
+        ui.SameLine(0f, 8f * s);
+        if (PoeButton(ui, "COPY TEXT", entry.Id + "/copy_text", 92f * s, 30f * s))
+            CopyTextToClipboard(_ruleDraft, "rule text");
+        ui.SameLine(0f, 8f * s);
+        if (PoeButton(ui, "PASTE TEXT", entry.Id + "/paste_text", 92f * s, 30f * s))
+            PasteDraftText();
     }
 
     void DrawNewRuleSection(IOverlayDraw ui, FilterSummary entry, float s)
@@ -2786,16 +2797,34 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             ui.SameLine(0f, 8f * s);
             if (PoeButton(ui, "SNIPPETS  v", key + "snippets", 104f * s, 30f * s))
+            {
+                _snippetSearch = "";
                 ui.OpenPopup("raw_snippets");
+            }
+            ui.SameLine(0f, 8f * s);
+            if (PoeButton(ui, "COPY TEXT", key + "copy_text", 92f * s, 30f * s))
+                CopyTextToClipboard(_ruleDraft, "rule text");
+            ui.SameLine(0f, 8f * s);
+            if (PoeButton(ui, "PASTE TEXT", key + "paste_text", 92f * s, 30f * s))
+                PasteDraftText();
             ui.BeginPopup("raw_snippets");
             ui.TextDisabled("Load a ready-made raw rule into the editor.");
+            ui.SetNextItemWidth(240f * s);
+            ui.InputText("##snippet_search", ref _snippetSearch, "search snippets...", 40);
             ui.Separator();
+            ui.BeginChild("##snippet_list", 300f * s, 220f * s, OverlayChildFlags.None,
+                OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
+            int snippetShown = 0;
             for (int i = 0; i < RawRuleSnippets.Length; i++)
             {
+                if (!MenuTextMatches(RawRuleSnippets[i].Label, _snippetSearch)) continue;
+                snippetShown++;
                 if (!ui.Selectable(RawRuleSnippets[i].Label)) continue;
                 ApplyRawSnippet(i);
                 ui.CloseCurrentPopup();
             }
+            if (snippetShown == 0) ui.TextDisabled("no matching snippets");
+            ui.EndChild();
             ui.EndPopup();
         }
         ui.PopId();
@@ -2956,6 +2985,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         RerenderFilter(filterId);
     }
 
+    internal static bool MenuTextMatches(string label, string query)
+    {
+        string q = query.Trim();
+        if (q.Length == 0) return true;
+        foreach (string token in q.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            if (!label.Contains(token, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
     static bool RuleMatchesSearch(UserFilterRule rule, string query)
     {
         string q = query.Trim();
@@ -3070,6 +3108,69 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             Toast($"Import failed: {e.Message}", ToastSeverity.Warning);
         }
+    }
+
+    void CopyTextToClipboard(string text, string label)
+    {
+        if (_ctx is null)
+        {
+            Toast("Clipboard is unavailable.", ToastSeverity.Warning);
+            return;
+        }
+        try
+        {
+            _ctx.Game.Clipboard.SetText(text);
+            Toast($"Copied {label} to clipboard.", ToastSeverity.Info);
+        }
+        catch (Exception e)
+        {
+            Toast($"Clipboard copy failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    bool TryPasteClipboard(out string text)
+    {
+        text = "";
+        if (_ctx is null)
+        {
+            Toast("Clipboard is unavailable.", ToastSeverity.Warning);
+            return false;
+        }
+        try
+        {
+            string? clip = _ctx.Game.Clipboard.GetText();
+            if (string.IsNullOrWhiteSpace(clip))
+            {
+                Toast("Clipboard is empty.", ToastSeverity.Warning);
+                return false;
+            }
+            text = clip;
+            return true;
+        }
+        catch (Exception e)
+        {
+            Toast($"Clipboard read failed: {e.Message}", ToastSeverity.Warning);
+            return false;
+        }
+    }
+
+    void PasteDraftText()
+    {
+        if (!TryPasteClipboard(out string text)) return;
+        _ruleDraft = text.Trim();
+        _ruleDraftNeedsSync = true;
+        _rawRuleOpen = true;
+    }
+
+    void CopyQuickRuleText()
+    {
+        string? inputError = QuickRuleInputError();
+        if (inputError is not null)
+        {
+            Toast(inputError, ToastSeverity.Warning);
+            return;
+        }
+        CopyTextToClipboard(BuildQuickRuleText(CurrentQuickRarityCondition()), "quick rule");
     }
 
     void ApplyImportedCustomizations(string json, string source)
@@ -3537,6 +3638,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         return true;
     }
 
+    internal static int FirstMatchingEnabledRuleIndex(IReadOnlyList<UserFilterRule> rules,
+        IReadOnlyList<(bool Supported, bool Matched)> results)
+    {
+        int count = Math.Min(rules.Count, results.Count);
+        for (int i = 0; i < count; i++)
+            if (rules[i].Enabled && results[i].Supported && results[i].Matched) return i;
+        return -1;
+    }
+
     internal static List<(bool Supported, bool Matched)> ComputeHoverRuleResults(
         IItemFilterService filter, uint entityId, IReadOnlyList<UserFilterRule> rules)
     {
@@ -3651,8 +3761,12 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (results[i].Supported && results[i].Matched) matched++;
         }
         if (enabled > 0)
+        {
+            int firstMatch = FirstMatchingEnabledRuleIndex(custom.Rules, results);
+            string firstText = firstMatch >= 0 ? $" | first match: #{firstMatch + 1}" : "";
             ui.TextColored(PoeMuted,
-                $"Enabled rules matching hovered item: {matched}/{enabled}");
+                $"Enabled rules matching hovered item: {matched}/{enabled}{firstText}");
+        }
     }
 
     static string QuickNum(int value) =>
@@ -5020,12 +5134,22 @@ public sealed class ServerFiltersClientMod : IClientMod
         string key = entry.Id + "/quick/";
         ui.SameLine(0f, 12f * s);
         if (PoeButton(ui, "TEMPLATES  v", key + "templates", 118f * s, 24f * s))
+        {
+            _templateSearch = "";
             ui.OpenPopup("quick_templates");
+        }
         ui.BeginPopup("quick_templates");
         ui.TextDisabled("Presets fill the fields below; edit them, then Add Quick Rule.");
+        ui.SetNextItemWidth(260f * s);
+        ui.InputText("##template_search", ref _templateSearch, "search templates...", 40);
         ui.Separator();
+        ui.BeginChild("##template_list", 330f * s, 260f * s, OverlayChildFlags.None,
+            OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
+        int templateShown = 0;
         for (int i = 0; i < QuickTemplateLabels.Length; i++)
         {
+            if (!MenuTextMatches(QuickTemplateLabels[i], _templateSearch)) continue;
+            templateShown++;
             if (ui.Selectable(QuickTemplateLabels[i]))
             {
                 ApplyQuickTemplate(i);
@@ -5042,33 +5166,33 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 6f * s);
             if (PoeSmallButton(ui, "Save current", key + "tpl_save"))
                 SaveQuickTemplate(_quickTemplateName);
-            if (_quickTemplates.Names.Count == 0)
+            int templateIndex = 0;
+            foreach (string templateName in _quickTemplates.Names)
             {
-                ui.TextDisabled("Save the current quick builder fields to reuse them.");
-            }
-            else
-            {
-                int templateIndex = 0;
-                foreach (string templateName in _quickTemplates.Names)
+                templateIndex++;
+                if (!MenuTextMatches(templateName, _templateSearch)) continue;
+                templateShown++;
+                ui.PushId(templateIndex);
+                if (ui.Selectable(TruncateDisplay(templateName, 32)))
                 {
-                    ui.PushId(templateIndex++);
-                    if (ui.Selectable(TruncateDisplay(templateName, 32)))
-                    {
-                        if (_quickTemplates.Get(templateName) is { } templateText)
-                            ApplyQuickTemplateText(templateText);
-                        ui.CloseCurrentPopup();
-                    }
-                    ui.SameLine(0f, 6f * s);
-                    if (PoeSmallButton(ui, "Delete", key + "tpl_del", PoeButtonKind.Danger))
-                    {
-                        DeleteQuickTemplate(templateName);
-                        ui.PopId();
-                        break;
-                    }
-                    ui.PopId();
+                    if (_quickTemplates.Get(templateName) is { } templateText)
+                        ApplyQuickTemplateText(templateText);
+                    ui.CloseCurrentPopup();
                 }
+                ui.SameLine(0f, 6f * s);
+                if (PoeSmallButton(ui, "Delete", key + "tpl_del", PoeButtonKind.Danger))
+                {
+                    DeleteQuickTemplate(templateName);
+                    ui.PopId();
+                    break;
+                }
+                ui.PopId();
             }
+            if (_quickTemplates.Names.Count == 0)
+                ui.TextDisabled("Save the current quick builder fields to reuse them.");
         }
+        if (templateShown == 0) ui.TextDisabled("no matching templates");
+        ui.EndChild();
         ui.EndPopup();
         ui.TextDisabled("Pick an action and conditions; no filter syntax needed.");
         DrawQuickRuleFields(ui, key + "add/", s);
@@ -5088,6 +5212,9 @@ public sealed class ServerFiltersClientMod : IClientMod
                     new UserFilterRule { Text = BuildQuickRuleText(rarityCondition), Enabled = true });
             }
         }
+        ui.SameLine(0f, 8f * s);
+        if (PoeButton(ui, "COPY RULE", key + "copy_rule", 92f * s, 28f * s))
+            CopyQuickRuleText();
     }
 
     void SendToServer<T>(IClientContext ctx, T message, string messageType)

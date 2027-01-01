@@ -20,7 +20,8 @@ Exarch/Eater implicits), counted `HasExplicitMod >=N` per mod condition, raw unk
 Enabled only / Matched only rule list filters, clipboard customizations JSON sharing and per-account server
 customization sync (upload/download via the SHARE popup, stored in `data/mods/serverfilters/customizations.json`),
 recent base picks, mod-picker per-class name counts and class-availability toggle, new counted/socket/state
-templates and snippets.
+templates and snippets, clipboard rule text COPY/PASTE, searchable template/snippet menus, first matching
+enabled rule in the hover summary.
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
@@ -104,7 +105,7 @@ Limits to keep in mind:
 - Built-in rule templates/presets done: Templates menu in the Quick Rule builder fills 6-link / RGB / T1 life /
   T1 life + two resists / ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets,
   enchanted helmets, hide normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels, 4-white-socket
-  body armour, T1 life + 2+ resists body armour and 90%+ defence body armour. User-defined
+  body armour, T1 life + 2+ resists body armour and 90%+ defence body armour; searchable list. User-defined
   templates in the same menu save the current builder fields into `quick_templates.json` (Load/Delete, case-
   insensitive names). Still open: "2+ good explicits" (engine support), league-start leveling filters.
 
@@ -113,10 +114,10 @@ Limits to keep in mind:
 - "Test on hovered item" done: remembers the last hovered ground item while the panel is open and evaluates
   the quick builder / raw editor rule via `ItemFilter.ParseAndEvaluate`, showing overall MATCH/no match and
   PASS/FAIL per condition (style lines/comments ignored; multiple rule blocks are marked unsupported), plus a
-  cached summary of enabled rules matching the hovered item (`matched/enabled`) and `[MATCH]` / `[no]`
-  preview markers on rule rows. Each row has a **Test** toggle (highlighted row) that expands the same
-  per-condition breakdown for that stored rule without editing it. Still open: testing a hovered
-  inventory/stash item.
+  cached summary of enabled rules matching the hovered item (`matched/enabled`), the first matching enabled
+  rule (`first match: #N`) and `[MATCH]` / `[no]` preview markers on rule rows. Each row has a **Test**
+  toggle (highlighted row) that expands the same per-condition breakdown for that stored rule without
+  editing it. Still open: testing a hovered inventory/stash item.
 - Rule list tools done: duplicate rule (`Dup`, copies enabled state), Enable all / Disable all, rule search
   with Clear and Sort A-Z, EXPORT JSON / IMPORT JSON (`customizations.export.json` in the mod data folder;
   import merges by filter id), Undo/Redo (50 snapshots per filter for add/delete/edit/move/duplicate/enable/
@@ -130,7 +131,8 @@ Limits to keep in mind:
   supported conditions), colored syntax-highlighted preview (actions/comments/styles/conditions), SNIPPETS
   menu in the new-rule section (6-links, RGB sockets, uniques, currency, T14+/T16+ maps, hide normal items,
   influenced rares, 20/20 gems, fractured items, enchanted helmets, ilvl 86+ rares, replica uniques,
-  blighted maps, 60+ memory strands, 2 corrupted mods).
+  blighted maps, 60+ memory strands, 2 corrupted mods; searchable list), plus COPY TEXT / PASTE TEXT in raw
+  editors and COPY RULE in the quick builder/editor (clipboard).
 - Picker improvements done: multi-word search and aliases for classes (`1h`, `2h`, `armor`/`armour`) and mod
   groups (`hp`, `es`, multi-word AND), multi-word base search, hover tooltips explaining base-scoped groups
   and omitted shared names, Favorites and Recent group sections (right-click toggles favourite, MRU list

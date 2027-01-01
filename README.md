@@ -50,7 +50,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   count, unknown condition keywords), a colored syntax-highlighted preview and a SNIPPETS menu in the
   new-rule section (6-links, RGB sockets, uniques, currency, T14+/T16+ maps, hide normal items, influenced
   rares, 20/20 gems, fractured items, replica uniques, blighted maps, 60+ memory strands, 2 corrupted mods,
-  enchanted helmets, ilvl 86+ rares). Quick Rule fields are split into the tabs
+  enchanted helmets, ilvl 86+ rares; searchable list). Raw editors have COPY TEXT / PASTE TEXT and the
+  quick builder/editor has COPY RULE through the clipboard. Quick Rule fields are split into the tabs
   **Type**, **Mods**, **Item**,
   **Sockets**, **State** and **Style** (active Item/Sockets/State/Style values are marked with `*`), and the
   Edit/Test/Up/Down/Dup/Delete row actions use the same game button art as the rest of the panel; dragging a
@@ -65,9 +66,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   to/from the server (merges by filter id). While the panel is open
   it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
   overall MATCH or no match plus
-  PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`), and counts enabled rules matching
-  the hovered item (`N/M`); rule rows also show `[MATCH]` / `[no]` preview markers when a hovered item is
-  cached, and each row's **Test** button expands the per-condition PASS/FAIL breakdown for that stored rule
+  PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`), counts enabled rules matching
+  the hovered item (`N/M`) and names the first matching enabled rule (`first match: #N`); rule rows also
+  show `[MATCH]` / `[no]` preview markers when a hovered item is cached, and each row's **Test** button
+  expands the per-condition PASS/FAIL breakdown for that stored rule
   (the active row is highlighted). The
   Style tab controls `SetFontSize`, `SetTextColor`, `SetBorderColor`, `SetBackgroundColor`,
   `MinimapIcon` (size/color/shape), `PlayEffect` (color and Temp) and `PlayAlertSound`
@@ -116,7 +118,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   quick builder's Templates menu fills ready-made presets (6-link / RGB / T1 life / T1 life + two resists /
   ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets, enchanted helmets, hide
   normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels, 4-white-socket body armour, T1 life + 2+
-  resists body armour, 90%+ defence body armour); edit the filled fields and press Add Quick Rule.
+  resists body armour, 90%+ defence body armour; searchable list); edit the filled fields and press Add Quick
+  Rule.
   **MY TEMPLATES** in the same menu saves the current quick builder fields under a name
   (`quick_templates.json` in the mod data folder), with Load and Delete actions.
   Buttons, the rule checkbox, chips, the panel frame/title bar, the active game cursor art and Fontin fonts are
