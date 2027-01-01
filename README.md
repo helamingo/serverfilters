@@ -35,11 +35,16 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   every server update. The Customize section includes a Quick Rule builder (Hide/Show; one or more classes
   or comma-separated exact base types; rarity; `HasInfluence` any of Shaper/Elder/Crusader/Redeemer/Hunter/Warlord
   or `None`; numeric min/max ranges (0 = any) for item level (`ItemLevel`), quality, sockets, linked sockets,
-  stack size, map tier, gem level, area level, drop level, width and height (e.g. `MapTier 14-16`, exact
-  `Width 2`, or open bounds like `MapTier <= 10`); `SocketGroup "RGB"` linked socket colors (R/G/B/W/A,
-  with quick-builder color buttons and Back/Clear); item states
-  Identified/Unidentified, Corrupted, Mirrored, Fractured,
-  Synthesised and Enchanted; explicit stat mod at a chosen minimum tier for the selected item class) as
+  stack size, map tier, gem level, area level, drop level, width and height, plus `CorruptedMods`,
+  `BaseArmour`, `BaseEvasion`, `BaseEnergyShield`, `BaseWard`, `BaseDefencePercentile`, `MemoryStrands`,
+  `EnchantmentPassiveNum`, `HasSearingExarchImplicit` and `HasEaterOfWorldsImplicit` (e.g. `MapTier 14-16`,
+  exact `Width 2`, or open bounds like `MapTier <= 10`); `SocketGroup "RGB"` linked socket colors
+  (R/G/B/W/A/D, quick-builder color buttons and Back/Clear) and `Sockets >= WWWW` any-socket color counts
+  (linked or unlinked, also R/G/B/W/A/D); item states Identified/Unidentified, Corrupted, Mirrored, Fractured,
+  Synthesised, Enchanted plus special states Replica, Twice Corrupted, Scourged, Foulborn, Vestigial, Imbued,
+  Exceptional, Transfigured Gem, Vaal Unique / Vaal Unique Mod, Crucible Tree, Has Implicit Mod,
+  Alternate Quality, Blighted / Uber Blighted / Shaped / Elder / Mirage Map and Zana Memory; explicit stat mod
+  at a chosen minimum tier for the selected item class) as
   well as a raw PoE-syntax editor with inline validation (single action block, balanced quotes, condition
   count), a colored syntax-highlighted preview and a SNIPPETS menu in the new-rule section (6-links, RGB
   sockets, uniques, currency, T14+/T16+ maps, hide normal items, influenced rares, 20/20 gems, fractured items,

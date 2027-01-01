@@ -13,10 +13,13 @@ Back, Clear), base picker class-label search tokens, hardened default-table inva
 expanded template/snippet library (T1 life + two resists, T16+ maps, 20/20 gems, currency, jewels; influenced
 rares, fractured items, enchanted helmets, ilvl 86+ rares), base picker typo tolerance and aliases, rule-row
 Test inspector with per-condition PASS/FAIL breakdown, user-defined quick templates
-(`quick_templates.json`), CI Quick Rule harness job and dynamic explicit mod catalog end-to-end tests.
+(`quick_templates.json`), CI Quick Rule harness job and dynamic explicit mod catalog end-to-end tests,
+unlinked socket color counts (`Sockets >= <colors>`), D/delve socket color, 19 additional special item states,
+10 additional numeric range predicates (`CorruptedMods`, base defences, memory strands, enchant passives,
+Exarch/Eater implicits).
 
-1. **Quick Rule sockets and counts** — exact/unlinked socket color layouts, white-only, abyss/delve sockets;
-   `HasExplicitMod >= N` ("at least N explicit mods" — needs engine support or combination expansion).
+1. **Quick Rule counted mods** — `HasExplicitMod >= N "Name1" "Name2"` counted-list form (engine accepts a
+   count followed by names; quick builder currently emits uncounted name lists only).
 2. **Explicit mod data** — influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
 3. **Localization** — RU/CN panel strings following the game language.
@@ -69,17 +72,26 @@ Limits to keep in mind:
 - `HasInfluence` selector done for the six LocalExile item influences (Shaper, Elder, Crusader, Redeemer, Hunter,
   Warlord; multi-select matches any, plus `None`). Searing Exarch / Eater of Worlds are implicit generation types,
   not item influence bits in 0.10.0-beta, so they have no `HasInfluence` value to select.
-- `HasExplicitMod >= N` ("at least 2 T1 mods") in addition to the current all-names-must-exist semantics.
-- Socket conditions: linked colors via `SocketGroup "..."` done (R/G/B/W/A); quick builder has R/G/B/W/A
-  append buttons plus Back/Clear (max 6, duplicates allowed); still open: exact/unlinked color layouts,
-  white-only sockets, abyss/delve sockets as separate quick fields.
+- `HasExplicitMod >= N` ("at least 2 T1 mods") in addition to the current all-names-must-exist semantics:
+  the client filter engine accepts the counted-list form `HasExplicitMod >= 2 "Name1" "Name2"`; adding it to
+  the quick builder is still open.
+- Socket conditions done: linked colors via `SocketGroup "..."` (R/G/B/W/A/D), any-socket color counts via
+  `Sockets >= <colors>` (matches linked or unlinked sockets; combine with an exact `Sockets` count for
+  white-only, e.g. 4 sockets + `WWWW`), quick-builder color buttons/Back/Clear (max 6, duplicates allowed) for
+  both rows. `D` = delve color. Still open: full exact unlinked layout per link group beyond count+colors.
 - Numeric filters done: min/max ranges (`0 = any`) for `ItemLevel`, `Quality` (including gem quality),
-  `Sockets`, `LinkedSockets`, `StackSize`, `MapTier`, `GemLevel`, `AreaLevel`, `DropLevel`, `Width` and
-  `Height`, e.g. `MapTier 14-16`, exact dimensions via equal min/max, or max-only bounds. Parser accepts
-  `>=`, `<=` and `=` and canonical build emits `Keyword >= N` / `Keyword <= N` (engine ANDs repeated keywords,
-  verified live). States done: `Identified True/False`, `Mirrored True`, `FracturedItem True`,
-  `SynthesisedItem True`, `AnyEnchantment True`, `Corrupted True`. `Split True` is intentionally not exposed
-  yet: in a live check it matched an ordinary non-split item, so it needs engine or fixture investigation first.
+  `Sockets`, `LinkedSockets`, `StackSize`, `MapTier`, `GemLevel`, `AreaLevel`, `DropLevel`, `Width`,
+  `Height`, `CorruptedMods`, `BaseArmour`, `BaseEvasion`, `BaseEnergyShield`, `BaseWard`,
+  `BaseDefencePercentile`, `MemoryStrands`, `EnchantmentPassiveNum`, `HasSearingExarchImplicit`,
+  `HasEaterOfWorldsImplicit`, e.g. `MapTier 14-16`, exact dimensions via equal min/max, or max-only bounds.
+  Parser accepts `>=`, `<=` and `=` and canonical build emits `Keyword >= N` / `Keyword <= N` (engine ANDs
+  repeated keywords, verified live). States done: `Identified True/False`, `Mirrored True`,
+  `FracturedItem True`, `SynthesisedItem True`, `AnyEnchantment True`, `Corrupted True`, plus special states
+  `Replica`, `TwiceCorrupted`, `Scourged`, `Foulborn`, `Vestigial`, `Imbued`, `Exceptional`,
+  `TransfiguredGem`, `IsVaalUnique`, `HasVaalUniqueMod`, `HasCruciblePassiveTree`, `HasImplicitMod`,
+  `AlternateQuality`, `BlightedMap`, `UberBlightedMap`, `ShapedMap`, `ElderMap`, `MirageMap`, `ZanaMemory`.
+  `Split True` is intentionally not exposed: it is absent from the client's 59-condition list, so it cannot
+  be matched reliably.
 - Multiple classes and multiple base types in one quick rule done (Class picker toggles several classes;
   Base field takes comma-separated names). Base picker with search done: the **Pick base** popup lists bases
   from `Client/Defaults/explicit_bases.tsv` (generated by `tools/gen_explicit_bases.py`) scoped by the selected

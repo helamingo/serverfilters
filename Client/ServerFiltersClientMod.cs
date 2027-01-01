@@ -78,10 +78,11 @@ public sealed class ServerFiltersClientMod : IClientMod
         int ItemLevelMin, int ItemLevelMax, int QualityMin, int QualityMax,
         int SocketsMin, int SocketsMax, int LinksMin, int LinksMax, int StackMin, int StackMax,
         bool Corrupted, int Identified, bool Mirrored, bool Fractured, bool Synthesised, bool Enchanted,
-        int InfluenceMask, string SocketGroup,
+        int InfluenceMask, string SocketGroup, string SocketColors, int SpecialMask,
         int MapTierMin, int MapTierMax, int GemLevelMin, int GemLevelMax,
         int AreaLevelMin, int AreaLevelMax, int DropLevelMin, int DropLevelMax,
         int WidthMin, int WidthMax, int HeightMin, int HeightMax,
+        int[]? ExtraMin, int[]? ExtraMax,
         QuickModCondition[]? Mods, QuickStyle Style);
 
     static readonly string[] QuickInfluenceLabels =
@@ -146,6 +147,43 @@ public sealed class ServerFiltersClientMod : IClientMod
     [
         "ItemLevel", "Quality", "Sockets", "LinkedSockets", "StackSize", "MapTier",
         "GemLevel", "AreaLevel", "DropLevel", "Width", "Height",
+        "CorruptedMods", "BaseArmour", "BaseEvasion", "BaseEnergyShield", "BaseWard",
+        "BaseDefencePercentile", "MemoryStrands", "EnchantmentPassiveNum",
+        "HasSearingExarchImplicit", "HasEaterOfWorldsImplicit",
+    ];
+    const int FirstExtraNumeric = 11;
+    static readonly string[] QuickExtraNumericLabels =
+    [
+        "Corrupted mods", "Base armour", "Base evasion", "Base energy shield", "Base ward",
+        "Base defence %", "Memory strands", "Enchant passives",
+        "Searing Exarch implicits", "Eater of Worlds implicits",
+    ];
+    static readonly int[] QuickNumericLimits =
+    [
+        100, 100, 6, 6, 999, 60, 99, 100, 100, 10, 10,
+        10, 100000, 100000, 100000, 10000, 100, 255, 30, 6, 6,
+    ];
+    static readonly (string Keyword, string Label)[] QuickSpecialStates =
+    [
+        ("Replica", "Replica"),
+        ("TwiceCorrupted", "Twice corrupted"),
+        ("Scourged", "Scourged"),
+        ("Foulborn", "Foulborn"),
+        ("Vestigial", "Vestigial"),
+        ("Imbued", "Imbued"),
+        ("Exceptional", "Exceptional"),
+        ("TransfiguredGem", "Transfigured gem"),
+        ("IsVaalUnique", "Vaal unique"),
+        ("HasVaalUniqueMod", "Vaal unique mod"),
+        ("HasCruciblePassiveTree", "Crucible tree"),
+        ("HasImplicitMod", "Has implicit mod"),
+        ("AlternateQuality", "Alt quality"),
+        ("BlightedMap", "Blighted map"),
+        ("UberBlightedMap", "Uber blighted"),
+        ("ShapedMap", "Shaped map"),
+        ("ElderMap", "Elder map"),
+        ("MirageMap", "Mirage map"),
+        ("ZanaMemory", "Zana memory"),
     ];
 
     static readonly string[] QuickTemplateLabels =
@@ -279,6 +317,10 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _quickEnchanted;
     int _quickInfluenceMask;
     string _quickSocketGroup = "";
+    string _quickSocketColors = "";
+    int _quickSpecialMask;
+    readonly int[] _quickExtraMin = new int[QuickExtraNumericLabels.Length];
+    readonly int[] _quickExtraMax = new int[QuickExtraNumericLabels.Length];
     int _quickMapTierMin;
     int _quickMapTierMax;
     int _quickGemLevelMin;
@@ -2314,7 +2356,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             _quickTab = fields.Mods is { Length: > 0 } ? 1
                 : (fields.Style.HasAny ? 5
                 : (fields.Corrupted || fields.Identified != 0 || fields.Mirrored
-                    || fields.Fractured || fields.Synthesised || fields.Enchanted ? 4 : 0));
+                    || fields.Fractured || fields.Synthesised || fields.Enchanted
+                    || fields.SpecialMask != 0 ? 4 : 0));
         }
     }
 
@@ -2400,7 +2443,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         foreach (char raw in value.ToUpperInvariant())
         {
             if (sb.Length >= 6) break;
-            if ("RGBWA".Contains(raw)) sb.Append(raw);
+            if ("RGBWAD".Contains(raw)) sb.Append(raw);
         }
         return sb.ToString();
     }
@@ -2409,7 +2452,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         string normalized = NormalizeSocketGroup(current);
         char upper = char.ToUpperInvariant(color);
-        if (!"RGBWA".Contains(upper) || normalized.Length >= 6) return normalized;
+        if (!"RGBWAD".Contains(upper) || normalized.Length >= 6) return normalized;
         return normalized + upper;
     }
 
@@ -2913,6 +2956,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickEnchanted = false;
         _quickInfluenceMask = 0;
         _quickSocketGroup = "";
+        _quickSocketColors = "";
+        _quickSpecialMask = 0;
+        Array.Clear(_quickExtraMin);
+        Array.Clear(_quickExtraMax);
         _quickMapTierMin = 0;
         _quickMapTierMax = 0;
         _quickGemLevelMin = 0;
@@ -3052,7 +3099,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickTab = fields.Mods is { Length: > 0 } ? 1
             : (fields.Style.HasAny ? 5
             : (fields.Corrupted || fields.Identified != 0 || fields.Mirrored
-                || fields.Fractured || fields.Synthesised || fields.Enchanted ? 4 : 0));
+                || fields.Fractured || fields.Synthesised || fields.Enchanted
+                || fields.SpecialMask != 0 ? 4 : 0));
     }
 
     void DeleteQuickTemplate(string name)
@@ -3408,11 +3456,23 @@ public sealed class ServerFiltersClientMod : IClientMod
         return false;
     }
 
-    static int QuickNumericLimit(int keyword) => keyword switch
+    static int QuickNumericLimit(int keyword) =>
+        keyword >= 0 && keyword < QuickNumericLimits.Length ? QuickNumericLimits[keyword] : 100;
+
+    static bool TryParseQuickSpecialState(string line, out int bit)
     {
-        0 => 100, 1 => 100, 2 => 6, 3 => 6, 4 => 999, 5 => 60,
-        6 => 99, 7 => 100, 8 => 100, 9 => 10, 10 => 10, _ => 100,
-    };
+        for (int i = 0; i < QuickSpecialStates.Length; i++)
+        {
+            if (line.Equals(QuickSpecialStates[i].Keyword + " True",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                bit = i;
+                return true;
+            }
+        }
+        bit = -1;
+        return false;
+    }
 
     static void ApplyQuickBound(int op, int value, ref int min, ref int max)
     {
@@ -3487,6 +3547,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         int areaLevelMin = 0, areaLevelMax = 0, dropLevelMin = 0, dropLevelMax = 0;
         int widthMin = 0, widthMax = 0, heightMin = 0, heightMax = 0;
         string socketGroup = "";
+        string socketColors = "";
+        int specialMask = 0;
+        int[] extraMin = new int[QuickExtraNumericLabels.Length];
+        int[] extraMax = new int[QuickExtraNumericLabels.Length];
         List<string[]>? modNameLines = null;
         QuickStyle style = QuickStyle.Default;
         string baseName = "";
@@ -3556,6 +3620,13 @@ public sealed class ServerFiltersClientMod : IClientMod
                     case 8: ApplyQuickBound(boundOp, bound, ref dropLevelMin, ref dropLevelMax); break;
                     case 9: ApplyQuickBound(boundOp, bound, ref widthMin, ref widthMax); break;
                     case 10: ApplyQuickBound(boundOp, bound, ref heightMin, ref heightMax); break;
+                    case >= FirstExtraNumeric:
+                    {
+                        int extra = numericKeyword - FirstExtraNumeric;
+                        if (extra >= QuickExtraNumericLabels.Length) return ParseFail(out fields);
+                        ApplyQuickBound(boundOp, bound, ref extraMin[extra], ref extraMax[extra]);
+                        break;
+                    }
                     default: return ParseFail(out fields);
                 }
             }
@@ -3570,6 +3641,20 @@ public sealed class ServerFiltersClientMod : IClientMod
                     rawGroup = rawGroup[1..^1];
                 socketGroup = NormalizeSocketGroup(rawGroup);
                 if (socketGroup.Length == 0) return ParseFail(out fields);
+            }
+            else if (HasKeyword(line, "Sockets", out value))
+            {
+                string rawColors = value.Trim();
+                if (rawColors.StartsWith(">=", StringComparison.Ordinal))
+                    rawColors = rawColors[2..].Trim();
+                if (rawColors.Length >= 2 && rawColors[0] == '"' && rawColors[^1] == '"')
+                    rawColors = rawColors[1..^1];
+                socketColors = NormalizeSocketGroup(rawColors);
+                if (socketColors.Length == 0) return ParseFail(out fields);
+            }
+            else if (TryParseQuickSpecialState(line, out int specialBit))
+            {
+                specialMask |= 1 << specialBit;
             }
             else if (line.Equals("Identified True", StringComparison.OrdinalIgnoreCase)) identified = 1;
             else if (line.Equals("Identified False", StringComparison.OrdinalIgnoreCase)) identified = 2;
@@ -3673,10 +3758,11 @@ public sealed class ServerFiltersClientMod : IClientMod
             itemLevelMin, itemLevelMax, qualityMin, qualityMax,
             socketsMin, socketsMax, linksMin, linksMax, stackMin, stackMax, corrupted,
             identified, mirrored, fractured, synthesised, enchanted,
-            influenceMask, socketGroup, mapTierMin, mapTierMax, gemLevelMin, gemLevelMax,
+            influenceMask, socketGroup, socketColors, specialMask,
+            mapTierMin, mapTierMax, gemLevelMin, gemLevelMax,
             areaLevelMin, areaLevelMax, dropLevelMin, dropLevelMax,
             widthMin, widthMax, heightMin, heightMax,
-            parsedMods, style);
+            extraMin, extraMax, parsedMods, style);
         return true;
     }
 
@@ -3703,7 +3789,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickSynthesised = fields.Synthesised;
         _quickEnchanted = fields.Enchanted;
         _quickInfluenceMask = fields.InfluenceMask;
-        _quickSocketGroup = fields.SocketGroup;
+        _quickSocketGroup = fields.SocketGroup ?? "";
+        _quickSocketColors = fields.SocketColors ?? "";
+        _quickSpecialMask = fields.SpecialMask;
+        Array.Clear(_quickExtraMin);
+        Array.Clear(_quickExtraMax);
+        if (fields.ExtraMin is not null)
+            Array.Copy(fields.ExtraMin, _quickExtraMin, Math.Min(fields.ExtraMin.Length, _quickExtraMin.Length));
+        if (fields.ExtraMax is not null)
+            Array.Copy(fields.ExtraMax, _quickExtraMax, Math.Min(fields.ExtraMax.Length, _quickExtraMax.Length));
         _quickMapTierMin = fields.MapTierMin;
         _quickMapTierMax = fields.MapTierMax;
         _quickGemLevelMin = fields.GemLevelMin;
@@ -3775,7 +3869,16 @@ public sealed class ServerFiltersClientMod : IClientMod
             ?? QuickRangeErrorFor("Area level", _quickAreaLevelMin, _quickAreaLevelMax)
             ?? QuickRangeErrorFor("Drop level", _quickDropLevelMin, _quickDropLevelMax)
             ?? QuickRangeErrorFor("Width", _quickWidthMin, _quickWidthMax)
-            ?? QuickRangeErrorFor("Height", _quickHeightMin, _quickHeightMax);
+            ?? QuickRangeErrorFor("Height", _quickHeightMin, _quickHeightMax)
+            ?? QuickExtraRangeError();
+    }
+
+    string? QuickExtraRangeError()
+    {
+        for (int i = 0; i < QuickExtraNumericLabels.Length; i++)
+            if (QuickRangeErrorFor(QuickExtraNumericLabels[i], _quickExtraMin[i], _quickExtraMax[i]) is { } error)
+                return error;
+        return null;
     }
 
     static void AppendQuickRange(StringBuilder sb, string keyword, int min, int max)
@@ -3842,16 +3945,25 @@ public sealed class ServerFiltersClientMod : IClientMod
             AppendRuleCondition(sb, "SynthesisedItem True");
         if (_quickEnchanted)
             AppendRuleCondition(sb, "AnyEnchantment True");
+        for (int i = 0; i < QuickSpecialStates.Length; i++)
+            if ((_quickSpecialMask & (1 << i)) != 0)
+                AppendRuleCondition(sb, QuickSpecialStates[i].Keyword + " True");
         AppendRuleCondition(sb, QuickInfluenceCondition(_quickInfluenceMask));
         string socketGroup = NormalizeSocketGroup(_quickSocketGroup);
         if (socketGroup.Length > 0)
             AppendRuleCondition(sb, "SocketGroup \"" + socketGroup + "\"");
+        string socketColors = NormalizeSocketGroup(_quickSocketColors);
+        if (socketColors.Length > 0)
+            AppendRuleCondition(sb, "Sockets >= " + socketColors);
         AppendQuickRange(sb, "MapTier", _quickMapTierMin, _quickMapTierMax);
         AppendQuickRange(sb, "GemLevel", _quickGemLevelMin, _quickGemLevelMax);
         AppendQuickRange(sb, "AreaLevel", _quickAreaLevelMin, _quickAreaLevelMax);
         AppendQuickRange(sb, "DropLevel", _quickDropLevelMin, _quickDropLevelMax);
         AppendQuickRange(sb, "Width", _quickWidthMin, _quickWidthMax);
         AppendQuickRange(sb, "Height", _quickHeightMin, _quickHeightMax);
+        for (int i = 0; i < QuickExtraNumericLabels.Length; i++)
+            AppendQuickRange(sb, QuickNumericKeywords[FirstExtraNumeric + i],
+                _quickExtraMin[i], _quickExtraMax[i]);
         foreach (string condition in ExplicitModConditions())
             AppendRuleCondition(sb, condition);
         if (!_quickHide)
@@ -3919,16 +4031,22 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickFractured) parts.Add("Fractured");
         if (_quickSynthesised) parts.Add("Synthesised");
         if (_quickEnchanted) parts.Add("Enchanted");
+        for (int i = 0; i < QuickSpecialStates.Length; i++)
+            if ((_quickSpecialMask & (1 << i)) != 0) parts.Add(QuickSpecialStates[i].Label);
         string influence = QuickInfluenceCondition(_quickInfluenceMask);
         if (influence.Length > 0) parts.Add(influence);
         string socketGroup = NormalizeSocketGroup(_quickSocketGroup);
         if (socketGroup.Length > 0) parts.Add("SocketGroup \"" + socketGroup + "\"");
+        string socketColors = NormalizeSocketGroup(_quickSocketColors);
+        if (socketColors.Length > 0) parts.Add("Sockets contain " + socketColors);
         AddPreviewRange(parts, "MapTier", _quickMapTierMin, _quickMapTierMax);
         AddPreviewRange(parts, "GemLevel", _quickGemLevelMin, _quickGemLevelMax);
         AddPreviewRange(parts, "AreaLevel", _quickAreaLevelMin, _quickAreaLevelMax);
         AddPreviewRange(parts, "DropLevel", _quickDropLevelMin, _quickDropLevelMax);
         AddPreviewRange(parts, "Width", _quickWidthMin, _quickWidthMax);
         AddPreviewRange(parts, "Height", _quickHeightMin, _quickHeightMax);
+        for (int i = 0; i < QuickExtraNumericLabels.Length; i++)
+            AddPreviewRange(parts, QuickExtraNumericLabels[i], _quickExtraMin[i], _quickExtraMax[i]);
         if (_quickMods.Count > 0)
         {
             var modParts = new List<string>();
@@ -3969,9 +4087,10 @@ public sealed class ServerFiltersClientMod : IClientMod
             || _quickWidthMin > 0 || _quickWidthMax > 0
             || _quickHeightMin > 0 || _quickHeightMax > 0;
         bool socketsSet = _quickSocketsMin > 0 || _quickSocketsMax > 0
-            || _quickLinksMin > 0 || _quickLinksMax > 0 || _quickSocketGroup.Length > 0;
+            || _quickLinksMin > 0 || _quickLinksMax > 0 || _quickSocketGroup.Length > 0
+            || _quickSocketColors.Length > 0;
         bool statesSet = _quickCorrupted || _quickIdentified != 0 || _quickMirrored
-            || _quickFractured || _quickSynthesised || _quickEnchanted;
+            || _quickFractured || _quickSynthesised || _quickEnchanted || _quickSpecialMask != 0;
         string[] tabs =
         [
             "Type",
@@ -4179,6 +4298,38 @@ public sealed class ServerFiltersClientMod : IClientMod
         DrawQuickRangeField(ui, "Height", "quick_height",
             ref _quickHeightMin, ref _quickHeightMax, 10, s);
         ui.TextDisabled("0 = any; ranges use min - max (e.g. Map tier 14 - 16)");
+
+        ui.Spacing();
+        DrawQuickRangeField(ui, "Corr mods", "quick_corr_mods",
+            ref _quickExtraMin[0], ref _quickExtraMax[0], QuickNumericLimit(11), s);
+        ui.SameLine(0f, 8f * s);
+        DrawQuickRangeField(ui, "Memory strands", "quick_memory_strands",
+            ref _quickExtraMin[6], ref _quickExtraMax[6], QuickNumericLimit(17), s);
+        ui.SameLine(0f, 8f * s);
+        DrawQuickRangeField(ui, "Enchant passives", "quick_enchant_num",
+            ref _quickExtraMin[7], ref _quickExtraMax[7], QuickNumericLimit(18), s);
+
+        DrawQuickRangeField(ui, "Base armour", "quick_base_armour",
+            ref _quickExtraMin[1], ref _quickExtraMax[1], QuickNumericLimit(12), s);
+        ui.SameLine(0f, 8f * s);
+        DrawQuickRangeField(ui, "Base evasion", "quick_base_evasion",
+            ref _quickExtraMin[2], ref _quickExtraMax[2], QuickNumericLimit(13), s);
+        ui.SameLine(0f, 8f * s);
+        DrawQuickRangeField(ui, "Base ES", "quick_base_es",
+            ref _quickExtraMin[3], ref _quickExtraMax[3], QuickNumericLimit(14), s);
+
+        DrawQuickRangeField(ui, "Base ward", "quick_base_ward",
+            ref _quickExtraMin[4], ref _quickExtraMax[4], QuickNumericLimit(15), s);
+        ui.SameLine(0f, 8f * s);
+        DrawQuickRangeField(ui, "Defence %", "quick_defence_pct",
+            ref _quickExtraMin[5], ref _quickExtraMax[5], QuickNumericLimit(16), s);
+        ui.SameLine(0f, 8f * s);
+        DrawQuickRangeField(ui, "Exarch impl", "quick_exarch_impl",
+            ref _quickExtraMin[8], ref _quickExtraMax[8], QuickNumericLimit(19), s);
+
+        DrawQuickRangeField(ui, "Eater impl", "quick_eater_impl",
+            ref _quickExtraMin[9], ref _quickExtraMax[9], QuickNumericLimit(20), s);
+        ui.TextDisabled("Extra predicates use the same min - max bounds (0 = any).");
     }
 
     void DrawQuickSocketsFields(IOverlayDraw ui, string key, float s)
@@ -4191,15 +4342,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 8f * s);
         ui.TextDisabled("0 = any");
 
-        ui.TextColored(PoeMuted, "Colors");
+        ui.TextColored(PoeMuted, "Linked group");
         ui.SameLine(0f, 4f * s);
         string group = _quickSocketGroup;
         ui.SetNextItemWidth(84f * s);
         ui.InputText("##quick_socket_group", ref group, "e.g. RGB", 6);
         _quickSocketGroup = NormalizeSocketGroup(group);
         ui.SameLine(0f, 6f * s);
-        ui.TextDisabled("R G B W A");
-        foreach (char color in "RGBWA")
+        ui.TextDisabled("R G B W A D");
+        foreach (char color in "RGBWAD")
         {
             ui.SameLine(0f, 2f * s);
             if (PoeSmallButton(ui, color.ToString(), key + "sock_" + color))
@@ -4211,7 +4362,29 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 2f * s);
         if (PoeSmallButton(ui, "Clear", key + "sock_clear"))
             _quickSocketGroup = "";
-        ui.TextDisabled("Linked socket group; W = white, A = abyss; duplicates allowed (max 6).");
+        ui.TextDisabled("Linked socket group; W = white, A = abyss, D = delve; max 6.");
+
+        ui.TextColored(PoeMuted, "Any sockets");
+        ui.SameLine(0f, 4f * s);
+        string colors = _quickSocketColors;
+        ui.SetNextItemWidth(84f * s);
+        ui.InputText("##quick_socket_colors", ref colors, "e.g. WWWW", 6);
+        _quickSocketColors = NormalizeSocketGroup(colors);
+        ui.SameLine(0f, 6f * s);
+        foreach (char color in "RGBWAD")
+        {
+            ui.SameLine(0f, 2f * s);
+            if (PoeSmallButton(ui, color.ToString(), key + "anysock_" + color))
+                _quickSocketColors = AppendSocketColor(_quickSocketColors, color);
+        }
+        ui.SameLine(0f, 2f * s);
+        if (PoeSmallButton(ui, "Back", key + "anysock_back"))
+            _quickSocketColors = RemoveLastSocketColor(_quickSocketColors);
+        ui.SameLine(0f, 2f * s);
+        if (PoeSmallButton(ui, "Clear", key + "anysock_clear"))
+            _quickSocketColors = "";
+        ui.TextDisabled("Sockets >= <colors> matches linked or unlinked sockets; "
+            + "combine with exact Sockets count for white-only.");
     }
 
     void DrawQuickStateFields(IOverlayDraw ui, string key, float s)
@@ -4237,6 +4410,16 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 12f * s);
         if (PoeToggle(ui, key + "enchanted", "Enchanted", _quickEnchanted))
             _quickEnchanted = !_quickEnchanted;
+
+        ui.Spacing();
+        ui.TextColored(PoeMuted, "Special states");
+        for (int i = 0; i < QuickSpecialStates.Length; i++)
+        {
+            if (i % 3 != 0) ui.SameLine(0f, 8f * s);
+            bool on = (_quickSpecialMask & (1 << i)) != 0;
+            if (PoeToggle(ui, key + "special" + i, QuickSpecialStates[i].Label, on))
+                _quickSpecialMask ^= 1 << i;
+        }
     }
 
     void RecordGroupRecent(int groupId)

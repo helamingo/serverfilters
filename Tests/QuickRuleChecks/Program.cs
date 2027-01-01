@@ -44,6 +44,12 @@ void ResetQuick()
     Set("_quickEnchanted", false);
     Set("_quickInfluenceMask", 0);
     Set("_quickSocketGroup", "");
+    Set("_quickSocketColors", "");
+    Set("_quickSpecialMask", 0);
+    var extraMinReset = (int[])Get("_quickExtraMin")!;
+    var extraMaxReset = (int[])Get("_quickExtraMax")!;
+    Array.Clear(extraMinReset, 0, extraMinReset.Length);
+    Array.Clear(extraMaxReset, 0, extraMaxReset.Length);
     Set("_quickMapTierMin", 0);
     Set("_quickMapTierMax", 0);
     Set("_quickGemLevelMin", 0);
@@ -984,6 +990,67 @@ Assert(dynAbyssFire.Contains("Zz Dynamic Minion Fire") && dynAbyssMinion.Contain
     "dynamic minion fire summoner mod maps to added fire / minions / minion life");
 Assert(ExplicitModTable.Instance.RefreshDynamic(dynamicService, dynamicLog.Add) == 11,
     "RefreshDynamic is idempotent after first load");
+
+// Quick Rule socket color specs (any sockets), D socket color, special states, extra numeric predicates.
+MethodInfo normalizeGroup = t.GetMethod("NormalizeSocketGroup", Static)!;
+Assert((string)normalizeGroup.Invoke(null, ["rgbwad"])! == "RGBWAD",
+    "NormalizeSocketGroup accepts RGBWAD");
+Assert((string)appendSocket.Invoke(null, ["RGBWA", 'D'])! == "RGBWAD",
+    "AppendSocketColor appends D (delve) color");
+Assert((string)appendSocket.Invoke(null, ["RGBWAD", 'R'])! == "RGBWAD",
+    "AppendSocketColor ignores extra color after 6");
+ResetQuick();
+Set("_quickSocketsMin", 4);
+Set("_quickSocketsMax", 4);
+Set("_quickSocketColors", "wwww");
+string socketSpecText = Build();
+Assert(socketSpecText.Contains("Sockets >= 4") && socketSpecText.Contains("Sockets <= 4")
+    && socketSpecText.Contains("Sockets >= WWWW"), "socket color spec builds with exact count");
+var sockParse = Parse(socketSpecText);
+Assert(sockParse.ok, "socket color spec parses as quick rule");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [sockParse.box]);
+Assert(Build() == socketSpecText && (string)Get("_quickSocketColors")! == "WWWW",
+    "socket color spec round-trips");
+string socketSpecPreview = (string)t.GetMethod("QuickRulePreviewText", Instance)!
+    .Invoke(mod, [""])!;
+Assert(socketSpecPreview.Contains("Sockets contain WWWW"), "socket color spec appears in preview");
+var rawSockParse = Parse("Show\n    Class \"Body Armours\"\n    Sockets >= AAAA");
+Assert(rawSockParse.ok, "raw Sockets >= AAAA parses as quick socket colors");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [rawSockParse.box]);
+Assert(Build().Contains("Sockets >= AAAA"), "Sockets >= AAAA preserves abyss socket colors");
+
+string specialText = "Show\n    Class \"Helmets\"\n    Replica True\n    HasImplicitMod True\n    BlightedMap True";
+var specialParse = Parse(specialText);
+Assert(specialParse.ok, "special states parse as quick rule");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [specialParse.box]);
+Assert(Build() == specialText, "special states round-trip in canonical order");
+Assert(((int)Get("_quickSpecialMask")! & 1) != 0, "Replica bit set on parsed special states");
+ResetQuick();
+Set("_quickSpecialMask", (1 << 0) | (1 << 11) | (1 << 13));
+string specialBuilt = Build();
+Assert(specialBuilt.Contains("Replica True") && specialBuilt.Contains("HasImplicitMod True")
+    && specialBuilt.Contains("BlightedMap True"), "special states build lines");
+
+string extraText = "Show\n    Class \"Body Armours\"\n    ItemLevel >= 80\n    CorruptedMods >= 1\n"
+    + "    BaseArmour >= 500\n    BaseArmour <= 1200\n    MemoryStrands >= 60\n"
+    + "    EnchantmentPassiveNum <= 12\n    HasSearingExarchImplicit >= 1\n"
+    + "    HasEaterOfWorldsImplicit >= 1";
+var extraParse = Parse(extraText);
+Assert(extraParse.ok, "extra numeric predicates parse as quick rule");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [extraParse.box]);
+Assert(Build() == extraText, "extra numeric predicates round-trip in canonical order");
+string extraPreview = (string)t.GetMethod("QuickRulePreviewText", Instance)!.Invoke(mod, [""])!;
+Assert(extraPreview.Contains("Base armour 500-1200") && extraPreview.Contains("Memory strands >= 60")
+    && extraPreview.Contains("Searing Exarch implicits >= 1"), "extra numeric predicates appear in preview");
+((int[])Get("_quickExtraMin")!)[1] = 100;
+((int[])Get("_quickExtraMax")!)[1] = 50;
+string? extraError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(extraError is not null && extraError.Contains("Base armour"),
+    "extra numeric fields validate min <= max");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
