@@ -4,6 +4,8 @@ namespace LocalExile.Mods.ServerFilters.Client;
 
 internal enum ServerFiltersLanguage { English = 0, Russian = 1, Chinese = 2 }
 
+internal enum ServerFiltersLanguagePreference { Auto = 0, English = 1, Russian = 2, Chinese = 3 }
+
 /// <summary>
 /// UI-language selection and translations for the Server Filters panel. Game data names (classes, base
 /// types, explicit mod names, filter keywords) are never translated here: they are filter identifiers
@@ -12,22 +14,41 @@ internal enum ServerFiltersLanguage { English = 0, Russian = 1, Chinese = 2 }
 internal static class ServerFiltersLoc
 {
     static volatile ServerFiltersLanguage _language = ServerFiltersLanguage.English;
+    static string? _gameLanguage;
     static readonly Dictionary<string[], string[]> ArrayCache = new(ReferenceEqualityComparer.Instance);
     static string[]? _tierLabels;
     static int[]? _sortedGroupIds;
 
     internal static ServerFiltersLanguage Language => _language;
+    internal static ServerFiltersLanguagePreference Preference { get; private set; } =
+        ServerFiltersLanguagePreference.Auto;
     internal static bool IsRussian => _language == ServerFiltersLanguage.Russian;
     internal static bool IsChinese => _language == ServerFiltersLanguage.Chinese;
 
-    internal static void Init(IClientContext? context)
+    internal static void Init(IClientContext? context, string? savedPreference = null)
     {
-        string? overrideTag = Environment.GetEnvironmentVariable("SERVERFILTERS_LANGUAGE");
-        string? tag = !string.IsNullOrWhiteSpace(overrideTag)
-            && !string.Equals(overrideTag.Trim(), "auto", StringComparison.OrdinalIgnoreCase)
-            ? overrideTag : context?.Game.DatTables?.ActiveLanguage;
-        SetLanguage(Detect(tag));
+        _gameLanguage = context?.Game.DatTables?.ActiveLanguage;
+        string? env = Environment.GetEnvironmentVariable("SERVERFILTERS_LANGUAGE");
+        ServerFiltersLanguagePreference preference;
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            preference = string.Equals(env.Trim(), "auto", StringComparison.OrdinalIgnoreCase)
+                ? ServerFiltersLanguagePreference.Auto
+                : ParsePreference(env, ServerFiltersLanguagePreference.English);
+        }
+        else
+        {
+            preference = ParsePreference(savedPreference, ServerFiltersLanguagePreference.Auto);
+        }
+        SetPreference(preference);
     }
+
+    static bool IsChineseTag(string value) =>
+        value == "zh" || value == "zh-hans" || value == "zh-cn" || value == "zh-sg"
+        || value == "simplified chinese"
+        || (value.StartsWith("zh-hans-", StringComparison.Ordinal)
+            && value.Length > "zh-hans-".Length
+            && value["zh-hans-".Length] != '-');
 
     internal static ServerFiltersLanguage Detect(string? tag)
     {
@@ -37,24 +58,82 @@ internal static class ServerFiltersLoc
             return ServerFiltersLanguage.English;
         if (value == "ru" || value == "russian" || value.StartsWith("ru-", StringComparison.Ordinal))
             return ServerFiltersLanguage.Russian;
-        if (value == "zh" || value == "zh-hans" || value == "zh-cn" || value == "zh-sg"
-            || value == "simplified chinese"
-            || (value.StartsWith("zh-hans-", StringComparison.Ordinal)
-                && value.Length > "zh-hans-".Length
-                && value["zh-hans-".Length] != '-'))
+        if (IsChineseTag(value))
             return ServerFiltersLanguage.Chinese;
         return ServerFiltersLanguage.English;
     }
 
-    internal static void SetLanguageForTests(ServerFiltersLanguage language)
+    internal static ServerFiltersLanguagePreference ParsePreference(string? tag,
+        ServerFiltersLanguagePreference fallback)
     {
-        _language = language;
-        _tierLabels = null;
-        _sortedGroupIds = null;
-        ArrayCache.Clear();
+        string value = (tag ?? string.Empty).Trim().Replace('_', '-').ToLowerInvariant();
+        if (value.Length == 0 || value == "auto") return ServerFiltersLanguagePreference.Auto;
+        if (value == "en" || value == "english" || value.StartsWith("en-", StringComparison.Ordinal))
+            return ServerFiltersLanguagePreference.English;
+        if (value == "ru" || value == "russian" || value.StartsWith("ru-", StringComparison.Ordinal))
+            return ServerFiltersLanguagePreference.Russian;
+        if (IsChineseTag(value)) return ServerFiltersLanguagePreference.Chinese;
+        return fallback;
     }
 
-    internal static void ResetForTests() => SetLanguageForTests(ServerFiltersLanguage.English);
+    internal static ServerFiltersLanguage ResolveLanguage(ServerFiltersLanguagePreference preference,
+        string? gameLanguage) => preference switch
+        {
+            ServerFiltersLanguagePreference.English => ServerFiltersLanguage.English,
+            ServerFiltersLanguagePreference.Russian => ServerFiltersLanguage.Russian,
+            ServerFiltersLanguagePreference.Chinese => ServerFiltersLanguage.Chinese,
+            _ => Detect(gameLanguage),
+        };
+
+    internal static string NormalizePreferenceTag(string? tag) =>
+        ParsePreference(tag, ServerFiltersLanguagePreference.Auto) switch
+        {
+            ServerFiltersLanguagePreference.English => "en",
+            ServerFiltersLanguagePreference.Russian => "ru",
+            ServerFiltersLanguagePreference.Chinese => "zh",
+            _ => "auto",
+        };
+
+    internal static string PreferenceTag => Preference switch
+    {
+        ServerFiltersLanguagePreference.English => "en",
+        ServerFiltersLanguagePreference.Russian => "ru",
+        ServerFiltersLanguagePreference.Chinese => "zh",
+        _ => "auto",
+    };
+
+    internal static string PreferenceLabel => Preference switch
+    {
+        ServerFiltersLanguagePreference.English => T("Language: English"),
+        ServerFiltersLanguagePreference.Russian => T("Language: Русский"),
+        ServerFiltersLanguagePreference.Chinese => T("Language: 中文"),
+        _ => T("Language: Auto"),
+    };
+
+    internal static void SetPreference(ServerFiltersLanguagePreference preference)
+    {
+        Preference = preference;
+        SetLanguage(ResolveLanguage(preference, _gameLanguage));
+    }
+
+    internal static void SetLanguageForTests(ServerFiltersLanguage language)
+    {
+        Preference = language switch
+        {
+            ServerFiltersLanguage.Russian => ServerFiltersLanguagePreference.Russian,
+            ServerFiltersLanguage.Chinese => ServerFiltersLanguagePreference.Chinese,
+            _ => ServerFiltersLanguagePreference.English,
+        };
+        _gameLanguage = "English";
+        SetLanguage(language);
+    }
+
+    internal static void ResetForTests()
+    {
+        Preference = ServerFiltersLanguagePreference.Auto;
+        _gameLanguage = null;
+        SetLanguage(ServerFiltersLanguage.English);
+    }
 
     static void SetLanguage(ServerFiltersLanguage language)
     {
@@ -124,6 +203,14 @@ internal static class ServerFiltersLoc
     {
         ["Server Filters"] = ("Фильтры сервера", "服务器过滤器"),
         ["Server Filters: toggle panel"] = ("Фильтры сервера: открыть/закрыть панель", "服务器过滤器：切换面板"),
+        ["Language: Auto"] = ("Язык: Авто", "语言：自动"),
+        ["Language: English"] = ("Язык: English", "语言：English"),
+        ["Language: Русский"] = ("Язык: Русский", "语言：Русский"),
+        ["Language: 中文"] = ("Язык: 中文", "语言：中文"),
+        ["Auto (game language)"] = ("Авто (язык игры)", "自动（游戏语言）"),
+        ["English"] = ("Английский", "英语"),
+        ["Russian"] = ("Русский", "俄语"),
+        ["Chinese"] = ("Китайский", "中文"),
         ["SERVER FILTERS"] = ("ФИЛЬТРЫ СЕРВЕРА", "服务器过滤器"),
         ["BRIDGE ONLINE"] = ("МОСТ ПОДКЛЮЧЁН", "桥接已连接"),
         ["BRIDGE CONNECTING"] = ("ПОДКЛЮЧЕНИЕ МОСТА", "正在连接桥接"),

@@ -154,12 +154,13 @@ Limits to keep in mind:
   and omitted shared names, Favorites and Recent group sections (right-click toggles favourite, MRU list
   capped at 8, persisted in `picker_prefs.json`), per-class/tier `(N)` name counts and Available for class
   filter; Pick base also keeps recent base picks in `picker_prefs.json`.
-- Panel localization done: Russian and Simplified Chinese UI following the game language (English fallback,
-  `SERVERFILTERS_LANGUAGE` override for visual checks), including toasts, pickers, templates/snippets, state/style
-  labels and store validation errors. Canonical filter syntax and class/base/`HasExplicitMod` names stay English;
-  group/class display names are localized searchable labels. Chinese uses the game `hkyt.ttf`, Russian uses an
-  installed desktop Cyrillic font (Fontin lacks Cyrillic); localization detection/table/canonical-syntax checks are
-  in `Tests/QuickRuleChecks`.
+- Panel localization done: Russian and Simplified Chinese UI following the game language (English fallback),
+  including toasts, pickers, templates/snippets, state/style labels and store validation errors. The header has a
+  per-player language selector (Auto / English / Русский / 中文) that switches live and persists in
+  `client-settings.json`; `SERVERFILTERS_LANGUAGE` can override the starting language for visual checks. Canonical
+  filter syntax and class/base/`HasExplicitMod` names stay English; group/class display names are localized
+  searchable labels. Chinese uses the game `hkyt.ttf`, Russian uses an installed desktop Cyrillic font (Fontin lacks
+  Cyrillic); localization detection/table/canonical-syntax and settings checks are in `Tests/QuickRuleChecks`.
 - Per-account customization sync done: SHARE popup Copy JSON / Paste JSON uses the clipboard;
   Upload to server / Download from server exchanges the full export JSON through ServerBridge; the server
   stores one payload per account in

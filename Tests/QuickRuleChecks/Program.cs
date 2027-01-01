@@ -1496,6 +1496,28 @@ Assert(ServerFiltersLoc.Detect("Simplified Chinese") == ServerFiltersLanguage.Ch
     && ServerFiltersLoc.Detect("zh_SG") == ServerFiltersLanguage.Chinese
     && ServerFiltersLoc.Detect("zh-Hans-CN") == ServerFiltersLanguage.Chinese,
     "language detection recognizes Simplified Chinese");
+Assert(ServerFiltersLoc.ParsePreference("ru-RU", ServerFiltersLanguagePreference.Auto)
+        == ServerFiltersLanguagePreference.Russian
+    && ServerFiltersLoc.ParsePreference("zh_CN", ServerFiltersLanguagePreference.Auto)
+        == ServerFiltersLanguagePreference.Chinese
+    && ServerFiltersLoc.ParsePreference("", ServerFiltersLanguagePreference.Auto)
+        == ServerFiltersLanguagePreference.Auto
+    && ServerFiltersLoc.ParsePreference("fr-FR", ServerFiltersLanguagePreference.Auto)
+        == ServerFiltersLanguagePreference.Auto
+    && ServerFiltersLoc.ParsePreference("fr-FR", ServerFiltersLanguagePreference.English)
+        == ServerFiltersLanguagePreference.English
+    && ServerFiltersLoc.NormalizePreferenceTag("Russian") == "ru"
+    && ServerFiltersLoc.NormalizePreferenceTag("zh-Hans") == "zh"
+    && ServerFiltersLoc.NormalizePreferenceTag("unsupported") == "auto"
+    && ServerFiltersLoc.ResolveLanguage(ServerFiltersLanguagePreference.Auto, "Russian")
+        == ServerFiltersLanguage.Russian
+    && ServerFiltersLoc.ResolveLanguage(ServerFiltersLanguagePreference.Auto, "English")
+        == ServerFiltersLanguage.English
+    && ServerFiltersLoc.ResolveLanguage(ServerFiltersLanguagePreference.Chinese, "English")
+        == ServerFiltersLanguage.Chinese
+    && ServerFiltersLoc.ResolveLanguage(ServerFiltersLanguagePreference.English, "Russian")
+        == ServerFiltersLanguage.English,
+    "manual language preferences normalize and resolve");
 
 int translationTableIssues = 0;
 int translationEntries = 0;
@@ -1567,6 +1589,10 @@ try
         && ServerFiltersLoc.TierLabelsDisplay[0] == ServerFiltersLoc.T("Any tier")
         && ServerFiltersLoc.TierLabelsDisplay[2].Contains('2'),
         "tier dropdown labels are localized");
+    Assert(ServerFiltersLoc.Preference == ServerFiltersLanguagePreference.Russian
+        && ServerFiltersLoc.PreferenceTag == "ru"
+        && ServerFiltersLoc.PreferenceLabel == "Язык: Русский",
+        "Russian manual preference exposes localized selector label");
 
     ResetQuick();
     Set("_quickHide", false);
@@ -1610,9 +1636,31 @@ try
     Assert(zhClass == ServerFiltersLoc.T("Body Armours") && zhClass != "Body Armours"
         && (bool)t.GetMethod("MatchesClass", Static)!.Invoke(null, [19, "胸甲"])!,
         "Chinese class display name is localized and searchable");
+    Assert(ServerFiltersLoc.Preference == ServerFiltersLanguagePreference.Chinese
+        && ServerFiltersLoc.PreferenceTag == "zh"
+        && ServerFiltersLoc.PreferenceLabel == "语言：中文",
+        "Chinese manual preference exposes localized selector label");
 
     string locDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-loc-test");
     if (Directory.Exists(locDir)) Directory.Delete(locDir, true);
+    var settingsStore = new ClientSettingsStore(locDir);
+    Assert(settingsStore.Language == "auto", "client settings default language is auto");
+    settingsStore.Language = "ru";
+    settingsStore.Save();
+    var reloadedSettings = new ClientSettingsStore(locDir);
+    reloadedSettings.Load();
+    Assert(reloadedSettings.Language == "ru", "client settings persist language preference");
+    reloadedSettings.Language = "zh";
+    reloadedSettings.Save();
+    var reloadedSettings2 = new ClientSettingsStore(locDir);
+    reloadedSettings2.Load();
+    Assert(reloadedSettings2.Language == "zh", "client settings reload manual language");
+    reloadedSettings2.Language = "fr-FR";
+    reloadedSettings2.Save();
+    var reloadedSettings3 = new ClientSettingsStore(locDir);
+    reloadedSettings3.Load();
+    Assert(reloadedSettings3.Language == "auto", "client settings normalize unsupported language to auto");
+
     var locTemplates = new QuickTemplateStore(locDir);
     var locProfiles = new RuleProfileStore(locDir);
     string? templateError = null;
@@ -1633,6 +1681,10 @@ finally
 {
     ServerFiltersLoc.ResetForTests();
 }
+Assert(ServerFiltersLoc.Preference == ServerFiltersLanguagePreference.Auto
+    && ServerFiltersLoc.PreferenceTag == "auto"
+    && ServerFiltersLoc.PreferenceLabel == "Language: Auto",
+    "auto preference falls back to the game language and shows the English selector label");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 

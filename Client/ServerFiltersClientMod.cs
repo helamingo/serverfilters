@@ -280,6 +280,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     readonly GameCursor _gameCursor = new();
     OverlayFontHandle _bodyFont;
     OverlayFontHandle _titleFont;
+    readonly List<OverlayFontHandle> _retiredFonts = [];
+    ClientSettingsStore? _clientSettings;
     LocalFilterStateStore? _store;
     CustomizationStore? _customizations;
     RuleProfileStore? _profiles;
@@ -420,14 +422,21 @@ public sealed class ServerFiltersClientMod : IClientMod
         _ctx = context;
         _unloading = false;
         _art = new PoeGameArt(context.Game.Overlay, message => context.Logger.Warn(message));
-        Loc.Init(context);
-        LoadPoeFonts(context);
         _dataDirectory = context.ModDataDirectory;
         if (string.IsNullOrWhiteSpace(_dataDirectory))
             _dataDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "LocalExile",
                 "ServerFilters");
+        _clientSettings = new ClientSettingsStore(_dataDirectory);
+        try { _clientSettings.Load(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
+            or InvalidOperationException or NotSupportedException)
+        {
+            context.Logger.Warn($"reading client settings failed: {e.Message}");
+        }
+        Loc.Init(context, _clientSettings.Language);
+        LoadPoeFonts(context);
         _store = new LocalFilterStateStore(_dataDirectory);
         _customizations = new CustomizationStore(_dataDirectory);
         try { _store.Load(); }
@@ -591,6 +600,32 @@ public sealed class ServerFiltersClientMod : IClientMod
     OverlayFontHandle BodyFont => _bodyFont.IsValid ? _bodyFont : OverlayFontHandle.Default;
     OverlayFontHandle TitleFont => _titleFont.IsValid ? _titleFont : BodyFont;
 
+    void ReloadPoeFonts(IClientContext context)
+    {
+        // Fonts may still be on the current frame's font stack; retire the old handles until unload.
+        if (_bodyFont.IsValid) _retiredFonts.Add(_bodyFont);
+        if (_titleFont.IsValid) _retiredFonts.Add(_titleFont);
+        _bodyFont = default;
+        _titleFont = default;
+        LoadPoeFonts(context);
+    }
+
+    void ApplyLanguagePreference(ServerFiltersLanguagePreference preference)
+    {
+        if (_ctx is not { } ctx) return;
+        Loc.SetPreference(preference);
+        if (_clientSettings is not null)
+        {
+            _clientSettings.Language = Loc.PreferenceTag;
+            try { _clientSettings.Save(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                ctx.Logger.Warn($"saving client settings failed: {e.Message}");
+            }
+        }
+        ReloadPoeFonts(ctx);
+    }
+
     public void Unload()
     {
         _unloading = true;
@@ -600,9 +635,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             _ctx.Game.ItemFilter.FilterReloaded -= OnFilterReloaded;
             if (_bodyFont.IsValid) _ctx.Game.Overlay.DestroyFont(_bodyFont);
             if (_titleFont.IsValid) _ctx.Game.Overlay.DestroyFont(_titleFont);
+            foreach (OverlayFontHandle font in _retiredFonts)
+                if (font.IsValid) _ctx.Game.Overlay.DestroyFont(font);
         }
+        _retiredFonts.Clear();
         _bodyFont = default;
         _titleFont = default;
+        _clientSettings = null;
         _ctx = null;
         _art = null;
         _catalog.Clear();
@@ -1729,6 +1768,11 @@ public sealed class ServerFiltersClientMod : IClientMod
                     float footerH = 28f * s;
                     ui.BeginChild("##serverfilters_body", 0f, -footerH, OverlayChildFlags.None,
                         OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
+                    if (_scrollToCustomization)
+                    {
+                        _scrollToCustomization = false;
+                        ui.SetScrollHereY(0.0f);
+                    }
                     DrawFiltersSection(ui, ctx, s);
                     ui.Separator();
                     if (_customizingFilterId is string cid
@@ -1905,12 +1949,28 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 5f * s);
         PoeChip(ui, "header/subs", Loc.T("{0} SUBSCRIBED", _subscribed.Count),
             _subscribed.Count > 0 ? PoeOk : PoeMuted);
+        ui.SameLine(0f, 8f * s);
+        if (PoeSmallButton(ui, Loc.PreferenceLabel, "header/language"))
+            ui.OpenPopup("language_picker");
+        ui.BeginPopup("language_picker");
+        DrawLanguageOption(ui, ServerFiltersLanguagePreference.Auto, Loc.T("Auto (game language)"));
+        DrawLanguageOption(ui, ServerFiltersLanguagePreference.English, Loc.T("English"));
+        DrawLanguageOption(ui, ServerFiltersLanguagePreference.Russian, Loc.T("Russian"));
+        DrawLanguageOption(ui, ServerFiltersLanguagePreference.Chinese, Loc.T("Chinese"));
+        ui.EndPopup();
 
         ui.TextDisabled(Loc.T("Automatic filter updates from the server. Local rules always survive."));
         if (PoeButton(ui, Loc.T("SYNC CATALOG"), "header/sync", 138f * s, 28f * s, PoeButtonKind.Primary))
             RequestSync();
         ui.SameLine(0f, 10f * s);
         ui.TextDisabled(connected ? Loc.T("Bridge connected.") : Loc.T("Waiting for the server bridge..."));
+    }
+
+    void DrawLanguageOption(IOverlayDraw ui, ServerFiltersLanguagePreference preference, string label)
+    {
+        if (!ui.Selectable(label, Loc.Preference == preference)) return;
+        ApplyLanguagePreference(preference);
+        ui.CloseCurrentPopup();
     }
 
     void DrawFiltersSection(IOverlayDraw ui, IClientContext ctx, float s)
@@ -2088,11 +2148,6 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PushFont(TitleFont, 15f);
         ui.TextColored(PoeOrange, Loc.T("LOCAL CUSTOM RULES"));
         ui.PopFont();
-        if (_scrollToCustomization)
-        {
-            _scrollToCustomization = false;
-            ui.SetScrollHereY(0.0f);
-        }
         ui.SameLine(0f, 10f * s);
         if (PoeButton(ui, Loc.T("CLOSE"), entry.Id + "/close", 76f * s, 26f * s))
         {

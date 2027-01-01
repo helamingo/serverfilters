@@ -154,8 +154,11 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   The panel UI follows the game language: English is the fallback, and Russian and Simplified Chinese
   translations cover panel chrome, toasts, pickers, templates and help text. Filter syntax, class/base names and
   `HasExplicitMod` mod names stay canonical English; only UI labels are localized (Chinese uses the game's
-  `hkyt.ttf`, Russian uses an installed desktop Cyrillic font because Fontin has no Cyrillic glyphs). Set
-  `SERVERFILTERS_LANGUAGE=ru` / `zh` to force a UI language for visual checks.
+  `hkyt.ttf`, Russian uses an installed desktop Cyrillic font because Fontin has no Cyrillic glyphs). The
+  header's language selector (Auto / English / Русский / 中文) changes the UI immediately per player and saves
+  the choice in `client-settings.json` in the mod data folder; Auto follows the game language.
+  `SERVERFILTERS_LANGUAGE=ru` / `zh` / `en` / `auto` overrides the starting choice for that client process
+  (useful for visual checks).
 
 ## Build and check
 
