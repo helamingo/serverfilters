@@ -26,3 +26,64 @@ Limits to keep in mind:
   calculation support.
 - The filter language supports only `HasExplicitMod "Name"` (no stat-id/value/custom predicates). Properties that
   are not real explicit mods cannot be matched without engine/server filter support.
+
+## Explicit mod data coverage
+
+- Base-scoped minion groups already cover `Ghastly Eye Jewel` added damage. Extend the same idea to other
+  bases/tags: `Bone Ring`/`Gloam Ring` for ring minion mods, `Convoking/Calling/Convening Wand` for weapon
+  minion prefixes, `Focus` shields, `Cluster Jewel` bases.
+- Influence-aware groups: combine `HasInfluence` + `BaseType` + mod names to expose `Redeemer's`, `The Elder's`,
+  `The Shaper's` and other influenced affixes that are currently omitted as ambiguous names.
+- Generate groups/tiers fully from `client.db` (stats, tags, bases, mod levels/ladders) instead of relying on
+  Mod Finder's `mods.tsv`, so the table stays complete after game updates.
+- Add more explicit-mod categories (essence, veiled, delve, temple/incursion, corruption implicits) once their
+  names can be matched safely.
+
+## Quick Rule conditions
+
+- `HasInfluence` selector (Shaper, Elder, Crusader, Redeemer, Hunter, Warlord, Searing Exarch, Eater of Worlds).
+- `HasExplicitMod >= N` ("at least 2 T1 mods") in addition to the current all-names-must-exist semantics.
+- Socket conditions: colors (e.g. `RGB`), `SocketGroup`/links, white sockets, abyss/delve sockets.
+- More item filters: map tier, area/item level ranges, width/height, gem level/quality, stack size, identified,
+  mirrored, split, synthesised, fractured, enchanted, corrupted.
+- Multiple classes and multiple base types in one quick rule; base picker with search and class-aware suggestions.
+- Built-in rule templates/presets: "T1 life + 2 resistances", "2+ good explicits", "hide white trash",
+  "show currency/maps", league-start leveling filters.
+
+## Rule management and UI
+
+- "Test on hovered item": evaluate the selected rule (and all rules) against the hovered item via
+  `ItemFilter.ParseAndEvaluate`, showing pass/fail per condition.
+- Rule list tools: duplicate rule, enable/disable all, search/sort, drag reorder, import/export customizations
+  as JSON, undo/redo.
+- Raw rule editor quality of life: syntax highlighting, inline validation, comment/template snippets.
+- Picker improvements: multi-word search, recent/favourite groups, tooltips explaining base-scoped groups and
+  name-collision limitations.
+- Localization of panel strings (RU/CN) following the game language; current panel strings are English-only.
+- Optional per-account sync of customizations so rules move between PCs/characters; per-task rule profiles.
+
+## Server catalog and sharing
+
+- Manage the catalog from the Waypoint Web panel or chat: upload/edit/delete/reorder filters, tags, versions,
+  visibility (public/private/shared), preview of rules before publishing.
+- Sync local customizations to the server per account and restore them on another machine.
+- Shared presets/templates and subscriptions to other players' rule sets.
+- Automatic updates of bundled NeverSink presets with change review while preserving local customizations.
+
+## Infrastructure and tests
+
+- Automated tests in CI for `tools/gen_explicit_mods.py` output and explicit table invariants
+  (subgroups subset of Minions, no ambiguous names, tier ordering).
+- Quick Rule round-trip tests (`BuildQuickRuleText` -> `TryParseQuickRule`) for every group/base-scoped rule,
+  including dynamic `Custom / Other` entries.
+- Live/robot checks for critical UI paths and filter evaluation on crafted item fixtures; keep the temporary
+  `/sfdrop` / verifier harness out of release artifacts.
+- Regenerate defaults after each game data patch and record the client version/source in the table header.
+
+## LocalExile engine (long-term)
+
+- Request/extend filter language predicates over explicit stats and roll ranges (for example
+  `HasExplicitStat "minion_attack_cast_speed_+%" >= 20` or tier predicates). This would remove name-collision
+  limitations and enable exact stat/value/tier filtering instead of name lists.
+- Server-side custom mod definitions (`ModCatalog.RegisterOverlay`) need matching client `Mods`/`Stats` rows to
+  be filterable; if the engine gains a stat-based filter, server mods could expose new properties more directly.
