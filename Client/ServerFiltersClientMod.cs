@@ -76,6 +76,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         int ItemLevelOp, int ItemLevel, int Quality, int Sockets, int Links, int Stack, bool Corrupted,
         int Identified, bool Mirrored, bool Fractured, bool Synthesised, bool Enchanted,
         int InfluenceMask, string SocketGroup, int MapTier, int GemLevel,
+        int AreaLevel, int DropLevel, int Width, int Height,
         QuickModCondition[]? Mods, QuickStyle Style);
 
     static readonly string[] QuickInfluenceLabels =
@@ -210,6 +211,10 @@ public sealed class ServerFiltersClientMod : IClientMod
     string _quickSocketGroup = "";
     int _quickMapTier;
     int _quickGemLevel;
+    int _quickAreaLevel;
+    int _quickDropLevel;
+    int _quickWidth;
+    int _quickHeight;
     const int MaxQuickMods = 8;
     readonly List<QuickModCondition> _quickMods = [];
     int _quickTab;
@@ -2340,6 +2345,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         int classIndex = 0, rarity = 0, ilevelOp = 0, ilevel = 70;
         int quality = 0, sockets = 0, links = 0, stack = 0;
         int identified = 0, influenceMask = 0, mapTier = 0, gemLevel = 0;
+        int areaLevel = 0, dropLevel = 0, width = 0, height = 0;
         string socketGroup = "";
         List<string[]>? modNameLines = null;
         QuickStyle style = QuickStyle.Default;
@@ -2407,6 +2413,10 @@ public sealed class ServerFiltersClientMod : IClientMod
             else if (TryMin("StackSize >=", line, out n)) stack = Math.Clamp(n, 0, 999);
             else if (TryMin("MapTier >=", line, out n)) mapTier = Math.Clamp(n, 0, 60);
             else if (TryMin("GemLevel >=", line, out n)) gemLevel = Math.Clamp(n, 0, 99);
+            else if (TryMin("AreaLevel >=", line, out n)) areaLevel = Math.Clamp(n, 0, 100);
+            else if (TryMin("DropLevel >=", line, out n)) dropLevel = Math.Clamp(n, 0, 100);
+            else if (TryMin("Width >=", line, out n)) width = Math.Clamp(n, 0, 10);
+            else if (TryMin("Height >=", line, out n)) height = Math.Clamp(n, 0, 10);
             else if (HasKeyword(line, "HasInfluence", out value))
             {
                 if (!TryParseInfluence(value, out influenceMask)) return ParseFail(out fields);
@@ -2521,6 +2531,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             quality, sockets, links, stack, corrupted,
             identified, mirrored, fractured, synthesised, enchanted,
             influenceMask, socketGroup, mapTier, gemLevel,
+            areaLevel, dropLevel, width, height,
             parsedMods, style);
         return true;
     }
@@ -2547,6 +2558,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickSocketGroup = fields.SocketGroup;
         _quickMapTier = fields.MapTier;
         _quickGemLevel = fields.GemLevel;
+        _quickAreaLevel = fields.AreaLevel;
+        _quickDropLevel = fields.DropLevel;
+        _quickWidth = fields.Width;
+        _quickHeight = fields.Height;
         _quickMods.Clear();
         if (fields.Mods is not null) _quickMods.AddRange(fields.Mods);
         _quickStyle = fields.Style;
@@ -2644,6 +2659,14 @@ public sealed class ServerFiltersClientMod : IClientMod
             AppendRuleCondition(sb, "MapTier >= " + QuickNum(_quickMapTier));
         if (_quickGemLevel > 0)
             AppendRuleCondition(sb, "GemLevel >= " + QuickNum(_quickGemLevel));
+        if (_quickAreaLevel > 0)
+            AppendRuleCondition(sb, "AreaLevel >= " + QuickNum(_quickAreaLevel));
+        if (_quickDropLevel > 0)
+            AppendRuleCondition(sb, "DropLevel >= " + QuickNum(_quickDropLevel));
+        if (_quickWidth > 0)
+            AppendRuleCondition(sb, "Width >= " + QuickNum(_quickWidth));
+        if (_quickHeight > 0)
+            AppendRuleCondition(sb, "Height >= " + QuickNum(_quickHeight));
         foreach (string condition in ExplicitModConditions())
             AppendRuleCondition(sb, condition);
         if (!_quickHide)
@@ -2721,6 +2744,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (socketGroup.Length > 0) parts.Add("SocketGroup \"" + socketGroup + "\"");
         if (_quickMapTier > 0) parts.Add("MapTier >= " + QuickNum(_quickMapTier));
         if (_quickGemLevel > 0) parts.Add("GemLevel >= " + QuickNum(_quickGemLevel));
+        if (_quickAreaLevel > 0) parts.Add("AreaLevel >= " + QuickNum(_quickAreaLevel));
+        if (_quickDropLevel > 0) parts.Add("DropLevel >= " + QuickNum(_quickDropLevel));
+        if (_quickWidth > 0) parts.Add("Width >= " + QuickNum(_quickWidth));
+        if (_quickHeight > 0) parts.Add("Height >= " + QuickNum(_quickHeight));
         if (_quickMods.Count > 0)
         {
             var modParts = new List<string>();
@@ -2753,7 +2780,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     void DrawQuickRuleFields(IOverlayDraw ui, string key, float s)
     {
         bool itemSet = (_quickItemLevelOp is >= 1 and <= 3 && _quickItemLevel > 0)
-            || _quickQuality > 0 || _quickStack > 0 || _quickMapTier > 0 || _quickGemLevel > 0;
+            || _quickQuality > 0 || _quickStack > 0 || _quickMapTier > 0 || _quickGemLevel > 0
+            || _quickAreaLevel > 0 || _quickDropLevel > 0 || _quickWidth > 0 || _quickHeight > 0;
         bool socketsSet = _quickSockets > 0 || _quickLinks > 0 || _quickSocketGroup.Length > 0;
         bool statesSet = _quickCorrupted || _quickIdentified != 0 || _quickMirrored
             || _quickFractured || _quickSynthesised || _quickEnchanted;
@@ -2907,6 +2935,34 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickGemLevel = Math.Clamp(gemLevel, 0, 99);
         ui.SameLine(0f, 8f * s);
         ui.TextDisabled("0 = not used");
+
+        ui.TextColored(PoeMuted, "Area lvl >=");
+        ui.SameLine(0f, 4f * s);
+        int areaLevel = _quickAreaLevel;
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_area_level", ref areaLevel, 0);
+        _quickAreaLevel = Math.Clamp(areaLevel, 0, 100);
+        ui.SameLine(0f, 12f * s);
+        ui.TextColored(PoeMuted, "Drop level >=");
+        ui.SameLine(0f, 4f * s);
+        int dropLevel = _quickDropLevel;
+        ui.SetNextItemWidth(54f * s);
+        ui.InputInt("##quick_drop_level", ref dropLevel, 0);
+        _quickDropLevel = Math.Clamp(dropLevel, 0, 100);
+        ui.SameLine(0f, 12f * s);
+        ui.TextColored(PoeMuted, "Width >=");
+        ui.SameLine(0f, 4f * s);
+        int width = _quickWidth;
+        ui.SetNextItemWidth(50f * s);
+        ui.InputInt("##quick_width", ref width, 0);
+        _quickWidth = Math.Clamp(width, 0, 10);
+        ui.SameLine(0f, 12f * s);
+        ui.TextColored(PoeMuted, "Height >=");
+        ui.SameLine(0f, 4f * s);
+        int height = _quickHeight;
+        ui.SetNextItemWidth(50f * s);
+        ui.InputInt("##quick_height", ref height, 0);
+        _quickHeight = Math.Clamp(height, 0, 10);
     }
 
     void DrawQuickSocketsFields(IOverlayDraw ui, float s)
