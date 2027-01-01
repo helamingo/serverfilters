@@ -72,7 +72,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     static readonly string[] MinimapSizes = ["Small", "Medium", "Large"];
 
     readonly record struct QuickRuleFields(
-        bool Hide, int ClassIndex, int RarityIndex, string Base,
+        bool Hide, ulong ClassMask, int RarityIndex, string Base,
         int ItemLevelOp, int ItemLevel, int Quality, int Sockets, int Links, int Stack, bool Corrupted,
         int Identified, bool Mirrored, bool Fractured, bool Synthesised, bool Enchanted,
         int InfluenceMask, string SocketGroup, int MapTier, int GemLevel,
@@ -192,7 +192,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _scrollToEditor;
     bool _scrollToCustomization;
     bool _pointerOverControl;
-    int _quickClassIndex = 1;
+    ulong _quickClassMask = 1UL << 1;
     int _quickRarityIndex;
     string _quickBase = "";
     int _quickItemLevelOp;
@@ -2051,10 +2051,37 @@ public sealed class ServerFiltersClientMod : IClientMod
         RerenderFilter(filterId);
     }
 
-    string CurrentQuickClass()
+    static IEnumerable<int> SelectedQuickClasses(ulong mask)
     {
-        int idx = Math.Clamp(_quickClassIndex, 0, QuickClasses.Length - 1);
-        return idx == 0 ? "" : QuickClasses[idx];
+        for (int i = 1; i < QuickClasses.Length; i++)
+            if ((mask & (1UL << i)) != 0) yield return i;
+    }
+
+    string CurrentQuickClassLabel()
+    {
+        var names = new List<string>();
+        foreach (int i in SelectedQuickClasses(_quickClassMask)) names.Add(QuickClasses[i]);
+        if (names.Count == 0) return QuickClasses[0];
+        return names.Count == 1 ? names[0] : names[0] + " +" + (names.Count - 1);
+    }
+
+    static string QuickClassCondition(ulong mask)
+    {
+        var names = new List<string>();
+        foreach (int i in SelectedQuickClasses(mask)) names.Add(QuickClasses[i]);
+        if (names.Count == 0) return "";
+        return "Class " + string.Join(" ", names.Select(n => "\"" + n + "\""));
+    }
+
+    List<string> QuickBaseNames()
+    {
+        var names = new List<string>();
+        foreach (string raw in _quickBase.Split(','))
+        {
+            string name = raw.Trim().Replace("\"", "'");
+            if (name.Length > 0) names.Add(name);
+        }
+        return names;
     }
 
     static bool MatchesClass(int index, string query)
@@ -2152,9 +2179,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (PoeButton(ui, "UPDATE QUICK RULE", key + "update", 184f * s, 28f * s,
                 PoeButtonKind.Primary))
         {
-            string itemClass = CurrentQuickClass();
             string rarityCondition = CurrentQuickRarityCondition();
-            string? inputError = QuickRuleInputError(itemClass);
+            string? inputError = QuickRuleInputError();
             if (inputError is not null)
             {
                 Toast(inputError, ToastSeverity.Warning);
@@ -2162,7 +2188,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             else if (_customizations?.Get(entry.Id) is { } target
                 && index >= 0 && index < target.Rules.Count)
             {
-                target.Rules[index].Text = BuildQuickRuleText(itemClass, rarityCondition);
+                target.Rules[index].Text = BuildQuickRuleText(rarityCondition);
                 CommitRuleEdit(entry.Id);
             }
         }
@@ -2342,7 +2368,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         bool hide = false, action = false, corrupted = false;
         bool mirrored = false, fractured = false, synthesised = false, enchanted = false;
-        int classIndex = 0, rarity = 0, ilevelOp = 0, ilevel = 70;
+        ulong classMask = 0;
+        int rarity = 0, ilevelOp = 0, ilevel = 70;
         int quality = 0, sockets = 0, links = 0, stack = 0;
         int identified = 0, influenceMask = 0, mapTier = 0, gemLevel = 0;
         int areaLevel = 0, dropLevel = 0, width = 0, height = 0;
@@ -2372,21 +2399,25 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             if (HasKeyword(line, "Class", out string value))
             {
-                if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
+                if (!TryParseQuotedNames(value, out string[] classNames))
                     return ParseFail(out fields);
-                int idx = Array.FindIndex(QuickClasses,
-                    c => string.Equals(c, value[1..^1], StringComparison.OrdinalIgnoreCase));
-                if (idx <= 0) return ParseFail(out fields);
-                classIndex = idx;
+                foreach (string className in classNames)
+                {
+                    int idx = Array.FindIndex(QuickClasses,
+                        c => string.Equals(c, className, StringComparison.OrdinalIgnoreCase));
+                    if (idx <= 0) return ParseFail(out fields);
+                    classMask |= 1UL << idx;
+                }
             }
             else if (HasKeyword(line, "BaseType", out value))
             {
-                if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
+                if (!TryParseQuotedNames(value, out string[] baseNames))
                     return ParseFail(out fields);
-                baseName = value[1..^1];
-                if (classIndex == 0 && string.Equals(baseName, ExplicitModTable.BaseScopedBase,
+                baseName = string.Join(", ", baseNames);
+                if (classMask == 0 && baseNames.Length == 1
+                    && string.Equals(baseNames[0], ExplicitModTable.BaseScopedBase,
                         StringComparison.OrdinalIgnoreCase))
-                    classIndex = Array.IndexOf(QuickClasses, "Abyss Jewels");
+                    classMask |= 1UL << Array.IndexOf(QuickClasses, "Abyss Jewels");
             }
             else if (HasKeyword(line, "Rarity", out value))
             {
@@ -2511,23 +2542,23 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             else return ParseFail(out fields);
         }
-        if (!action || (classIndex == 0 && baseName.Length == 0))
+        if (!action || (classMask == 0 && baseName.Length == 0))
             return ParseFail(out fields);
         QuickModCondition[]? parsedMods = null;
         if (modNameLines is { Count: > 0 })
         {
-            if (classIndex <= 0 || modNameLines.Count > MaxQuickMods)
+            if (classMask == 0 || modNameLines.Count > MaxQuickMods)
                 return ParseFail(out fields);
             var list = new List<QuickModCondition>(modNameLines.Count);
             foreach (string[] names in modNameLines)
             {
-                if (!ExplicitModTable.Instance.TryMatch(classIndex, names, out int modGroup, out int modTier))
+                if (!ExplicitModTable.Instance.TryMatch(classMask, names, out int modGroup, out int modTier))
                     return ParseFail(out fields);
                 list.Add(new QuickModCondition(modGroup, modTier));
             }
             parsedMods = [.. list];
         }
-        fields = new QuickRuleFields(hide, classIndex, rarity, baseName, ilevelOp, ilevel,
+        fields = new QuickRuleFields(hide, classMask, rarity, baseName, ilevelOp, ilevel,
             quality, sockets, links, stack, corrupted,
             identified, mirrored, fractured, synthesised, enchanted,
             influenceMask, socketGroup, mapTier, gemLevel,
@@ -2539,7 +2570,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     void ApplyQuickRuleFields(QuickRuleFields fields)
     {
         _quickHide = fields.Hide;
-        _quickClassIndex = fields.ClassIndex;
+        _quickClassMask = fields.ClassMask;
         _quickRarityIndex = fields.RarityIndex;
         _quickBase = fields.Base;
         _quickItemLevelOp = fields.ItemLevelOp;
@@ -2576,53 +2607,53 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     bool QuickNeedsScopedBase() => _quickMods.Any(c => ExplicitModTable.RequiresBase(c.Group));
 
-    string QuickTargetCondition(string itemClass)
+    string QuickTargetCondition()
     {
-        string baseName = _quickBase.Trim().Replace("\"", "'");
-        if (baseName.Length > 0)
-        {
-            if (QuickNeedsScopedBase() && string.Equals(baseName, ExplicitModTable.BaseScopedBase,
-                    StringComparison.OrdinalIgnoreCase))
-                return "BaseType \"" + ExplicitModTable.BaseScopedBase + "\"";
-            return "BaseType \"" + baseName + "\"";
-        }
-        if (QuickNeedsScopedBase())
+        var baseNames = QuickBaseNames();
+        if (QuickNeedsScopedBase()
+            && (baseNames.Count == 0 || (baseNames.Count == 1
+                && string.Equals(baseNames[0], ExplicitModTable.BaseScopedBase,
+                    StringComparison.OrdinalIgnoreCase))))
             return "BaseType \"" + ExplicitModTable.BaseScopedBase + "\"";
-        if (itemClass.Length > 0)
-            return "Class \"" + itemClass + "\"";
-        return "";
+        if (baseNames.Count > 0)
+        {
+            return baseNames.Count == 1
+                ? "BaseType \"" + baseNames[0] + "\""
+                : "BaseType " + string.Join(" ", baseNames.Select(b => "\"" + b + "\""));
+        }
+        return QuickClassCondition(_quickClassMask);
     }
 
     IEnumerable<string> ExplicitModConditions()
     {
-        int classIndex = Math.Clamp(_quickClassIndex, 0, QuickClasses.Length - 1);
         foreach (QuickModCondition condition in _quickMods)
         {
             int tier = condition.Tier <= 0
                 ? ExplicitModTable.MaxTier
                 : Math.Clamp(condition.Tier, 1, ExplicitModTable.MaxTier);
-            yield return ExplicitModTable.Instance.BuildCondition(classIndex, condition.Group, tier);
+            yield return ExplicitModTable.Instance.BuildCondition(_quickClassMask, condition.Group, tier);
         }
     }
 
-    string? QuickRuleInputError(string itemClass)
+    string? QuickRuleInputError()
     {
-        if (QuickTargetCondition(itemClass).Length == 0)
+        if (QuickTargetCondition().Length == 0)
             return "Pick a class or type a base name first.";
-        string baseName = _quickBase.Trim();
-        if (QuickNeedsScopedBase() && baseName.Length > 0
-            && !string.Equals(baseName, ExplicitModTable.BaseScopedBase, StringComparison.OrdinalIgnoreCase))
+        var baseNames = QuickBaseNames();
+        if (QuickNeedsScopedBase() && baseNames.Count > 0
+            && (baseNames.Count != 1 || !string.Equals(baseNames[0],
+                ExplicitModTable.BaseScopedBase, StringComparison.OrdinalIgnoreCase)))
             return $"Minion added damage mods require base {ExplicitModTable.BaseScopedBase}.";
         if (_quickMods.Count > 0 && ExplicitModConditions().Any(condition => condition.Length == 0))
             return "Pick an item class supported by the explicit mod filter.";
         return null;
     }
 
-    string BuildQuickRuleText(string itemClass, string rarityCondition)
+    string BuildQuickRuleText(string rarityCondition)
     {
         var sb = new StringBuilder();
         sb.Append(_quickHide ? "Hide" : "Show");
-        AppendRuleCondition(sb, QuickTargetCondition(itemClass));
+        AppendRuleCondition(sb, QuickTargetCondition());
         AppendRuleCondition(sb, rarityCondition);
         if (_quickItemLevelOp is >= 1 and <= 3 && _quickItemLevel > 0)
         {
@@ -2716,10 +2747,10 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     static int ColorByte(float value) => (int)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
 
-    string QuickRulePreviewText(string itemClass, string rarityCondition)
+    string QuickRulePreviewText(string rarityCondition)
     {
         var parts = new List<string> { _quickHide ? "Hide" : "Show" };
-        string target = QuickTargetCondition(itemClass);
+        string target = QuickTargetCondition();
         if (target.Length > 0) parts.Add(target);
         if (rarityCondition.Length > 0) parts.Add(rarityCondition);
         if (_quickItemLevelOp is >= 1 and <= 3 && _quickItemLevel > 0)
@@ -2810,9 +2841,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             case 4: DrawQuickStateFields(ui, key, s); break;
             default: DrawQuickStyleFields(ui, key, s); break;
         }
-        string itemClass = CurrentQuickClass();
         string rarityCondition = CurrentQuickRarityCondition();
-        string preview = QuickRulePreviewText(itemClass, rarityCondition);
+        string preview = QuickRulePreviewText(rarityCondition);
         ui.TextColored(PoeText, TruncateDisplay(preview, 120));
     }
 
@@ -2828,11 +2858,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 10f * s);
         ui.TextDisabled(_quickHide ? "Hide matching items." : "Show matching items.");
 
-        int classIndex = Math.Clamp(_quickClassIndex, 0, QuickClasses.Length - 1);
         int rarityIndex = Math.Clamp(_quickRarityIndex, 0, QuickRarityLabels.Length - 1);
         ui.TextColored(PoeMuted, "Class");
         ui.SameLine(0f, 6f * s);
-        if (PoeButton(ui, QuickClasses[classIndex] + "  v", key + "class_pick",
+        if (PoeButton(ui, CurrentQuickClassLabel() + "  v", key + "class_pick",
                 200f * s, 24f * s))
         {
             _classSearch = "";
@@ -2851,15 +2880,22 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.BeginChild("##class_list", 250f * s, 190f * s, OverlayChildFlags.None,
             OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
         int shownClasses = 0;
-        for (int i = 0; i < QuickClasses.Length; i++)
+        if (_classSearch.Trim().Length == 0)
+        {
+            shownClasses++;
+            if (ui.Selectable(QuickClasses[0], _quickClassMask == 0))
+            {
+                _quickClassMask = 0;
+                ui.CloseCurrentPopup();
+            }
+        }
+        for (int i = 1; i < QuickClasses.Length; i++)
         {
             if (!MatchesClass(i, _classSearch)) continue;
             shownClasses++;
-            if (ui.Selectable(QuickClasses[i], i == classIndex))
-            {
-                classIndex = i;
-                ui.CloseCurrentPopup();
-            }
+            bool selected = (_quickClassMask & (1UL << i)) != 0;
+            if (ui.Selectable(QuickClasses[i], selected))
+                _quickClassMask ^= 1UL << i;
         }
         if (shownClasses == 0) ui.TextDisabled("no matching classes");
         ui.EndChild();
@@ -2869,7 +2905,6 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 6f * s);
         ui.SetNextItemWidth(140f * s);
         ui.Combo("##quick_rarity", ref rarityIndex, QuickRarityLabels);
-        _quickClassIndex = classIndex;
         _quickRarityIndex = rarityIndex;
 
         ui.TextColored(PoeMuted, "Influence");
@@ -2888,8 +2923,9 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
         }
 
-        ui.SetNextItemWidth(300f * s);
-        ui.InputText("##quick_base", ref _quickBase, "optional base, e.g. Chaos Orb", 80);
+        ui.SetNextItemWidth(360f * s);
+        ui.InputText("##quick_base", ref _quickBase,
+            "base(s), comma-separated: Astral Plate, Hubris Circlet", 160);
     }
 
     void DrawQuickItemFields(IOverlayDraw ui, float s)
@@ -3020,7 +3056,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawQuickModFields(IOverlayDraw ui, string key, float s)
     {
-        int classIndex = Math.Clamp(_quickClassIndex, 0, QuickClasses.Length - 1);
+        ulong classMask = _quickClassMask;
         ui.TextColored(PoeMuted, "Explicit mods");
         ui.SameLine(0f, 8f * s);
         if (PoeSmallButton(ui, "+ Add mod", key + "addmod") && _quickMods.Count < MaxQuickMods)
@@ -3075,10 +3111,10 @@ public sealed class ServerFiltersClientMod : IClientMod
             _quickMods[m] = new QuickModCondition(group, tier);
             ui.SameLine(0f, 8f * s);
             int maxTier = tier <= 0 ? ExplicitModTable.MaxTier : tier;
-            int nameCount = ExplicitModTable.Instance.NamesFor(classIndex, group, maxTier).Length;
+            int nameCount = ExplicitModTable.Instance.NamesFor(classMask, group, maxTier).Length;
             if (nameCount == 0)
                 ui.TextColored(PoeWarn,
-                    classIndex == 0 ? "pick a class first" : "no mod names for this class/tier");
+                    classMask == 0 ? "pick a class first" : "no mod names for this class/tier");
             else
                 ui.TextColored(PoeGoldDim, $"{nameCount} mod names");
             ui.SameLine(0f, 8f * s);
@@ -3210,9 +3246,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (PoeButton(ui, "ADD QUICK RULE", key + "add", 160f * s, 28f * s,
                 PoeButtonKind.Primary))
         {
-            string itemClass = CurrentQuickClass();
             string rarityCondition = CurrentQuickRarityCondition();
-            string? inputError = QuickRuleInputError(itemClass);
+            string? inputError = QuickRuleInputError();
             if (inputError is not null)
             {
                 Toast(inputError, ToastSeverity.Warning);
@@ -3220,7 +3255,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             else
             {
                 FilterCustomization target = _customizations!.GetOrCreate(entry.Id);
-                string ruleText = BuildQuickRuleText(itemClass, rarityCondition);
+                string ruleText = BuildQuickRuleText(rarityCondition);
                 target.Rules.Insert(0, new UserFilterRule { Text = ruleText, Enabled = true });
                 SaveCustomizations();
                 RerenderFilter(entry.Id);

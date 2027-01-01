@@ -32,8 +32,9 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
 - `/filter sync` — ask the server to push the catalog and subscription state again.
 - `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters,
   subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
-  every server update. The Customize section includes a Quick Rule builder (Hide/Show; class or exact base
-  type; rarity; `HasInfluence` any of Shaper/Elder/Crusader/Redeemer/Hunter/Warlord or `None`; item level
+  every server update. The Customize section includes a Quick Rule builder (Hide/Show; one or more classes
+  or comma-separated exact base types; rarity; `HasInfluence` any of Shaper/Elder/Crusader/Redeemer/Hunter/Warlord
+  or `None`; item level
   comparison; quality/sockets/links/stack minimums; `SocketGroup "RGB"` linked socket colors; `MapTier >=`,
   `GemLevel >=`, `AreaLevel >=`, `DropLevel >=`, `Width >=` and `Height >=` minimums; item states
   Identified/Unidentified, Corrupted, Mirrored, Fractured,
@@ -46,8 +47,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   (id/volume) for Show rules. The explicit mod selector supports
   several conditions in one rule (`+ Add mod`): each one emits its own `HasExplicitMod "Name" ...`
   line, so they are ANDed (for example Life + Armour + Elemental Resistance (any)), with up to 8
-  conditions per rule. The Class selector is a searchable popup (type `helmet`, `ring`, `wand`,
-  ...). Each mod condition opens a searchable, alphabetically sorted picker (type
+  conditions per rule. The Class selector is a searchable popup where clicking rows toggles one or more
+  classes (`Class "Helmets" "Body Armours"`; `Any class` clears), and the Base field accepts several
+  comma-separated bases (`BaseType "Astral Plate" "Hubris Circlet"`). Each mod condition opens a searchable,
+  alphabetically sorted picker (type
   `res`, `life`, `armour`, `es`, ... to filter) and offers, besides every Mod Finder stat group,
   `Any Resistance` (all resistance types) and `Elemental Resistance (any)` (fire/cold/lightning
   only, no chaos). The `Minions` group is also split into `Minion Damage`,

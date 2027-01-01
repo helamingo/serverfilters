@@ -82,7 +82,7 @@ sealed partial class ExplicitModTable
     readonly List<Entry> _dynamicEntries = [];
     readonly HashSet<string> _stockNames = new(StringComparer.Ordinal);
     readonly Dictionary<int, List<int>> _classes = [];
-    readonly Dictionary<(int Class, int Group, int MaxTier), string[]> _cache = [];
+    readonly Dictionary<(ulong ClassMask, int Group, int MaxTier), string[]> _cache = [];
     int _stockModRows = -1;
     bool _dynamicLoaded;
 
@@ -191,12 +191,15 @@ sealed partial class ExplicitModTable
         : [group];
 
     /// <summary>Names of mods in <paramref name="group"/> at tier <paramref name="maxTier"/> or better.</summary>
-    public string[] NamesFor(int quickClass, int group, int maxTier)
+    public string[] NamesFor(int quickClass, int group, int maxTier) =>
+        quickClass <= 0 ? [] : NamesFor(1UL << quickClass, group, maxTier);
+
+    /// <summary>Union of names for all selected classes in <paramref name="classMask"/> at the group/tier.</summary>
+    public string[] NamesFor(ulong classMask, int group, int maxTier)
     {
-        if (quickClass <= 0 || group < 0 || group > MaxGroup || !_classes.TryGetValue(quickClass, out List<int>? rows))
-            return [];
+        if (classMask == 0 || group < 0 || group > MaxGroup) return [];
         maxTier = Math.Clamp(maxTier, 1, MaxTier);
-        var key = (quickClass, group, maxTier);
+        var key = (classMask, group, maxTier);
         if (_cache.TryGetValue(key, out string[]? cached)) return cached;
         int[] sources = GroupSources(group);
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -210,7 +213,15 @@ sealed partial class ExplicitModTable
                 foreach (int source in sources)
                     if (Array.IndexOf(entry.Groups, (byte)source) >= 0) { inGroup = true; break; }
                 if (!inGroup) continue;
-                if (TierFor(entry, rows) <= maxTier) names.Add(entry.Name);
+                int best = int.MaxValue;
+                for (int idx = 1; idx < 64 && best > 1; idx++)
+                {
+                    if ((classMask & (1UL << idx)) == 0) continue;
+                    if (!_classes.TryGetValue(idx, out List<int>? rows)) continue;
+                    int tier = TierFor(entry, rows);
+                    if (tier < best) best = tier;
+                }
+                if (best <= maxTier) names.Add(entry.Name);
             }
         }
         string[] result = [.. names.OrderBy(n => n, StringComparer.Ordinal)];
@@ -218,9 +229,12 @@ sealed partial class ExplicitModTable
         return result;
     }
 
-    public string BuildCondition(int quickClass, int group, int maxTier)
+    public string BuildCondition(int quickClass, int group, int maxTier) =>
+        BuildCondition(quickClass <= 0 ? 0UL : 1UL << quickClass, group, maxTier);
+
+    public string BuildCondition(ulong classMask, int group, int maxTier)
     {
-        string[] names = NamesFor(quickClass, group, maxTier);
+        string[] names = NamesFor(classMask, group, maxTier);
         if (names.Length == 0) return "";
         var sb = new StringBuilder("HasExplicitMod");
         foreach (string name in names)
@@ -229,17 +243,20 @@ sealed partial class ExplicitModTable
     }
 
     /// <summary>Matches a parsed HasExplicitMod name list back to a stat group and tier.</summary>
-    public bool TryMatch(int quickClass, IReadOnlyList<string> names, out int group, out int maxTier)
+    public bool TryMatch(int quickClass, IReadOnlyList<string> names, out int group, out int maxTier) =>
+        TryMatch(quickClass <= 0 ? 0UL : 1UL << quickClass, names, out group, out maxTier);
+
+    public bool TryMatch(ulong classMask, IReadOnlyList<string> names, out int group, out int maxTier)
     {
         group = -1;
         maxTier = 0;
-        if (quickClass <= 0 || names.Count == 0) return false;
+        if (classMask == 0 || names.Count == 0) return false;
         var target = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
         for (int g = 0; g <= MaxGroup; g++)
         {
             for (int tier = 1; tier <= MaxTier; tier++)
             {
-                string[] candidate = NamesFor(quickClass, g, tier);
+                string[] candidate = NamesFor(classMask, g, tier);
                 if (candidate.Length != target.Count) continue;
                 if (!candidate.All(target.Contains)) continue;
                 group = g;

@@ -52,7 +52,8 @@ Limits to keep in mind:
   `AnyEnchantment True` (plus the existing `Corrupted True`). Still open: ranges/operators (not only minimums),
   gem quality, exact item dimensions. `Split True` is intentionally not exposed yet: in a live check it matched
   an ordinary non-split item, so it needs engine or fixture investigation first.
-- Multiple classes and multiple base types in one quick rule; base picker with search and class-aware suggestions.
+- Multiple classes and multiple base types in one quick rule done (Class picker toggles several classes;
+  Base field takes comma-separated names). Still open: base picker with search and class-aware suggestions.
 - Built-in rule templates/presets: "T1 life + 2 resistances", "2+ good explicits", "hide white trash",
   "show currency/maps", league-start leveling filters.
 
