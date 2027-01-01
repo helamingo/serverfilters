@@ -1724,6 +1724,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         {
             _customizingFilterId = entry.Id;
             _ruleDraft = "";
+            _ruleSearch = "";
             _editingRuleIndex = -1;
             _quickEditing = false;
             _ruleDraftNeedsSync = true;

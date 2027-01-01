@@ -76,7 +76,7 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   items; tiers are conservative so a T1-only rule never matches a worse tier. **Tab**/Shift+Tab
   cycle through the panel buttons, **Enter**/Space activates the focused
   control, and **Esc** closes the panel. Rules are compact aligned rows (enabled checkbox, index, QUICK/RAW
-  badge, preview, Edit/Up/Down/Delete); pressing **Edit** expands the matching editor (button builder for
+  badge, preview, Edit/Up/Down/Dup/Delete); pressing **Edit** expands the matching editor (button builder for
   quick rules, PoE-syntax text box for raw rules) directly under that rule, and **Close** collapses it;
   the editor is scrolled into view. The AVAILABLE FILTERS list can be collapsed with Show/Hide and folds
   automatically when CUSTOMIZE opens the local rules.
