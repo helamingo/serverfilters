@@ -376,6 +376,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     string _snippetSearch = "";
     string _catalogSearch = "";
     int _ruleSortMode;
+    bool _autoCustomizationsRequest;
     string _ruleSearch = "";
     bool _onlyEnabledRules;
     bool _onlyMatchingRules;
@@ -499,7 +500,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         context.TrackDisposable(
             context.Game.Overlay.RegisterRenderer(
                 "serverfilters.panel", DrawPanel, priority: 20, drawWhenHidden: true));
-        if (context.Net.IsHandshakeComplete) RequestSync();
+        if (context.Net.IsHandshakeComplete) RequestInitialServerState();
 
         context.Logger.Info("Server Filters client loaded.");
     }
@@ -570,7 +571,14 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     // ---- Server messages ------------------------------------------------------------------------------------------
 
-    void OnHandshakeCompleted(ServerHandshake _) => RequestSync();
+    void OnHandshakeCompleted(ServerHandshake _) => RequestInitialServerState();
+
+    void RequestInitialServerState()
+    {
+        RequestSync();
+        if (_customizations is { Items.Count: 0 })
+            RequestCustomizationsFromServer(automatic: true);
+    }
 
     void RequestSync()
     {
@@ -638,6 +646,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     void OnCustomizations(CustomizationsSnapshot snapshot)
     {
         if (_unloading) return;
+        bool automatic = _autoCustomizationsRequest;
+        _autoCustomizationsRequest = false;
         if (!string.IsNullOrWhiteSpace(snapshot?.Error))
         {
             Toast($"Server customizations: {snapshot.Error}", ToastSeverity.Warning);
@@ -645,7 +655,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         if (string.IsNullOrWhiteSpace(snapshot?.Json))
         {
-            Toast("No customizations saved on the server for this account.", ToastSeverity.Info);
+            if (!automatic)
+                Toast("No customizations saved on the server for this account.", ToastSeverity.Info);
             return;
         }
         try
@@ -3115,6 +3126,20 @@ public sealed class ServerFiltersClientMod : IClientMod
     }
 
     string CustomizationsExportPath => Path.Combine(_dataDirectory, "customizations.export.json");
+    string CustomizationsBackupPath => Path.Combine(_dataDirectory, "customizations.backup.json");
+
+    void BackupCustomizations(string reason)
+    {
+        if (_customizations is null || string.IsNullOrWhiteSpace(_dataDirectory)) return;
+        try
+        {
+            _customizations.ExportTo(CustomizationsBackupPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _ctx?.Logger.Warn($"backup before {reason} failed: {e.Message}");
+        }
+    }
 
     void ExportCustomizations()
     {
@@ -3175,9 +3200,10 @@ public sealed class ServerFiltersClientMod : IClientMod
             ServerFiltersProtocol.MsgSaveCustomizations);
     }
 
-    void RequestCustomizationsFromServer()
+    void RequestCustomizationsFromServer(bool automatic = false)
     {
         if (_ctx is not { } ctx) return;
+        _autoCustomizationsRequest = automatic;
         SendToServer(ctx, new RequestCustomizations(), ServerFiltersProtocol.MsgRequestCustomizations);
     }
 
@@ -3267,6 +3293,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     void ApplyImportedCustomizations(string json, string source)
     {
         if (_customizations is null) return;
+        BackupCustomizations(source);
         string? currentId = _customizingFilterId;
         if (currentId is not null)
             PushRuleUndo(currentId, _customizations.GetOrCreate(currentId));
@@ -3303,6 +3330,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_customizations is null || _profiles is null) return;
         try
         {
+            BackupCustomizations($"loading profile '{name}'");
             _profiles.ApplyTo(name, _customizations);
             _undoHistory.Clear();
             _redoHistory.Clear();
@@ -4781,6 +4809,16 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         ui.SetNextItemWidth(300f * s);
         ui.InputText("##base_search", ref _baseSearch, "search base: plate, hubris...", 60);
+        List<string> chosenBases = QuickBaseNames();
+        if (chosenBases.Count > 0)
+        {
+            ui.SameLine(0f, 6f * s);
+            if (PoeSmallButton(ui, $"Clear selected ({chosenBases.Count})", key + "base_clear"))
+            {
+                chosenBases.Clear();
+                _quickBase = "";
+            }
+        }
         ui.TextDisabled("Click bases to toggle; scoped by selected classes.");
         ui.Separator();
         ui.BeginChild("##base_list", 320f * s, 200f * s, OverlayChildFlags.None,
@@ -4788,7 +4826,6 @@ public sealed class ServerFiltersClientMod : IClientMod
         string[] baseMatches = ExplicitBaseTable.Instance.Search(_quickClassMask, _baseSearch, 150,
             out int baseTotal, QuickClasses);
         if (baseTotal == 0) ui.TextDisabled("no matching bases");
-        List<string> chosenBases = QuickBaseNames();
         if (_baseSearch.Trim().Length == 0 && _pickerPrefs is not null
             && _pickerPrefs.RecentBases.Count > 0)
         {

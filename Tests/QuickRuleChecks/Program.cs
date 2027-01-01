@@ -1375,6 +1375,23 @@ File.WriteAllText(Path.Combine(presetMissingDir, "presets.json"), "{bad");
 Assert(new PresetCatalog(_ => { }, presetMissingDir).LoadAll().Count == 0,
     "PresetCatalog ignores corrupt JSON");
 
+// Client backup before destructive customization imports/profile loads.
+string backupDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-backup-test");
+if (Directory.Exists(backupDir)) Directory.Delete(backupDir, true);
+var backupStore = new CustomizationStore(backupDir);
+backupStore.GetOrCreate("alpha").Rules.Add(new UserFilterRule { Text = "Hide\n    Rarity Normal", Enabled = true });
+Set("_customizations", backupStore);
+Set("_dataDirectory", backupDir);
+t.GetMethod("BackupCustomizations", Instance)!.Invoke(mod, ["test"]);
+string backupPath = Path.Combine(backupDir, "customizations.backup.json");
+Assert(File.Exists(backupPath), "BackupCustomizations writes customizations.backup.json");
+var backupReload = new CustomizationStore(Path.Combine(backupDir, "reload"));
+Assert(backupReload.ImportFrom(backupPath) == 1
+    && backupReload.Get("alpha")!.Rules[0].Text == "Hide\n    Rarity Normal",
+    "customizations backup restores rules");
+Set("_customizations", null);
+Set("_dataDirectory", "");
+
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
 
