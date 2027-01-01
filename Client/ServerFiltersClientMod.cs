@@ -316,6 +316,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     volatile bool _keyboardCaptured;
     float _panelX = float.NaN;
     float _panelY = float.NaN;
+    float _panelH = 660f;
     uint _panelDispW;
     uint _panelDispH;
     bool _quickHide = true;
@@ -1652,6 +1653,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                     frameW = winSize.X;
                     frameH = winSize.Y;
                 }
+                _panelH = frameH;
                 float winW = frameW > 1f ? frameW : panelW;
                 ui.SetCursorPosX(0f);
                 ui.SetCursorPosY(0f);
@@ -2209,6 +2211,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             CancelRuleEdit();
             RerenderFilter(entry.Id);
         }
+        // Open upward from the panel's lower edge so profiles stay on screen instead of running past the viewport.
+        ui.SetNextWindowPos(_panelX + 70f * s, _panelY + _panelH - 54f * s, OverlayCond.Always, 0f, 1f);
         ui.BeginPopup("custom_profiles");
         ui.TextColored(PoeGold, "RULE PROFILES");
         ui.TextDisabled("Type a name above to Save/Rename; Copy duplicates automatically.");
@@ -2224,6 +2228,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         else
         {
             ui.Separator();
+            float listH = MathF.Min(200f * s, MathF.Max(28f * s, _profiles.Names.Count * 26f * s + 8f * s));
+            ui.BeginChild("##profile_list", 360f * s, listH, OverlayChildFlags.None,
+                OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
             int profileIndex = 0;
             foreach (string profileName in _profiles.Names)
             {
@@ -2231,7 +2238,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 ui.TextColored(PoeGold, TruncateDisplay(profileName, 30));
                 ui.SameLine(0f, 8f * s);
                 bool acted = false;
-                if (PoeSmallButton(ui, "Load", entry.Id + "/profile_load"))
+                if (PoeSmallButton(ui, "Load", entry.Id + "/profile_load/" + profileIndex))
                 {
                     LoadProfile(profileName);
                     ui.CloseCurrentPopup();
@@ -2240,19 +2247,19 @@ public sealed class ServerFiltersClientMod : IClientMod
                 else
                 {
                     ui.SameLine(0f, 4f * s);
-                    if (PoeSmallButton(ui, "Copy", entry.Id + "/profile_copy"))
+                    if (PoeSmallButton(ui, "Copy", entry.Id + "/profile_copy/" + profileIndex))
                     {
                         DuplicateProfile(profileName);
                         acted = true;
                     }
                     ui.SameLine(0f, 4f * s);
-                    if (PoeSmallButton(ui, "Rename", entry.Id + "/profile_rename"))
+                    if (PoeSmallButton(ui, "Rename", entry.Id + "/profile_rename/" + profileIndex))
                     {
                         RenameProfile(profileName, _profileName);
                         acted = true;
                     }
                     ui.SameLine(0f, 4f * s);
-                    if (PoeSmallButton(ui, "Delete", entry.Id + "/profile_delete", PoeButtonKind.Danger))
+                    if (PoeSmallButton(ui, "Delete", entry.Id + "/profile_delete/" + profileIndex, PoeButtonKind.Danger))
                     {
                         DeleteProfile(profileName);
                         ui.CloseCurrentPopup();
@@ -2263,6 +2270,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 profileIndex++;
                 if (acted) break;
             }
+            ui.EndChild();
         }
         ui.EndPopup();
         ui.BeginPopup("custom_share");
@@ -2945,6 +2953,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 8f * s);
             if (PoeButton(ui, "PASTE TEXT", key + "paste_text", 92f * s, 30f * s))
                 PasteDraftText();
+            ui.SetNextWindowPos(_panelX + 70f * s, _panelY + _panelH - 24f * s, OverlayCond.Always, 0f, 1f);
             ui.BeginPopup("raw_snippets");
             ui.TextDisabled("Load a ready-made raw rule into the editor.");
             ui.SetNextItemWidth(240f * s);
@@ -5426,6 +5435,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             _templateSearch = "";
             ui.OpenPopup("quick_templates");
         }
+        ui.SetNextWindowPos(_panelX + 70f * s, _panelY + _panelH - 24f * s, OverlayCond.Always, 0f, 1f);
         ui.BeginPopup("quick_templates");
         ui.TextDisabled("Presets fill the fields below; edit them, then Add Quick Rule.");
         ui.SetNextItemWidth(260f * s);
@@ -5473,6 +5483,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 6f * s);
             if (PoeSmallButton(ui, "Save current", key + "tpl_save"))
                 SaveQuickTemplate(_quickTemplateName);
+            const int profileListMax = 180;
+            float userListH = _quickTemplates.Names.Count > 0
+                ? MathF.Min(profileListMax * s, MathF.Max(28f * s, _quickTemplates.Names.Count * 26f * s + 8f * s))
+                : 0f;
+            if (_quickTemplates.Names.Count > 0)
+                ui.BeginChild("##quick_template_list", 330f * s, userListH, OverlayChildFlags.None,
+                    OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
             int templateIndex = 0;
             foreach (string templateName in _quickTemplates.Names)
             {
@@ -5480,24 +5497,26 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (!MenuTextMatches(templateName, _templateSearch)) continue;
                 templateShown++;
                 ui.PushId(templateIndex);
-                if (ui.Selectable(TruncateDisplay(templateName, 26)))
+                string templateDisplay = TruncateDisplay(templateName, 26);
+                float templateNameWidth = ui.CalcTextSize(templateDisplay).X + (8f * s);
+                if (ui.Selectable(templateDisplay, false, OverlaySelectableFlags.None, templateNameWidth))
                 {
                     if (_quickTemplates.Get(templateName) is { } templateText)
                         ApplyQuickTemplateText(templateText);
                     ui.CloseCurrentPopup();
                 }
                 ui.SameLine(0f, 4f * s);
-                if (PoeSmallButton(ui, "Copy", key + "tpl_copy"))
+                if (PoeSmallButton(ui, "Copy", key + "tpl_copy/" + templateIndex))
                 {
                     if (DuplicateQuickTemplate(templateName)) { ui.PopId(); break; }
                 }
                 ui.SameLine(0f, 2f * s);
-                if (PoeSmallButton(ui, "Rename", key + "tpl_rename"))
+                if (PoeSmallButton(ui, "Rename", key + "tpl_rename/" + templateIndex))
                 {
                     if (RenameQuickTemplate(templateName, _quickTemplateName)) { ui.PopId(); break; }
                 }
                 ui.SameLine(0f, 2f * s);
-                if (PoeSmallButton(ui, "Delete", key + "tpl_del", PoeButtonKind.Danger))
+                if (PoeSmallButton(ui, "Delete", key + "tpl_del/" + templateIndex, PoeButtonKind.Danger))
                 {
                     DeleteQuickTemplate(templateName);
                     ui.PopId();
@@ -5505,6 +5524,8 @@ public sealed class ServerFiltersClientMod : IClientMod
                 }
                 ui.PopId();
             }
+            if (_quickTemplates.Names.Count > 0)
+                ui.EndChild();
             if (_quickTemplates.Names.Count == 0)
                 ui.TextDisabled("Save the current quick builder fields to reuse them.");
         }
