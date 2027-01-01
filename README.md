@@ -34,9 +34,9 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
   every server update. The Customize section includes a Quick Rule builder (Hide/Show; one or more classes
   or comma-separated exact base types; rarity; `HasInfluence` any of Shaper/Elder/Crusader/Redeemer/Hunter/Warlord
-  or `None`; item level
-  comparison; quality/sockets/links/stack minimums; `SocketGroup "RGB"` linked socket colors; `MapTier >=`,
-  `GemLevel >=`, `AreaLevel >=`, `DropLevel >=`, `Width >=` and `Height >=` minimums; item states
+  or `None`; numeric min/max ranges (0 = any) for item level (`ItemLevel`), quality, sockets, linked sockets,
+  stack size, map tier, gem level, area level, drop level, width and height (e.g. `MapTier 14-16`, exact
+  `Width 2`, or open bounds like `MapTier <= 10`); `SocketGroup "RGB"` linked socket colors; item states
   Identified/Unidentified, Corrupted, Mirrored, Fractured,
   Synthesised and Enchanted; explicit stat mod at a chosen minimum tier for the selected item class) as
   well as a raw PoE-syntax editor with inline validation (single action block, balanced quotes, condition
