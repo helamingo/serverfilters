@@ -2308,6 +2308,9 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
                     return ParseFail(out fields);
                 baseName = value[1..^1];
+                if (classIndex == 0 && string.Equals(baseName, ExplicitModTable.BaseScopedBase,
+                        StringComparison.OrdinalIgnoreCase))
+                    classIndex = Array.IndexOf(QuickClasses, "Abyss Jewels");
             }
             else if (HasKeyword(line, "Rarity", out value))
             {
@@ -2454,11 +2457,20 @@ public sealed class ServerFiltersClientMod : IClientMod
         sb.Append("    ").Append(condition);
     }
 
+    bool QuickNeedsScopedBase() => _quickMods.Any(c => ExplicitModTable.RequiresBase(c.Group));
+
     string QuickTargetCondition(string itemClass)
     {
         string baseName = _quickBase.Trim().Replace("\"", "'");
         if (baseName.Length > 0)
+        {
+            if (QuickNeedsScopedBase() && string.Equals(baseName, ExplicitModTable.BaseScopedBase,
+                    StringComparison.OrdinalIgnoreCase))
+                return "BaseType \"" + ExplicitModTable.BaseScopedBase + "\"";
             return "BaseType \"" + baseName + "\"";
+        }
+        if (QuickNeedsScopedBase())
+            return "BaseType \"" + ExplicitModTable.BaseScopedBase + "\"";
         if (itemClass.Length > 0)
             return "Class \"" + itemClass + "\"";
         return "";
@@ -2480,6 +2492,10 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         if (QuickTargetCondition(itemClass).Length == 0)
             return "Pick a class or type a base name first.";
+        string baseName = _quickBase.Trim();
+        if (QuickNeedsScopedBase() && baseName.Length > 0
+            && !string.Equals(baseName, ExplicitModTable.BaseScopedBase, StringComparison.OrdinalIgnoreCase))
+            return $"Minion added damage mods require base {ExplicitModTable.BaseScopedBase}.";
         if (_quickMods.Count > 0 && ExplicitModConditions().Any(condition => condition.Length == 0))
             return "Pick an item class supported by the explicit mod filter.";
         return null;

@@ -62,6 +62,29 @@ MINION_MOVE_GROUP = 51
 MINION_DEFENCE_GROUP = 52
 MINION_GEM_GROUP = 53
 MINION_MISC_GROUP = 54
+# Base-scoped: roll only on Ghastly Eye Jewel (abyss_jewel_summoner); their names also
+# belong to non-minion abyss-jewel mods, so rules using them must require that base.
+MINION_ADDED_PHYSICAL_GROUP = 55
+MINION_ADDED_FIRE_GROUP = 56
+MINION_ADDED_COLD_GROUP = 57
+MINION_ADDED_LIGHTNING_GROUP = 58
+MINION_ADDED_CHAOS_GROUP = 59
+
+
+def minion_added_groups(stat_ids: list[str]) -> set[int]:
+    groups = set()
+    for stat in stat_ids:
+        if "minion_global_minimum_added_physical" in stat or "minion_global_maximum_added_physical" in stat:
+            groups.add(MINION_ADDED_PHYSICAL_GROUP)
+        elif "minion_global_minimum_added_fire" in stat or "minion_global_maximum_added_fire" in stat:
+            groups.add(MINION_ADDED_FIRE_GROUP)
+        elif "minion_global_minimum_added_cold" in stat or "minion_global_maximum_added_cold" in stat:
+            groups.add(MINION_ADDED_COLD_GROUP)
+        elif "minion_global_minimum_added_lightning" in stat or "minion_global_maximum_added_lightning" in stat:
+            groups.add(MINION_ADDED_LIGHTNING_GROUP)
+        elif "minion_global_minimum_added_chaos" in stat or "minion_global_maximum_added_chaos" in stat:
+            groups.add(MINION_ADDED_CHAOS_GROUP)
+    return groups
 
 
 def minion_subgroups(stat_ids: list[str]) -> set[int]:
@@ -133,6 +156,7 @@ def main() -> None:
 
     # (name, groups, {class: tier}) for each explicit prefix/suffix with a positive spawn weight.
     records = []
+    scoped_entries = defaultdict(dict)  # (name, group) -> {class: tier} on Ghastly Eye Jewel only
     for mid, fields in tsv.items():
         row = mods.get(mid)
         if not row or row[2] not in (1, 2):
@@ -142,11 +166,11 @@ def main() -> None:
             continue
         groups = {int(part) for part in fields[2].split(",")
                   if part.strip().isdigit() and 0 <= int(part) <= 44}
+        stat_ids = [stats[key] for key in row[4:12] if key and key in stats]
         if MINION_GROUP in groups and set(row[4:12]) & MINION_REFLECT_STATS:
             groups.discard(MINION_GROUP)
         if MINION_GROUP in groups:
-            groups.update(minion_subgroups(
-                [stats[key] for key in row[4:12] if key and key in stats]))
+            groups.update(minion_subgroups(stat_ids))
         if not groups:
             continue
         explicit, wildcard = [], []
@@ -183,6 +207,11 @@ def main() -> None:
                 class_tier[cls] = min(class_tier.get(cls, 99), tier)
         if not class_tier:
             continue
+        if "abyss_jewel_summoner" in positive_tags:
+            for added_group in minion_added_groups(stat_ids):
+                for cls, tier in class_tier.items():
+                    scoped_entries[(name, added_group)][cls] = min(
+                        scoped_entries[(name, added_group)].get(cls, 99), tier)
         records.append((mid, name, frozenset(groups), class_tier))
 
     by_class_name = defaultdict(lambda: defaultdict(list))
@@ -205,6 +234,10 @@ def main() -> None:
                     dropped[group] += 1
                     continue
                 entries[(name, group)][cls] = max(tiers)
+
+    for key, class_tiers in scoped_entries.items():
+        for cls, tier in class_tiers.items():
+            entries[key][cls] = min(entries[key].get(cls, 99), tier)
 
     lines = []
     for name, group in sorted(entries, key=lambda key: (key[1], key[0].lower(), key[0])):

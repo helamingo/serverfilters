@@ -50,7 +50,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   only, no chaos). The `Minions` group is also split into `Minion Damage`,
   `Minion Attack/Cast Speed`, `Minion Life`, `Minion Resistances`, `Minion Critical`,
   `Minion Movement Speed`, `Minion Defences`, `Minion Gem Levels` and `Minion Misc`, while
-  `Minions` keeps all minion mod names. Each condition expands to every mod name of that group at the chosen tier or
+  `Minions` keeps all minion mod names. `Minion Added Physical/Fire/Cold/Lightning/Chaos`
+  are base-scoped to `Ghastly Eye Jewel` and emit `BaseType "Ghastly Eye Jewel"` automatically,
+  because their affix names are shared with non-minion abyss-jewel mods. Each condition expands
+  to every mod name of that group at the chosen tier or
   better for the item class (table generated from the 3.29.3 client data by
   `tools/gen_explicit_mods.py`, using Mod Finder's stat groups and per-class tiers, with classes
   resolved from spawn tags for influenced/jewel mods). Because `HasExplicitMod` matches by name,

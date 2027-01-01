@@ -11,10 +11,12 @@ namespace LocalExile.Mods.ServerFilters.Client;
 /// </summary>
 sealed class ExplicitModTable
 {
-    public const int MaxDataGroup = 54;
-    public const int MaxGroup = 54;
+    public const int MaxDataGroup = 59;
+    public const int MaxGroup = 59;
     public const int MaxTier = 13;
     public const int ElementalResistanceGroup = 45;
+    public const int FirstBaseScopedGroup = 55;
+    public const string BaseScopedBase = "Ghastly Eye Jewel";
     static readonly int[] ElementalResistanceSources = [11, 12, 13];
 
     const string ModsResource = "ServerFiltersClientDefaults.explicit_mods.tsv";
@@ -34,8 +36,11 @@ sealed class ExplicitModTable
         "Elemental Resistance (any)",
         "Minion Damage", "Minion Attack/Cast Speed", "Minion Life", "Minion Resistances",
         "Minion Critical", "Minion Movement Speed", "Minion Defences", "Minion Gem Levels",
-        "Minion Misc",
+        "Minion Misc", "Minion Added Physical", "Minion Added Fire", "Minion Added Cold",
+        "Minion Added Lightning", "Minion Added Chaos",
     ];
+
+    public static bool RequiresBase(int group) => group >= FirstBaseScopedGroup && group <= MaxGroup;
 
     public static readonly int[] SortedGroupIds =
         [.. Enumerable.Range(0, GroupLabels.Length).OrderBy(i => GroupLabels[i], StringComparer.OrdinalIgnoreCase)];
