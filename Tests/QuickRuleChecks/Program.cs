@@ -989,6 +989,25 @@ pickerBasesFiltered.Load();
 Assert(pickerBasesFiltered.RecentBases.SequenceEqual(["Astral Plate", "Hubris Circlet"]),
     "recent bases load filters invalid/duplicate entries");
 
+// Explicit mod coverage: new Ward group, fallback table entries and dynamic Ward classification.
+Assert(ExplicitModTable.MaxGroup == 61 && ExplicitModTable.GroupLabels.Length == 62
+    && ExplicitModTable.GroupLabels[61] == "Ward" && ExplicitModTable.WardGroup == 61,
+    "Ward group registered at 61");
+string[] wardHelm = ExplicitModTable.Instance.NamesFor(1UL << 18, ExplicitModTable.WardGroup, 1);
+Assert(wardHelm.Contains("Artificer's") && wardHelm.Contains("Calligraphic")
+    && wardHelm.Contains("of Runes"),
+    "fallback generator indexes ward mods for helmets");
+string[] fallbackFire = ExplicitModTable.Instance.NamesFor(1UL << 1, 21, 1);
+Assert(fallbackFire.Contains("Ravaging"), "fallback generator indexes deepwater fire mods");
+MethodInfo classifyNormal = typeof(ExplicitModTable).GetMethod("ClassifyDynamicNormalStat",
+    Static | BindingFlags.NonPublic)!;
+var wardGroups = new HashSet<int>();
+classifyNormal.Invoke(null, ["local_ward_+%", wardGroups]);
+Assert(wardGroups.Contains(ExplicitModTable.WardGroup), "dynamic classifier maps ward stats to Ward");
+var chargeGroups = new HashSet<int>();
+classifyNormal.Invoke(null, ["maximum_mana_+%", chargeGroups]);
+Assert(chargeGroups.Contains(7), "dynamic classifier still maps mana stats");
+
 // Menu search and first matching hover rule helpers.
 MethodInfo menuMatches = t.GetMethod("MenuTextMatches", Static)!;
 bool MenuMatch(string label, string query) => (bool)menuMatches.Invoke(null, [label, query])!;

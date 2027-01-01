@@ -287,6 +287,8 @@ sealed partial class ExplicitModTable
         }
         if (stat.Contains("mana", StringComparison.Ordinal)) groups.Add(7);
         if (stat.Contains("energy_shield", StringComparison.Ordinal)) groups.Add(2);
+        if (stat.Contains("_ward", StringComparison.Ordinal)
+            || stat.StartsWith("ward_", StringComparison.Ordinal)) groups.Add(WardGroup);
         if (stat.Contains("armour", StringComparison.Ordinal)
             || stat.Contains("armor", StringComparison.Ordinal)) groups.Add(3);
         if (stat.Contains("evasion", StringComparison.Ordinal)) groups.Add(4);

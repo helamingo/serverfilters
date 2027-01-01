@@ -25,7 +25,8 @@ enabled rule in the hover summary, rule profile Copy/Rename, available-filter se
 Rule socket/count validation, shared server quick presets (`presets.json` + SERVER PRESETS section), rule
 sort modes (A-Z / Z-A / Enabled first) and per-row Copy to clipboard, quick template Copy/Rename, mod picker
 abbreviation aliases (`ms`/`movespeed`, `ias`, `fcr`, `dot`, `allres`), server `/filter info` and `/filter presets`
-chat commands.
+chat commands, fallback explicit-mod generator coverage from `client.db` for mods missing in Mod Finder
+(new 3.29 ward/necropolis/deepwater/shield mods) and a new `Ward` group (61).
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
@@ -69,8 +70,11 @@ Limits to keep in mind:
   minion prefixes, `Focus` shields, `Cluster Jewel` bases.
 - Influence-aware groups: combine `HasInfluence` + `BaseType` + mod names to expose `Redeemer's`, `The Elder's`,
   `The Shaper's` and other influenced affixes that are currently omitted as ambiguous names.
-- Generate groups/tiers fully from `client.db` (stats, tags, bases, mod levels/ladders) instead of relying on
-  Mod Finder's `mods.tsv`, so the table stays complete after game updates.
+- Fallback generator done: mods absent from Mod Finder's `mods.tsv` are filled from `client.db` when every
+  `Stats.Id` maps confidently (>=90% consensus of >=3 Mod Finder rows) to existing groups, or explicit new
+  overrides (`local_ward`, `ward_delay_recovery`, `resist_all_%`); classes come from expanded spawn-tag maps
+  and tiers from `Level` rank within `ModTypeKey`. Added `Ward` group (61) and dynamic ward classification.
+  Still open: generating stat groups/tiers without Mod Finder at all and influence-aware/base-scoped groups.
 - Add more explicit-mod categories (essence, veiled, delve, temple/incursion, corruption implicits) once their
   names can be matched safely.
 

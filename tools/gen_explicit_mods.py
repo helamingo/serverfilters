@@ -45,6 +45,12 @@ TAG_CLASSES = {
     "ring_can_roll_minion_modifiers": [6],
     "unset_ring": [6], "fishing_rod": [38],
     "jewel": [42], "abyss_jewel": [51], "abyss_jewel_summoner": [51],
+    "necropolis_boots": [24], "necropolis_gloves": [23],
+    "necropolis_body_armour": [25], "necropolis_helmet": [26],
+    "str_shield": [27], "str_dex_shield": [27], "str_int_shield": [27],
+    "dex_shield": [27], "dex_int_shield": [27], "focus": [27],
+    "deepwater_sword": [10], "deepwater_hazard_belt": [22],
+    "attack_staff": [15, 58], "ranged": [9, 14, 21],
 }
 INFLUENCE_SUFFIXES = ("_elder", "_shaper", "_adjudicator", "_eyrie", "_basilisk", "_crusader")
 # "you and your minions" damage reflection/immunity stats, not minion-build modifiers.
@@ -69,6 +75,11 @@ MINION_ADDED_FIRE_GROUP = 56
 MINION_ADDED_COLD_GROUP = 57
 MINION_ADDED_LIGHTNING_GROUP = 58
 MINION_ADDED_CHAOS_GROUP = 59
+WARD_GROUP = 61
+# New 3.29 ward mods are absent from Mod Finder; classify their stats explicitly.
+WARD_STATS = {"local_ward", "local_ward_+%", "ward_delay_recovery_+%"}
+# Extra stat -> group overrides for new stats with unambiguous meaning.
+STAT_GROUP_OVERRIDES = {"resist_all_%": {10}}
 
 
 def minion_added_groups(stat_ids: list[str]) -> set[int]:
@@ -151,14 +162,20 @@ def main() -> None:
     stats = {row[0]: row[1] for row in con.execute("select _row, Id from Stats")}
     mods = {row[0]: row for row in con.execute(
         "select Id, Name, GenerationType, Domain, StatsKey1, StatsKey2, StatsKey3, StatsKey4, "
-        "StatsKey5, StatsKey6, StatsKey7, StatsKey8, SpawnWeight_TagsKeys, SpawnWeight_Values "
-        "from Mods")}
+        "StatsKey5, StatsKey6, StatsKey7, StatsKey8, SpawnWeight_TagsKeys, SpawnWeight_Values, "
+        "Level, ModTypeKey, InfluenceTypes, IsEssenceOnlyModifier from Mods")}
     tsv = parse_mods_tsv(args.mods_tsv)
 
     # (name, groups, {class: tier}) for each explicit prefix/suffix with a positive spawn weight.
     records = []
+    tsv_mod_names = set()
     scoped_entries = defaultdict(dict)  # (name, group) -> {class: tier} on Ghastly Eye Jewel only
     for mid, fields in tsv.items():
+        tsv_row = mods.get(mid)
+        if tsv_row and tsv_row[2] in (1, 2):
+            tsv_name = (tsv_row[1] or "").strip()
+            if tsv_name:
+                tsv_mod_names.add(tsv_name)
         row = mods.get(mid)
         if not row or row[2] not in (1, 2):
             continue
@@ -215,6 +232,81 @@ def main() -> None:
                         scoped_entries[(name, added_group)].get(cls, 99), tier)
         records.append((mid, name, frozenset(groups), class_tier))
 
+    # Fallback coverage for explicit mods missing from Mod Finder's mods.tsv:
+    # learn stat -> group sets from the Mod Finder rows, classify missing mods from
+    # their Stats.Id / SpawnWeight tags and rank tiers by Level within ModTypeKey.
+    stat_group_sets = defaultdict(Counter)
+    for mid, fields in tsv.items():
+        row = mods.get(mid)
+        if not row or row[2] not in (1, 2):
+            continue
+        groups = frozenset(int(part) for part in fields[2].split(",")
+                           if part.strip().isdigit() and 0 <= int(part) <= 44)
+        if not groups:
+            continue
+        for key in row[4:12]:
+            if key in stats:
+                stat_group_sets[stats[key]][groups] += 1
+    confident_stats = {}
+    for stat, counts in stat_group_sets.items():
+        total = sum(counts.values())
+        groups, count = counts.most_common(1)[0]
+        if count >= 3 and count / total >= 0.9:
+            confident_stats[stat] = set(groups)
+    for stat in WARD_STATS:
+        confident_stats[stat] = {WARD_GROUP}
+    for stat, groups in STAT_GROUP_OVERRIDES.items():
+        confident_stats[stat] = set(groups)
+
+    family_levels = defaultdict(set)
+    for row in mods.values():
+        if row[2] not in (1, 2):
+            continue
+        if row[15] is None or row[14] is None:
+            continue
+        family_levels[row[15]].add(row[14])
+    fallback_tier = {}
+    for family, levels in family_levels.items():
+        for index, level in enumerate(sorted(levels, reverse=True)):
+            fallback_tier[(family, level)] = min(index + 1, MAX_TIER)
+
+    fallback_used = 0
+    for mid, row in mods.items():
+        if row[2] not in (1, 2) or row[3] != 1:
+            continue
+        name = (row[1] or "").strip()
+        if not name or name in tsv_mod_names:
+            continue
+        if row[16] not in (None, 6) or row[17] not in (None, 0, "0"):
+            continue
+        if row[15] is None or row[14] is None:
+            continue
+        weight_keys = json.loads(row[12] or "[]")
+        weight_values = json.loads(row[13] or "[]")
+        positive_tags = [tags.get(key, str(key)) for key, value in zip(weight_keys, weight_values)
+                         if value > 0 and key]
+        if not positive_tags:
+            continue
+        classes = set()
+        for tag in positive_tags:
+            classes.update(resolve_tag(tag))
+            if tag in TAG_CLASSES:
+                classes.update(TAG_CLASSES[tag])
+        if not classes:
+            continue
+        stat_ids = [stats[key] for key in row[4:12] if key and key in stats]
+        if not stat_ids or any(stat not in confident_stats for stat in stat_ids):
+            continue
+        groups = set()
+        for stat in stat_ids:
+            groups.update(confident_stats[stat])
+        groups.discard(MINION_GROUP)
+        if not groups:
+            continue
+        tier = fallback_tier.get((row[15], row[14]), MAX_TIER)
+        records.append((mid, name, frozenset(groups), {cls: tier for cls in classes}))
+        fallback_used += 1
+
     by_class_name = defaultdict(lambda: defaultdict(list))
     for _, name, groups, class_tier in records:
         for cls, tier in class_tier.items():
@@ -250,7 +342,7 @@ def main() -> None:
         clean = name.replace("\t", " ").replace("\n", " ").replace("\r", " ")
         lines.append(f"{clean}\t{group}\t{tier_text}")
     args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"records={len(records)} entries={len(lines) - 1} "
+    print(f"records={len(records)} fallback_mods={fallback_used} entries={len(lines) - 1} "
           f"names={len({name for name, _ in entries})} dropped={sum(dropped.values())}")
 
 

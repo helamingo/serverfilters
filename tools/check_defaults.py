@@ -68,7 +68,7 @@ def main() -> None:
         if not group_text.isdigit():
             fail(f"line {number}: bad group {group_text!r}")
         group = int(group_text)
-        if not 0 <= group <= 60:
+        if not 0 <= group <= 61:
             fail(f"line {number}: group out of range {group}")
         if (name, group) in seen_name_group:
             fail(f"line {number}: duplicate name/group {name!r}/{group}")

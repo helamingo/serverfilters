@@ -103,8 +103,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   class** toggle hides empty groups; right-click a group to add/remove a favourite, Favorites and Recent sections sit
   above the list and are persisted in `picker_prefs.json`; hover tooltips explain base-scoped groups and
   omitted shared names; it offers, besides every Mod Finder stat group,
-  `Any Resistance` (all resistance types) and `Elemental Resistance (any)` (fire/cold/lightning
-  only, no chaos). The `Minions` group is also split into `Minion Damage`,
+  `Any Resistance` (all resistance types), `Elemental Resistance (any)` (fire/cold/lightning
+  only, no chaos) and `Ward` (new 3.29 ward defence mods). The `Minions` group is also split into `Minion Damage`,
   `Minion Attack/Cast Speed`, `Minion Life`, `Minion Resistances`, `Minion Critical`,
   `Minion Movement Speed`, `Minion Defences`, `Minion Gem Levels` and `Minion Misc`, while
   `Minions` keeps all minion mod names. `Minion Added Physical/Fire/Cold/Lightning/Chaos`
@@ -116,7 +116,10 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   to every mod name of that group at the chosen tier or
   better for the item class (table generated from the 3.29.3 client data by
   `tools/gen_explicit_mods.py`, using Mod Finder's stat groups and per-class tiers, with classes
-  resolved from spawn tags for influenced/jewel mods). Because `HasExplicitMod` matches by name,
+  resolved from spawn tags for influenced/jewel mods; explicit mods missing from Mod Finder (new 3.29
+  ward/necropolis/deepwater/shield content) are filled in from `client.db` using consistent stat->group
+  mappings learned from Mod Finder rows and Level tiers within each `ModTypeKey` family). Because
+  `HasExplicitMod` matches by name,
   names shared by mods of different stats on the same item class (generic influenced names like
   `The Elder's`, abyss-jewel names like `Heated`, ...) are omitted instead of matching unrelated
   items; tiers are conservative so a T1-only rule never matches a worse tier. **Tab**/Shift+Tab
