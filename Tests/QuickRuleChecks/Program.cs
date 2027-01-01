@@ -646,6 +646,60 @@ object?[] rmMulti = [fakeFilter, (uint)7u, "Show\n    PASS\nHide\n    PASS", tru
 rmSupported = (bool)tryRuleMatches.Invoke(null, rmMulti)!;
 Assert(!rmSupported && !(bool)rmMulti[3]!, "TryRuleMatchesEntity marks multi-block rule unsupported");
 
+// Rule profiles (named snapshots of all customizations).
+string profileDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-profiles-test");
+if (Directory.Exists(profileDir)) Directory.Delete(profileDir, true);
+var profiles = new RuleProfileStore(profileDir);
+var sourceStore = new CustomizationStore(profileDir);
+var srcAlpha = sourceStore.GetOrCreate("alpha");
+srcAlpha.Rules.Add(new UserFilterRule { Text = "A1", Enabled = true });
+srcAlpha.Rules.Add(new UserFilterRule { Text = "A2", Enabled = false });
+sourceStore.GetOrCreate("beta").Rules.Add(new UserFilterRule { Text = "B1", Enabled = true });
+profiles.SaveProfile("Endgame", sourceStore.Items);
+profiles.SaveProfile("  League Start  ", sourceStore.Items);
+Assert(profiles.Names.SequenceEqual(["Endgame", "League Start"]),
+    "SaveProfile trims/new profile names and lists them sorted");
+srcAlpha.Rules.Add(new UserFilterRule { Text = "A3", Enabled = true });
+profiles.SaveProfile("Endgame", sourceStore.Items);
+var profilesReloaded = new RuleProfileStore(profileDir);
+profilesReloaded.Load();
+Assert(profilesReloaded.Names.SequenceEqual(["Endgame", "League Start"]),
+    "profiles persist through file reload");
+var profileTarget = new CustomizationStore(Path.Combine(profileDir, "target"));
+profileTarget.GetOrCreate("gamma").Rules.Add(new UserFilterRule { Text = "G1", Enabled = true });
+profilesReloaded.ApplyTo("endgame", profileTarget);
+Assert(profileTarget.Get("gamma") is null, "ApplyTo replaces existing customizations");
+Assert(profileTarget.Get("alpha") is { Rules.Count: 3 }
+    && !profileTarget.Get("alpha")!.Rules[1].Enabled
+    && profileTarget.Get("alpha")!.Rules[2].Text == "A3",
+    "ApplyTo restores all rules/enabled flags case-insensitively");
+Assert(profileTarget.Get("beta") is { Rules: [{ Text: "B1", Enabled: true }] },
+    "ApplyTo restores other filters");
+sourceStore.Get("alpha")!.Rules[0].Text = "MUTATED";
+var profileTarget2 = new CustomizationStore(Path.Combine(profileDir, "target2"));
+profilesReloaded.ApplyTo("Endgame", profileTarget2);
+Assert(profileTarget2.Get("alpha")!.Rules[0].Text == "A1",
+    "profiles keep independent copies of rules");
+profileTarget.Save();
+var profileTargetReloaded = new CustomizationStore(Path.Combine(profileDir, "target"));
+profileTargetReloaded.Load();
+Assert(profileTargetReloaded.Get("alpha")!.Rules.Count == 3,
+    "loaded profile rules persist in customizations.json");
+Assert(profilesReloaded.Delete("League Start") && !profilesReloaded.Delete("League Start"),
+    "Delete removes profile and reports whether it existed");
+var profilesAfterDelete = new RuleProfileStore(profileDir);
+profilesAfterDelete.Load();
+Assert(profilesAfterDelete.Names.SequenceEqual(["Endgame"]),
+    "deleted profile stays deleted after reload");
+bool emptyProfileThrew = false;
+try { profilesAfterDelete.SaveProfile("   ", sourceStore.Items); }
+catch (ArgumentException) { emptyProfileThrew = true; }
+Assert(emptyProfileThrew, "SaveProfile rejects empty name");
+bool missingProfileThrew = false;
+try { profilesAfterDelete.ApplyTo("missing", profileTarget); }
+catch (KeyNotFoundException) { missingProfileThrew = true; }
+Assert(missingProfileThrew, "ApplyTo rejects unknown profile");
+
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
 

@@ -46,8 +46,9 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   Edit/Up/Down/Dup/Delete row actions use the same game button art as the rest of the panel; the rules
   header has Enable all / Disable all buttons, a rule search with Clear/Sort A-Z, Undo/Redo (up to 50 rule
   states per filter, covering add/delete/edit/move/duplicate/enable/sort/reset/import), and Dup copies a rule
-  (including its enabled state) right below it. EXPORT JSON / IMPORT JSON write and read
-  `customizations.export.json` in the mod data folder (import merges by filter id). While the panel is open
+  (including its enabled state) right below it. PROFILES opens named snapshots of all custom rules
+  (`customizations.profiles.json` in the mod data folder; save/load/delete task profiles); EXPORT JSON /
+  IMPORT JSON write and read `customizations.export.json` (import merges by filter id). While the panel is open
   it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
   overall MATCH or no match plus
   PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`), and counts enabled rules matching

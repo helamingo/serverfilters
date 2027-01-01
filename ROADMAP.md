@@ -6,9 +6,9 @@ Done since this list was written: Test on hovered item, Base picker with search,
 aliases and base-scoped tooltip, rule list search and A-Z sort, import/export `customizations.export.json`,
 raw editor inline validation, numeric min/max ranges and `>=`/`<=`/`=` operators for all numeric quick fields,
 rule undo/redo (50 states per filter), raw rule snippets, hover all-rules match count, permanent
-`Tests/QuickRuleChecks` harness in the repository.
+`Tests/QuickRuleChecks` harness in the repository, per-task rule profiles (`customizations.profiles.json`).
 
-1. **Rule management round 2** — drag reorder, per-task rule profiles.
+1. **Rule management** — drag reorder.
 2. **Raw editor QoL** — syntax highlighting.
 3. **Quick Rule sockets and counts** — exact/unlinked socket color layouts, white-only, abyss/delve sockets;
    `HasExplicitMod >= N` ("at least N explicit mods" — needs engine support or combination expansion).
@@ -95,7 +95,8 @@ Limits to keep in mind:
 - Rule list tools done: duplicate rule (`Dup`, copies enabled state), Enable all / Disable all, rule search
   with Clear and Sort A-Z, EXPORT JSON / IMPORT JSON (`customizations.export.json` in the mod data folder;
   import merges by filter id), Undo/Redo (50 snapshots per filter for add/delete/edit/move/duplicate/enable/
-  sort/reset/import). Still open: drag reorder, per-task profiles.
+  sort/reset/import), PROFILES for named snapshots of all custom rules (save/load/delete task profiles in
+  `customizations.profiles.json`). Still open: drag reorder.
 - Raw rule editor quality of life: inline validation done (empty rule, balanced quotes, single action block,
   condition count; comment quotes ignored) and SNIPPETS menu in the new-rule section (6-links, RGB sockets,
   uniques, currency, T14+ maps, hide normal items). Still open: syntax highlighting, inline comment snippets.

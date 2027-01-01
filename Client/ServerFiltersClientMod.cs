@@ -198,6 +198,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     OverlayFontHandle _titleFont;
     LocalFilterStateStore? _store;
     CustomizationStore? _customizations;
+    RuleProfileStore? _profiles;
+    string _profileName = "";
     readonly Dictionary<string, List<List<UserFilterRule>>> _undoHistory =
         new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, List<List<UserFilterRule>>> _redoHistory =
@@ -333,6 +335,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             or InvalidOperationException or NotSupportedException)
         {
             context.Logger.Warn($"reading local filter customizations failed: {e.Message}");
+        }
+        _profiles = new RuleProfileStore(_dataDirectory);
+        try { _profiles.Load(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
+            or InvalidOperationException or NotSupportedException)
+        {
+            context.Logger.Warn($"reading rule profiles failed: {e.Message}");
         }
 
         try
@@ -1900,6 +1909,9 @@ public sealed class ServerFiltersClientMod : IClientMod
             DrawNewRuleSection(ui, entry, s);
         }
         ui.Spacing();
+        if (PoeButton(ui, "PROFILES  v", entry.Id + "/profiles", 110f * s, 28f * s))
+            ui.OpenPopup("custom_profiles");
+        ui.SameLine(0f, 6f * s);
         if (PoeButton(ui, "EXPORT JSON", entry.Id + "/export_json", 124f * s, 28f * s))
             ExportCustomizations();
         ui.SameLine(0f, 6f * s);
@@ -1915,6 +1927,50 @@ public sealed class ServerFiltersClientMod : IClientMod
             CancelRuleEdit();
             RerenderFilter(entry.Id);
         }
+        ui.BeginPopup("custom_profiles");
+        ui.TextColored(PoeGold, "RULE PROFILES");
+        ui.TextDisabled("Save/load all custom rules as named task profiles.");
+        ui.SetNextItemWidth(220f * s);
+        ui.InputText("##profile_name", ref _profileName, "profile name", 40);
+        ui.SameLine(0f, 6f * s);
+        if (PoeSmallButton(ui, "Save", entry.Id + "/profile_save"))
+            SaveProfile(_profileName);
+        if (_profiles is null || _profiles.Names.Count == 0)
+        {
+            ui.TextDisabled("No saved profiles.");
+        }
+        else
+        {
+            ui.Separator();
+            int profileIndex = 0;
+            foreach (string profileName in _profiles.Names)
+            {
+                ui.PushId(profileIndex);
+                ui.TextColored(PoeGold, TruncateDisplay(profileName, 30));
+                ui.SameLine(0f, 8f * s);
+                bool acted = false;
+                if (PoeSmallButton(ui, "Load", entry.Id + "/profile_load"))
+                {
+                    LoadProfile(profileName);
+                    ui.CloseCurrentPopup();
+                    acted = true;
+                }
+                else
+                {
+                    ui.SameLine(0f, 4f * s);
+                    if (PoeSmallButton(ui, "Delete", entry.Id + "/profile_delete", PoeButtonKind.Danger))
+                    {
+                        DeleteProfile(profileName);
+                        ui.CloseCurrentPopup();
+                        acted = true;
+                    }
+                }
+                ui.PopId();
+                profileIndex++;
+                if (acted) break;
+            }
+        }
+        ui.EndPopup();
     }
 
     static OverlayCanvasInput HitSlice(OverlayCanvasInput input, float x0, float x1, float height)
@@ -2635,6 +2691,60 @@ public sealed class ServerFiltersClientMod : IClientMod
             or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
         {
             Toast($"Import failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    void SaveProfile(string name)
+    {
+        if (_customizations is null || _profiles is null) return;
+        string trimmed = name.Trim();
+        if (trimmed.Length == 0)
+        {
+            Toast("Profile name is empty.", ToastSeverity.Warning);
+            return;
+        }
+        try
+        {
+            _profiles.SaveProfile(trimmed, _customizations.Items);
+            _profileName = "";
+            Toast($"Saved profile '{trimmed}'.", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Toast($"Profile save failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    void LoadProfile(string name)
+    {
+        if (_customizations is null || _profiles is null) return;
+        try
+        {
+            _profiles.ApplyTo(name, _customizations);
+            _undoHistory.Clear();
+            _redoHistory.Clear();
+            CancelRuleEdit();
+            SaveCustomizations();
+            if (_customizingFilterId is { } id) RerenderFilter(id);
+            Toast($"Loaded profile '{name}'.", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+            or KeyNotFoundException or System.Text.Json.JsonException)
+        {
+            Toast($"Profile load failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    void DeleteProfile(string name)
+    {
+        if (_profiles is null) return;
+        try
+        {
+            if (_profiles.Delete(name)) Toast($"Deleted profile '{name}'.", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Toast($"Profile delete failed: {e.Message}", ToastSeverity.Warning);
         }
     }
 
