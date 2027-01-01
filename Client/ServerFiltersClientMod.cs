@@ -199,6 +199,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     LocalFilterStateStore? _store;
     CustomizationStore? _customizations;
     RuleProfileStore? _profiles;
+    PickerPrefsStore? _pickerPrefs;
     string _profileName = "";
     readonly Dictionary<string, List<List<UserFilterRule>>> _undoHistory =
         new(StringComparer.OrdinalIgnoreCase);
@@ -341,6 +342,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             or InvalidOperationException or NotSupportedException)
         {
             context.Logger.Warn($"reading rule profiles failed: {e.Message}");
+        }
+        _pickerPrefs = new PickerPrefsStore(_dataDirectory);
+        try { _pickerPrefs.Load(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
+            or InvalidOperationException or NotSupportedException)
+        {
+            context.Logger.Warn($"reading picker preferences failed: {e.Message}");
         }
 
         try
@@ -3958,6 +3966,47 @@ public sealed class ServerFiltersClientMod : IClientMod
             _quickEnchanted = !_quickEnchanted;
     }
 
+    void RecordGroupRecent(int groupId)
+    {
+        if (_pickerPrefs is null) return;
+        try { _pickerPrefs.RecordRecent(groupId); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _ctx?.Logger.Warn($"saving recent picker group failed: {e.Message}");
+        }
+    }
+
+    void ToggleGroupFavorite(int groupId)
+    {
+        if (_pickerPrefs is null) return;
+        try
+        {
+            bool added = _pickerPrefs.ToggleFavorite(groupId);
+            Toast(added ? "Added favourite mod group." : "Removed favourite mod group.", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Toast($"Saving picker preferences failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    bool DrawModPickerRow(IOverlayDraw ui, int groupId, bool selected)
+    {
+        string label = ExplicitModTable.GroupLabels[groupId];
+        if (_pickerPrefs?.IsFavorite(groupId) == true) label = "* " + label;
+        bool picked = ui.Selectable(label, selected);
+        if (ui.IsItemClicked(OverlayMouseButton.Right)) ToggleGroupFavorite(groupId);
+        if (ui.IsItemHovered() && ExplicitModTable.RequiresBase(groupId))
+        {
+            ui.BeginItemTooltip();
+            ui.TextColored(PoeGold, "Base-scoped group");
+            ui.TextWrapped($"Only rolls on {ExplicitModTable.BaseScopedBase}; quick rules add "
+                + "BaseType automatically.");
+            ui.EndTooltip();
+        }
+        return picked;
+    }
+
     void DrawQuickModFields(IOverlayDraw ui, string key, float s)
     {
         ulong classMask = _quickClassMask;
@@ -3991,30 +4040,75 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             ui.SetNextItemWidth(240f * s);
             ui.InputText("##mod_search", ref _modSearch, "search: res, life, armour...", 40);
+            ui.TextDisabled("Right-click a group to add/remove favourite.");
             ui.Separator();
             ui.BeginChild("##mod_list", 250f * s, 190f * s, OverlayChildFlags.None,
                 OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
-            int shown = 0;
-            foreach (int groupId in ExplicitModTable.SortedGroupIds)
+            bool pickedInPopup = false;
+            if (_modSearch.Trim().Length == 0 && _pickerPrefs is not null)
             {
-                if (!ExplicitModTable.MatchesGroup(groupId, _modSearch)) continue;
-                shown++;
-                if (ui.Selectable(ExplicitModTable.GroupLabels[groupId], groupId == group))
+                if (_pickerPrefs.FavoriteGroups.Count > 0)
                 {
-                    group = groupId;
-                    _quickMods[m] = new QuickModCondition(groupId, tier);
-                    ui.CloseCurrentPopup();
+                    ui.PushId("fav_groups");
+                    ui.TextDisabled("Favorites");
+                    foreach (int favGroup in _pickerPrefs.FavoriteGroups)
+                    {
+                        if (favGroup < 0 || favGroup > ExplicitModTable.MaxGroup) continue;
+                        ui.PushId(favGroup);
+                        bool pickedFav = DrawModPickerRow(ui, favGroup, favGroup == group);
+                        ui.PopId();
+                        if (!pickedFav) continue;
+                        group = favGroup;
+                        _quickMods[m] = new QuickModCondition(favGroup, tier);
+                        RecordGroupRecent(favGroup);
+                        ui.CloseCurrentPopup();
+                        pickedInPopup = true;
+                        break;
+                    }
+                    ui.PopId();
+                    if (!pickedInPopup) ui.Separator();
                 }
-                if (ui.IsItemHovered() && ExplicitModTable.RequiresBase(groupId))
+                if (!pickedInPopup && _pickerPrefs.RecentGroups.Count > 0)
                 {
-                    ui.BeginItemTooltip();
-                    ui.TextColored(PoeGold, "Base-scoped group");
-                    ui.TextWrapped($"Only rolls on {ExplicitModTable.BaseScopedBase}; quick rules add "
-                        + "BaseType automatically.");
-                    ui.EndTooltip();
+                    ui.PushId("recent_groups");
+                    ui.TextDisabled("Recent");
+                    foreach (int recentGroup in _pickerPrefs.RecentGroups)
+                    {
+                        if (recentGroup < 0 || recentGroup > ExplicitModTable.MaxGroup) continue;
+                        ui.PushId(recentGroup);
+                        bool pickedRecent = DrawModPickerRow(ui, recentGroup, recentGroup == group);
+                        ui.PopId();
+                        if (!pickedRecent) continue;
+                        group = recentGroup;
+                        _quickMods[m] = new QuickModCondition(recentGroup, tier);
+                        RecordGroupRecent(recentGroup);
+                        ui.CloseCurrentPopup();
+                        pickedInPopup = true;
+                        break;
+                    }
+                    ui.PopId();
+                    if (!pickedInPopup) ui.Separator();
                 }
             }
-            if (shown == 0) ui.TextDisabled("no matching mods");
+            int shown = 0;
+            if (!pickedInPopup)
+            {
+                foreach (int groupId in ExplicitModTable.SortedGroupIds)
+                {
+                    if (!ExplicitModTable.MatchesGroup(groupId, _modSearch)) continue;
+                    shown++;
+                    ui.PushId(groupId);
+                    bool picked = DrawModPickerRow(ui, groupId, groupId == group);
+                    ui.PopId();
+                    if (!picked) continue;
+                    group = groupId;
+                    _quickMods[m] = new QuickModCondition(groupId, tier);
+                    RecordGroupRecent(groupId);
+                    ui.CloseCurrentPopup();
+                    break;
+                }
+            }
+            if (shown == 0 && !pickedInPopup) ui.TextDisabled("no matching mods");
             ui.EndChild();
             ui.EndPopup();
             ui.SameLine(0f, 8f * s);

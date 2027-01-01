@@ -721,6 +721,41 @@ Assert(hr1.Supported && !hr1.Matched, "hover result unmatched rule");
 Assert(hr2.Supported && hr2.Matched, "hover result computes disabled rule too");
 Assert(!hr3.Supported && !hr3.Matched, "hover result marks multi-block rule unsupported");
 
+// Picker recent/favourite groups preferences.
+string pickerDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-picker-prefs-test");
+if (Directory.Exists(pickerDir)) Directory.Delete(pickerDir, true);
+var pickerPrefs = new PickerPrefsStore(pickerDir);
+pickerPrefs.Load();
+Assert(pickerPrefs.RecentGroups.Count == 0 && pickerPrefs.FavoriteGroups.Count == 0,
+    "missing picker_prefs.json starts empty");
+pickerPrefs.RecordRecent(5);
+pickerPrefs.RecordRecent(9);
+pickerPrefs.RecordRecent(5);
+Assert(pickerPrefs.RecentGroups.SequenceEqual([5, 9]), "recent groups are MRU and deduplicated");
+for (int i = 0; i < 10; i++) pickerPrefs.RecordRecent(i);
+Assert(pickerPrefs.RecentGroups.Count == PickerPrefsStore.MaxRecent
+    && pickerPrefs.RecentGroups[0] == 9 && pickerPrefs.RecentGroups[^1] == 2,
+    "recent groups are capped at 8");
+pickerPrefs.RecordRecent(-1);
+pickerPrefs.RecordRecent(ExplicitModTable.MaxGroup + 1);
+Assert(pickerPrefs.RecentGroups.Count == 8, "invalid recent groups are ignored");
+Assert(pickerPrefs.ToggleFavorite(7) && pickerPrefs.IsFavorite(7), "favourite added");
+Assert(pickerPrefs.ToggleFavorite(12), "second favourite added");
+Assert(!pickerPrefs.ToggleFavorite(7) && !pickerPrefs.IsFavorite(7), "favourite removed");
+Assert(pickerPrefs.ToggleFavorite(7) && !pickerPrefs.ToggleFavorite(-5), "invalid favourite ignored");
+var pickerReloaded = new PickerPrefsStore(pickerDir);
+pickerReloaded.Load();
+Assert(pickerReloaded.RecentGroups.SequenceEqual(pickerPrefs.RecentGroups)
+    && pickerReloaded.FavoriteGroups.SequenceEqual([12, 7]),
+    "picker preferences persist through file reload");
+File.WriteAllText(Path.Combine(pickerDir, "picker_prefs.json"),
+    """{"version":1,"recent":[-1,999,3,3,4],"favorites":[5,"x",-2,5,7]}""");
+var pickerFiltered = new PickerPrefsStore(pickerDir);
+pickerFiltered.Load();
+Assert(pickerFiltered.RecentGroups.SequenceEqual([3, 4])
+    && pickerFiltered.FavoriteGroups.SequenceEqual([5, 7]),
+    "picker prefs load filters invalid/duplicate entries");
+
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
 

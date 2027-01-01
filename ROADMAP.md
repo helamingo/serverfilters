@@ -7,7 +7,7 @@ aliases and base-scoped tooltip, rule list search and A-Z sort, import/export `c
 raw editor inline validation, numeric min/max ranges and `>=`/`<=`/`=` operators for all numeric quick fields,
 rule undo/redo (50 states per filter), raw rule snippets, hover all-rules match count and per-rule
 `[MATCH]`/`[no]` markers, permanent `Tests/QuickRuleChecks` harness in the repository, per-task rule profiles
-(`customizations.profiles.json`).
+(`customizations.profiles.json`), picker recent/favourite groups (`picker_prefs.json`).
 
 1. **Rule management** — drag reorder.
 2. **Raw editor QoL** — syntax highlighting.
@@ -103,8 +103,9 @@ Limits to keep in mind:
   condition count; comment quotes ignored) and SNIPPETS menu in the new-rule section (6-links, RGB sockets,
   uniques, currency, T14+ maps, hide normal items). Still open: syntax highlighting, inline comment snippets.
 - Picker improvements done: multi-word search and aliases for classes (`1h`, `2h`, `armor`/`armour`) and mod
-  groups (`hp`, `es`, multi-word AND), multi-word base search, tooltip for base-scoped groups. Still open:
-  recent/favourite groups and richer name-collision tooltips.
+  groups (`hp`, `es`, multi-word AND), multi-word base search, tooltip for base-scoped groups, Favorites and
+  Recent group sections (right-click toggles favourite, MRU list capped at 8, persisted in
+  `picker_prefs.json`). Still open: richer name-collision tooltips.
 - Localization of panel strings (RU/CN) following the game language; current panel strings are English-only.
 - Optional per-account sync of customizations so rules move between PCs/characters; per-task rule profiles.
 
