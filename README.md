@@ -107,5 +107,15 @@ python package.py --server ../LocalExile --archives ../Archives \
   --client-sdk-dll path/to/LocalExile.Client.Sdk.dll
 ```
 
+Default tables can be regenerated from `client.db` and validated offline:
+
+```sh
+python tools/gen_explicit_mods.py --client-db ../WinClient/data/client.db \
+  --mods-tsv path/to/modfinder/Client/mods.tsv --out Client/Defaults/explicit_mods.tsv
+python tools/gen_explicit_bases.py --client-db ../WinClient/data/client.db \
+  --out Client/Defaults/explicit_bases.tsv
+python tools/check_defaults.py
+```
+
 The release ZIP has `mod.json`, `serverfilters.dll` and `serverfilters.Client.dll` at its root, as required by
 LocalExile/Archives discovery.

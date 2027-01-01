@@ -106,8 +106,9 @@ Limits to keep in mind:
 
 ## Infrastructure and tests
 
-- Automated tests in CI for `tools/gen_explicit_mods.py` output and explicit table invariants
-  (subgroups subset of Minions, no ambiguous names, tier ordering).
+- Offline default-table invariant check added (`tools/check_defaults.py`: stock header, group/tier/class ranges,
+  base-scoped classes, base table masks/duplicates). Still open: wire it and the generators into CI, plus
+  subgroup/tier-ordering assertions.
 - Quick Rule round-trip tests (`BuildQuickRuleText` -> `TryParseQuickRule`) for every group/base-scoped rule,
   including dynamic `Custom / Other` entries.
 - Live/robot checks for critical UI paths and filter evaluation on crafted item fixtures; keep the temporary

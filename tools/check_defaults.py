@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Validate the committed Client/Defaults tables without needing client.db.
+
+Usage: python tools/check_defaults.py
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CLIENT_SOURCE = ROOT / "Client" / "ServerFiltersClientMod.cs"
+MODS_TSV = ROOT / "Client" / "Defaults" / "explicit_mods.tsv"
+CLASSES_TSV = ROOT / "Client" / "Defaults" / "explicit_classes.tsv"
+BASES_TSV = ROOT / "Client" / "Defaults" / "explicit_bases.tsv"
+
+
+def fail(message: str) -> None:
+    raise SystemExit(f"FAIL: {message}")
+
+
+def main() -> None:
+    source = CLIENT_SOURCE.read_text(encoding="utf-8")
+    match = re.search(r"static readonly string\[\] QuickClasses\s*=\s*\[(.*?)\];", source, re.S)
+    if not match:
+        fail("QuickClasses not found")
+    quick_labels = re.findall(r'"([^"]*)"', match.group(1))
+    if len(quick_labels) < 40:
+        fail(f"unexpected QuickClasses count {len(quick_labels)}")
+    quick_count = len(quick_labels)
+
+    valid_classes = set()
+    for line in CLASSES_TSV.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 2 or not parts[0].isdigit() or not parts[1].isdigit():
+            fail(f"bad explicit_classes row {line!r}")
+        if not 1 <= int(parts[0]) < quick_count:
+            fail(f"class quick index out of range: {parts[0]}")
+        valid_classes.add(int(parts[1]))
+    if not valid_classes:
+        fail("explicit_classes.tsv has no rows")
+
+    lines = MODS_TSV.read_text(encoding="utf-8").splitlines()
+    if not lines or not lines[0].startswith("# stock_mod_rows="):
+        fail("explicit_mods.tsv is missing the stock_mod_rows header")
+    try:
+        stock_rows = int(lines[0].split("=", 1)[1])
+    except ValueError:
+        fail("stock_mod_rows is not an integer")
+    if stock_rows < 1000:
+        fail(f"stock_mod_rows too small: {stock_rows}")
+
+    seen_name_group = set()
+    names = set()
+    groups = set()
+    entry_count = 0
+    for number, line in enumerate(lines[1:], 2):
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3:
+            fail(f"line {number}: expected 3 tab-separated columns")
+        name, group_text, tiers_text = parts
+        if not name.strip() or name != name.strip():
+            fail(f"line {number}: bad name {name!r}")
+        if not group_text.isdigit():
+            fail(f"line {number}: bad group {group_text!r}")
+        group = int(group_text)
+        if not 0 <= group <= 60:
+            fail(f"line {number}: group out of range {group}")
+        if (name, group) in seen_name_group:
+            fail(f"line {number}: duplicate name/group {name!r}/{group}")
+        seen_name_group.add((name, group))
+        entry_count += 1
+        names.add(name)
+        groups.add(group)
+        for tier_part in tiers_text.split(";"):
+            if ":" not in tier_part:
+                fail(f"line {number}: bad tier part {tier_part!r}")
+            tier_text, class_text = tier_part.split(":", 1)
+            if not tier_text.isdigit() or not 1 <= int(tier_text) <= 13:
+                fail(f"line {number}: bad tier {tier_text!r}")
+            class_ids = class_text.split(",")
+            if not class_ids:
+                fail(f"line {number}: empty class list")
+            for cid in class_ids:
+                if not cid.isdigit() or not 1 <= int(cid) <= 103:
+                    fail(f"line {number}: unknown class id {cid!r}")
+                if group >= 55 and group <= 59 and int(cid) != 51:
+                    fail(f"line {number}: base-scoped group {group} has non-abyss class {cid}")
+    if entry_count < 500:
+        fail(f"too few explicit mod entries: {entry_count}")
+
+    base_lines = BASES_TSV.read_text(encoding="utf-8").splitlines()
+    if not base_lines or not base_lines[0].startswith("# generated from client.db"):
+        fail("explicit_bases.tsv has no generated header")
+    seen_bases = set()
+    for number, line in enumerate(base_lines[1:], 2):
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 2:
+            fail(f"bases line {number}: expected 2 columns")
+        name, mask_text = parts
+        if not name or name in seen_bases:
+            fail(f"bases line {number}: bad or duplicate name {name!r}")
+        seen_bases.add(name)
+        if not mask_text.isdigit() or int(mask_text) <= 0:
+            fail(f"bases line {number}: bad mask {mask_text!r}")
+        mask = int(mask_text)
+        if mask >> quick_count:
+            fail(f"bases line {number}: mask has class bit outside QuickClasses")
+    if len(seen_bases) < 1000:
+        fail(f"too few bases: {len(seen_bases)}")
+    astral = dict(line.split("\t") for line in base_lines[1:] if "\t" in line).get("Astral Plate")
+    if astral is None or not (int(astral) & (1 << quick_labels.index("Body Armours"))):
+        fail("Astral Plate is missing its Body Armours class bit")
+
+    print(f"ok: explicit_mods entries={entry_count} names={len(names)} groups={len(groups)} "
+          f"stock_rows={stock_rows}; explicit_bases={len(seen_bases)}; classes={quick_count}")
+
+
+if __name__ == "__main__":
+    main()
