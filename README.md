@@ -39,12 +39,15 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   `GemLevel >=`, `AreaLevel >=`, `DropLevel >=`, `Width >=` and `Height >=` minimums; item states
   Identified/Unidentified, Corrupted, Mirrored, Fractured,
   Synthesised and Enchanted; explicit stat mod at a chosen minimum tier for the selected item class) as
-  well as a raw PoE-syntax editor. Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
+  well as a raw PoE-syntax editor with inline validation (single action block, balanced quotes, condition
+  count). Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
   **Sockets**, **State** and **Style** (active Item/Sockets/State/Style values are marked with `*`), and the
   Edit/Up/Down/Dup/Delete row actions use the same game button art as the rest of the panel; the rules
   header has Enable all / Disable all buttons, a rule search with Clear/Sort A-Z, and Dup copies a rule
-  (including its enabled state) right below it. While the panel is open it remembers the last hovered ground
-  item and shows a live rule test under the quick builder / raw editor: overall MATCH or no match plus
+  (including its enabled state) right below it. EXPORT JSON / IMPORT JSON write and read
+  `customizations.export.json` in the mod data folder (import merges by filter id). While the panel is open
+  it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
+  overall MATCH or no match plus
   PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`). The
   Style tab controls `SetFontSize`, `SetTextColor`, `SetBorderColor`, `SetBackgroundColor`,
   `MinimapIcon` (size/color/shape), `PlayEffect` (color and Temp) and `PlayAlertSound`

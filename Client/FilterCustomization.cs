@@ -39,38 +39,10 @@ public sealed class CustomizationStore
             Items.Clear();
             return;
         }
-        var loaded = new Dictionary<string, FilterCustomization>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, FilterCustomization> loaded;
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(_path));
-            if (doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("filters", out JsonElement filters)
-                && filters.ValueKind == JsonValueKind.Object)
-            {
-                foreach (JsonProperty prop in filters.EnumerateObject())
-                {
-                    if (!ServerFiltersProtocol.IsValidId(prop.Name)
-                        || prop.Value.ValueKind != JsonValueKind.Object)
-                        continue;
-                    if (!prop.Value.TryGetProperty("rules", out JsonElement rules)
-                        || rules.ValueKind != JsonValueKind.Array)
-                        continue;
-                    var custom = new FilterCustomization();
-                    foreach (JsonElement item in rules.EnumerateArray())
-                    {
-                        if (item.ValueKind != JsonValueKind.Object) continue;
-                        string text = item.TryGetProperty("text", out JsonElement t)
-                            && t.ValueKind == JsonValueKind.String
-                            ? t.GetString() ?? ""
-                            : "";
-                        bool enabled = !item.TryGetProperty("enabled", out JsonElement e)
-                            || e.ValueKind != JsonValueKind.False;
-                        if (text.Length > 0)
-                            custom.Rules.Add(new UserFilterRule { Text = text, Enabled = enabled });
-                    }
-                    if (custom.Rules.Count > 0) loaded[prop.Name] = custom;
-                }
-            }
+            loaded = ParseJson(File.ReadAllText(_path));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or NotSupportedException)
         {
@@ -79,6 +51,41 @@ public sealed class CustomizationStore
         }
         Items.Clear();
         foreach (var pair in loaded) Items[pair.Key] = pair.Value;
+    }
+
+    static Dictionary<string, FilterCustomization> ParseJson(string json)
+    {
+        var loaded = new Dictionary<string, FilterCustomization>(StringComparer.OrdinalIgnoreCase);
+        using JsonDocument doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind == JsonValueKind.Object
+            && doc.RootElement.TryGetProperty("filters", out JsonElement filters)
+            && filters.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty prop in filters.EnumerateObject())
+            {
+                if (!ServerFiltersProtocol.IsValidId(prop.Name)
+                    || prop.Value.ValueKind != JsonValueKind.Object)
+                    continue;
+                if (!prop.Value.TryGetProperty("rules", out JsonElement rules)
+                    || rules.ValueKind != JsonValueKind.Array)
+                    continue;
+                var custom = new FilterCustomization();
+                foreach (JsonElement item in rules.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    string text = item.TryGetProperty("text", out JsonElement t)
+                        && t.ValueKind == JsonValueKind.String
+                        ? t.GetString() ?? ""
+                        : "";
+                    bool enabled = !item.TryGetProperty("enabled", out JsonElement e)
+                        || e.ValueKind != JsonValueKind.False;
+                    if (text.Length > 0)
+                        custom.Rules.Add(new UserFilterRule { Text = text, Enabled = enabled });
+                }
+                if (custom.Rules.Count > 0) loaded[prop.Name] = custom;
+            }
+        }
+        return loaded;
     }
 
     void PreserveCorruptFile()
@@ -94,9 +101,27 @@ public sealed class CustomizationStore
         }
     }
 
-    public void Save()
+    public void Save() => WriteFile(_path);
+
+    /// <summary>Writes the current rules to an arbitrary JSON file (backup/share).</summary>
+    public void ExportTo(string path) => WriteFile(path);
+
+    /// <summary>Merges filters from a JSON export: imported filter ids replace their local rules.</summary>
+    public int ImportFrom(string path)
     {
-        string tmp = _path + ".tmp";
+        Dictionary<string, FilterCustomization> loaded = ParseJson(File.ReadAllText(path));
+        int rules = 0;
+        foreach (var pair in loaded)
+        {
+            Items[pair.Key] = pair.Value;
+            rules += pair.Value.Rules.Count;
+        }
+        return rules;
+    }
+
+    void WriteFile(string path)
+    {
+        string tmp = path + ".tmp";
         using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
@@ -121,7 +146,7 @@ public sealed class CustomizationStore
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
-        File.Move(tmp, _path, overwrite: true);
+        File.Move(tmp, path, overwrite: true);
     }
 
     public FilterCustomization? Get(string filterId) =>

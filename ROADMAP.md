@@ -3,11 +3,11 @@
 ## Next up (recommended priority order)
 
 Done since this list was written: Test on hovered item, Base picker with search, picker multi-word search/
-aliases and base-scoped tooltip, rule list search and A-Z sort.
+aliases and base-scoped tooltip, rule list search and A-Z sort, import/export `customizations.export.json`,
+raw editor inline validation.
 
-1. **Rule management round 2** — drag reorder, import/export `customizations.json`, undo/redo, per-task rule
-   profiles (search and A-Z sort are already done).
-2. **Raw editor QoL** — inline validation, syntax highlighting, snippets.
+1. **Rule management round 2** — drag reorder, undo/redo, per-task rule profiles.
+2. **Raw editor QoL** — syntax highlighting, snippets.
 3. **Quick Rule ranges and sockets** — `<=`/range operators beyond minimums, exact/unlinked socket layouts,
    white-only, abyss/delve sockets.
 4. **Explicit mod data** — influence-aware groups for ambiguous influenced names, full generator from
@@ -88,8 +88,10 @@ Limits to keep in mind:
   PASS/FAIL per condition (style lines/comments ignored; multiple rule blocks are marked unsupported). Evaluates
   the currently edited rule; testing every rule at once and the hovered inventory item remain open.
 - Rule list tools done: duplicate rule (`Dup`, copies enabled state), Enable all / Disable all, rule search
-  with Clear and Sort A-Z. Still open: drag reorder, import/export customizations as JSON, undo/redo.
-- Raw rule editor quality of life: syntax highlighting, inline validation, comment/template snippets.
+  with Clear and Sort A-Z, EXPORT JSON / IMPORT JSON (`customizations.export.json` in the mod data folder;
+  import merges by filter id). Still open: drag reorder, undo/redo, per-task profiles.
+- Raw rule editor quality of life: inline validation done (empty rule, balanced quotes, single action block,
+  condition count; comment quotes ignored). Still open: syntax highlighting, comment/template snippets.
 - Picker improvements done: multi-word search and aliases for classes (`1h`, `2h`, `armor`/`armour`) and mod
   groups (`hp`, `es`, multi-word AND), multi-word base search, tooltip for base-scoped groups. Still open:
   recent/favourite groups and richer name-collision tooltips.

@@ -1844,6 +1844,12 @@ public sealed class ServerFiltersClientMod : IClientMod
             DrawNewRuleSection(ui, entry, s);
         }
         ui.Spacing();
+        if (PoeButton(ui, "EXPORT JSON", entry.Id + "/export_json", 124f * s, 28f * s))
+            ExportCustomizations();
+        ui.SameLine(0f, 6f * s);
+        if (PoeButton(ui, "IMPORT JSON", entry.Id + "/import_json", 124f * s, 28f * s))
+            ImportCustomizations();
+        ui.SameLine(0f, 6f * s);
         if (PoeButton(ui, "RESET FILTER", entry.Id + "/reset", 128f * s, 28f * s, PoeButtonKind.Danger))
         {
             _customizations?.Items.Remove(entry.Id);
@@ -2290,6 +2296,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PopStyleVar();
         ui.PopStyleColor(2);
         _ruleDraftNeedsSync = false;
+        DrawRawRuleValidation(ui, _ruleDraft);
         DrawHoverRuleTest(ui, _ruleDraft);
         if (PoeButton(ui, "SAVE RULE", entry.Id + "/save", 126f * s, 30f * s,
                 PoeButtonKind.Primary))
@@ -2337,6 +2344,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.PopStyleVar();
             ui.PopStyleColor(2);
             _ruleDraftNeedsSync = false;
+            DrawRawRuleValidation(ui, _ruleDraft);
+            DrawHoverRuleTest(ui, _ruleDraft);
             if (PoeButton(ui, "ADD RULE", key + "save", 126f * s, 30f * s, PoeButtonKind.Primary))
             {
                 string text = _ruleDraft.Trim();
@@ -2428,6 +2437,46 @@ public sealed class ServerFiltersClientMod : IClientMod
         CancelRuleEdit();
         SaveCustomizations();
         RerenderFilter(filterId);
+    }
+
+    string CustomizationsExportPath => Path.Combine(_dataDirectory, "customizations.export.json");
+
+    void ExportCustomizations()
+    {
+        if (_customizations is null) return;
+        try
+        {
+            _customizations.ExportTo(CustomizationsExportPath);
+            Toast("Exported rules to customizations.export.json", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Toast($"Export failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    void ImportCustomizations()
+    {
+        if (_customizations is null) return;
+        try
+        {
+            string path = CustomizationsExportPath;
+            if (!File.Exists(path))
+            {
+                Toast("No customizations.export.json found in mod data.", ToastSeverity.Warning);
+                return;
+            }
+            int rules = _customizations.ImportFrom(path);
+            SaveCustomizations();
+            CancelRuleEdit();
+            if (_customizingFilterId is { } id) RerenderFilter(id);
+            Toast($"Imported {rules} rule(s) from customizations.export.json", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+            or System.Text.Json.JsonException or InvalidOperationException or NotSupportedException)
+        {
+            Toast($"Import failed: {e.Message}", ToastSeverity.Warning);
+        }
     }
 
     static ulong QuickClassBit(string name)
@@ -2570,6 +2619,42 @@ public sealed class ServerFiltersClientMod : IClientMod
             conditions = [];
             return false;
         }
+    }
+
+    static bool HasBalancedQuotes(string text)
+    {
+        bool quoted = false;
+        foreach (string raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            string clean = StripFilterComment(raw);
+            foreach (char c in clean)
+                if (c == '"') quoted = !quoted;
+        }
+        return !quoted;
+    }
+
+    internal static string? RawRuleDraftWarning(string text, out int conditionCount)
+    {
+        conditionCount = 0;
+        if (string.IsNullOrWhiteSpace(text)) return "Rule is empty.";
+        if (!HasBalancedQuotes(text)) return "Unbalanced double quote.";
+        if (!TrySplitRuleForTest(text, out List<string> conditions))
+            return "Single Show/Hide block recommended; multi-block/Continue rules stay raw "
+                + "and cannot be quick-tested.";
+        conditionCount = conditions.Count;
+        return null;
+    }
+
+    void DrawRawRuleValidation(IOverlayDraw ui, string text)
+    {
+        string? warning = RawRuleDraftWarning(text, out int conditions);
+        if (warning is not null)
+        {
+            ui.TextColored(PoeWarn, warning);
+            return;
+        }
+        if (conditions == 0) ui.TextColored(PoeMuted, "Valid action with no conditions.");
+        else ui.TextColored(PoeOk, $"Single action block, {conditions} condition(s).");
     }
 
     internal static bool TryEvaluateCondition(IItemFilterService filter, uint entityId, string condition,
