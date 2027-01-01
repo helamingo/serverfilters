@@ -71,6 +71,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     ];
     static readonly string[] MinimapSizes = ["Small", "Medium", "Large"];
 
+    internal readonly record struct HoverConditionResult(string Text, bool Pass, bool Evaluated);
+
     readonly record struct QuickRuleFields(
         bool Hide, ulong ClassMask, int RarityIndex, string Base,
         int ItemLevelOp, int ItemLevel, int Quality, int Sockets, int Links, int Stack, bool Corrupted,
@@ -150,6 +152,13 @@ public sealed class ServerFiltersClientMod : IClientMod
         "Show unid rare rings/amulets",
         "Show enchanted helmets",
         "Hide normal body armour",
+    ];
+
+    static readonly string[] HoverStyleKeywords =
+    [
+        "SetFontSize", "SetTextColor", "SetBorderColor", "SetBackgroundColor", "MinimapIcon",
+        "PlayEffect", "PlayAlertSound", "PlayAlertSoundPositional", "DisableDropSound",
+        "EnableDropSound", "CustomAlertSound", "CustomAlertSoundOptional",
     ];
 
     static readonly string[] QuickRarityLabels =
@@ -235,7 +244,17 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _modSearchFocus;
     string _classSearch = "";
     bool _classSearchFocus;
+    string _baseSearch = "";
+    bool _baseSearchFocus;
+    string _ruleSearch = "";
     QuickStyle _quickStyle = QuickStyle.Default;
+    uint _hoverTestEntityId;
+    string _hoverTestLabel = "";
+    int _hoverTestItemLevel;
+    string _hoverTestRuleKey = "";
+    bool _hoverTestOverall;
+    bool _hoverTestSupported;
+    readonly List<HoverConditionResult> _hoverTestConditions = [];
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -1347,6 +1366,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             _pendingActivate = false;
             return;
         }
+        UpdateHoveredItemTest(ctx);
         if (_art is { Ready: true })
         {
             _gameCursor.Ensure(ctx);
@@ -1779,10 +1799,31 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         else
         {
+            ui.SetNextItemWidth(220f * s);
+            ui.InputText("##rule_search", ref _ruleSearch, "search rules...", 80);
+            if (_ruleSearch.Length > 0)
+            {
+                ui.SameLine(0f, 4f * s);
+                if (PoeSmallButton(ui, "Clear", entry.Id + "/search_clear")) _ruleSearch = "";
+            }
+            ui.SameLine(0f, 8f * s);
+            if (PoeSmallButton(ui, "Sort A-Z", entry.Id + "/sort_rules"))
+                SortRules(custom, entry.Id);
+            if (_ruleSearch.Trim().Length > 0)
+            {
+                int matched = 0;
+                foreach (UserFilterRule rule in custom.Rules)
+                    if (RuleMatchesSearch(rule, _ruleSearch)) matched++;
+                ui.SameLine(0f, 8f * s);
+                ui.TextDisabled($"showing {matched}/{count}");
+            }
             BeginPoeAutoCard(ui, "##custom_rules", s);
+            int shown = 0;
             for (int i = 0; i < custom.Rules.Count; i++)
             {
                 UserFilterRule rule = custom.Rules[i];
+                if (!RuleMatchesSearch(rule, _ruleSearch)) continue;
+                shown++;
                 ui.PushId(i);
                 string ruleKey = entry.Id + "/rule/"
                     + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/";
@@ -1792,6 +1833,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 ui.PopId();
                 if (changed) break;
             }
+            if (shown == 0) ui.TextDisabled("No rules match the search.");
             EndPoeCard(ui);
         }
 
@@ -2118,14 +2160,17 @@ public sealed class ServerFiltersClientMod : IClientMod
     static bool MatchesClass(int index, string query)
     {
         if (index < 0 || index >= QuickClasses.Length) return false;
-        string q = query.Trim();
-        if (q.Length == 0) return true;
+        string[] tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0) return true;
         string label = QuickClasses[index];
-        if (label.Contains(q, StringComparison.OrdinalIgnoreCase)) return true;
-        if (q.Contains("armor", StringComparison.OrdinalIgnoreCase))
-            return label.Contains(q.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase),
-                StringComparison.OrdinalIgnoreCase);
-        return false;
+        foreach (string raw in tokens)
+        {
+            string token = raw.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase);
+            if (token.Equals("1h", StringComparison.OrdinalIgnoreCase)) token = "one hand";
+            else if (token.Equals("2h", StringComparison.OrdinalIgnoreCase)) token = "two hand";
+            if (!label.Contains(token, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
     }
 
     string CurrentQuickRarityCondition()
@@ -2244,6 +2289,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PopStyleVar();
         ui.PopStyleColor(2);
         _ruleDraftNeedsSync = false;
+        DrawHoverRuleTest(ui, _ruleDraft);
         if (PoeButton(ui, "SAVE RULE", entry.Id + "/save", 126f * s, 30f * s,
                 PoeButtonKind.Primary))
         {
@@ -2363,6 +2409,26 @@ public sealed class ServerFiltersClientMod : IClientMod
         RerenderFilter(filterId);
     }
 
+    static bool RuleMatchesSearch(UserFilterRule rule, string query)
+    {
+        string q = query.Trim();
+        return q.Length == 0 || rule.Text.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static void SortRulesInPlace(FilterCustomization custom)
+    {
+        custom.Rules.Sort((a, b) => string.Compare(a.Text, b.Text, StringComparison.OrdinalIgnoreCase));
+    }
+
+    void SortRules(FilterCustomization custom, string filterId)
+    {
+        if (custom.Rules.Count < 2) return;
+        SortRulesInPlace(custom);
+        CancelRuleEdit();
+        SaveCustomizations();
+        RerenderFilter(filterId);
+    }
+
     static ulong QuickClassBit(string name)
     {
         int index = Array.IndexOf(QuickClasses, name);
@@ -2453,6 +2519,137 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _quickClassMask = QuickClassBit("Body Armours");
                 _quickRarityIndex = 1;
                 break;
+        }
+    }
+
+    static string StripFilterComment(string line)
+    {
+        bool quoted = false;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (c == '"') quoted = !quoted;
+            else if (c == '#' && !quoted) return line[..i].TrimEnd();
+        }
+        return line;
+    }
+
+    static bool IsHoverStyleLine(string line)
+    {
+        foreach (string keyword in HoverStyleKeywords)
+            if (HasKeyword(line, keyword, out _)) return true;
+        return false;
+    }
+
+    internal static bool TrySplitRuleForTest(string ruleText, out List<string> conditions)
+    {
+        var list = new List<string>();
+        int actions = 0;
+        foreach (string raw in ruleText.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            string line = StripFilterComment(raw).Trim();
+            if (line.Length == 0) continue;
+            if (line.Equals("Show", StringComparison.OrdinalIgnoreCase)
+                || line.Equals("Hide", StringComparison.OrdinalIgnoreCase)
+                || line.Equals("Continue", StringComparison.OrdinalIgnoreCase))
+            {
+                actions++;
+                continue;
+            }
+            if (actions == 0) return FailSplit(out conditions);
+            if (IsHoverStyleLine(line)) continue;
+            list.Add(line);
+        }
+        if (actions != 1) return FailSplit(out conditions);
+        conditions = list;
+        return true;
+
+        static bool FailSplit(out List<string> conditions)
+        {
+            conditions = [];
+            return false;
+        }
+    }
+
+    internal static bool TryEvaluateCondition(IItemFilterService filter, uint entityId, string condition,
+        out bool matched)
+    {
+        string body = condition.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\n    ");
+        string text = "Show\n    " + body + "\n\nHide\n";
+        ItemFilterResult result = filter.ParseAndEvaluate(text, entityId, out _);
+        matched = result.Evaluated && result.IsVisible;
+        return result.Evaluated;
+    }
+
+    internal static bool EvaluateRuleTextForEntity(IItemFilterService filter, uint entityId, string ruleText,
+        out List<HoverConditionResult> results, out bool overall)
+    {
+        results = [];
+        overall = false;
+        if (!TrySplitRuleForTest(ruleText, out List<string> conditions)) return false;
+        bool all = true;
+        foreach (string condition in conditions)
+        {
+            bool evaluated = TryEvaluateCondition(filter, entityId, condition, out bool matched);
+            results.Add(new HoverConditionResult(condition, matched, evaluated));
+            if (!evaluated || !matched) all = false;
+        }
+        overall = all;
+        return true;
+    }
+
+    void UpdateHoveredItemTest(IClientContext ctx)
+    {
+        try
+        {
+            WorldEntitySnapshot? hovered = ctx.Game.World.GetHoveredWorldEntity();
+            if (hovered is { IsWorldItem: true, WorldItem: { } item })
+            {
+                _hoverTestEntityId = hovered.EntityId;
+                _hoverTestLabel = string.IsNullOrWhiteSpace(item.BaseName) ? "(item)" : item.BaseName;
+                _hoverTestItemLevel = item.ItemLevel;
+            }
+        }
+        catch (Exception)
+        {
+            _hoverTestEntityId = 0;
+            _hoverTestLabel = "";
+        }
+    }
+
+    void DrawHoverRuleTest(IOverlayDraw ui, string ruleText)
+    {
+        if (_ctx is not { } ctx) return;
+        if (_hoverTestEntityId == 0)
+        {
+            ui.TextDisabled("Hover a ground item to test this rule.");
+            return;
+        }
+        string key = _hoverTestEntityId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "\n" + ruleText;
+        if (!string.Equals(key, _hoverTestRuleKey, StringComparison.Ordinal))
+        {
+            _hoverTestRuleKey = key;
+            _hoverTestConditions.Clear();
+            List<HoverConditionResult> results = [];
+            _hoverTestSupported = !string.IsNullOrWhiteSpace(ruleText)
+                && EvaluateRuleTextForEntity(ctx.Game.ItemFilter, _hoverTestEntityId, ruleText,
+                    out results, out _hoverTestOverall);
+            if (_hoverTestSupported) _hoverTestConditions.AddRange(results);
+        }
+        string label = $"Hover: {_hoverTestLabel} (ilvl {_hoverTestItemLevel})";
+        if (!_hoverTestSupported)
+        {
+            ui.TextColored(PoeMuted, label + " - enter a single rule to test.");
+            return;
+        }
+        ui.TextColored(_hoverTestOverall ? PoeOk : PoeWarn,
+            label + (_hoverTestOverall ? " - MATCH" : " - no match"));
+        foreach (HoverConditionResult condition in _hoverTestConditions)
+        {
+            string prefix = !condition.Evaluated ? "  ERR  " : (condition.Pass ? "  PASS " : "  FAIL ");
+            ui.TextColored(!condition.Evaluated || !condition.Pass ? PoeWarn : PoeOk,
+                prefix + TruncateDisplay(condition.Text, 100));
         }
     }
 
@@ -3003,6 +3200,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         string rarityCondition = CurrentQuickRarityCondition();
         string preview = QuickRulePreviewText(rarityCondition);
         ui.TextColored(PoeText, TruncateDisplay(preview, 120));
+        DrawHoverRuleTest(ui, BuildQuickRuleText(rarityCondition));
     }
 
     void DrawQuickTypeFields(IOverlayDraw ui, string key, float s)
@@ -3082,9 +3280,56 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
         }
 
-        ui.SetNextItemWidth(360f * s);
+        ui.SetNextItemWidth(280f * s);
         ui.InputText("##quick_base", ref _quickBase,
             "base(s), comma-separated: Astral Plate, Hubris Circlet", 160);
+        ui.SameLine(0f, 6f * s);
+        if (PoeSmallButton(ui, "Pick base", key + "base_pick"))
+        {
+            _baseSearch = "";
+            _baseSearchFocus = true;
+            ui.OpenPopup("base_picker");
+        }
+        ui.BeginPopup("base_picker");
+        if (_baseSearchFocus)
+        {
+            _baseSearchFocus = false;
+            ui.SetKeyboardFocusHere();
+        }
+        ui.SetNextItemWidth(300f * s);
+        ui.InputText("##base_search", ref _baseSearch, "search base: plate, hubris...", 60);
+        ui.TextDisabled("Click bases to toggle; scoped by selected classes.");
+        ui.Separator();
+        ui.BeginChild("##base_list", 320f * s, 200f * s, OverlayChildFlags.None,
+            OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
+        string[] baseMatches = ExplicitBaseTable.Instance.Search(_quickClassMask, _baseSearch, 150,
+            out int baseTotal);
+        if (baseTotal == 0) ui.TextDisabled("no matching bases");
+        List<string> chosenBases = QuickBaseNames();
+        foreach (string baseMatch in baseMatches)
+        {
+            int chosen = chosenBases.FindIndex(n =>
+                string.Equals(n, baseMatch, StringComparison.OrdinalIgnoreCase));
+            if (!ui.Selectable(baseMatch, chosen >= 0)) continue;
+            if (chosen >= 0)
+            {
+                chosenBases.RemoveAt(chosen);
+            }
+            else
+            {
+                chosenBases.Add(baseMatch);
+                if (_quickClassMask == 0)
+                {
+                    ulong baseMask = ExplicitBaseTable.Instance.ClassMaskFor(baseMatch);
+                    if (baseMask != 0) _quickClassMask = baseMask;
+                }
+            }
+            _quickBase = string.Join(", ", chosenBases);
+        }
+        if (baseTotal > baseMatches.Length)
+            ui.TextDisabled($"showing {baseMatches.Length} of {baseTotal}; type to narrow");
+        ui.EndChild();
+        ui.EndPopup();
     }
 
     void DrawQuickItemFields(IOverlayDraw ui, float s)
@@ -3259,6 +3504,14 @@ public sealed class ServerFiltersClientMod : IClientMod
                     group = groupId;
                     _quickMods[m] = new QuickModCondition(groupId, tier);
                     ui.CloseCurrentPopup();
+                }
+                if (ui.IsItemHovered() && ExplicitModTable.RequiresBase(groupId))
+                {
+                    ui.BeginItemTooltip();
+                    ui.TextColored(PoeGold, "Base-scoped group");
+                    ui.TextWrapped($"Only rolls on {ExplicitModTable.BaseScopedBase}; quick rules add "
+                        + "BaseType automatically.");
+                    ui.EndTooltip();
                 }
             }
             if (shown == 0) ui.TextDisabled("no matching mods");

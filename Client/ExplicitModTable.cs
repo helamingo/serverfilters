@@ -52,16 +52,25 @@ sealed partial class ExplicitModTable
 
     public static bool MatchesGroup(int group, string query)
     {
-        string q = query.Trim();
-        if (q.Length == 0) return true;
+        string[] tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0) return true;
         string label = GroupLabels[Math.Clamp(group, 0, MaxGroup)];
-        if (label.Contains(q, StringComparison.OrdinalIgnoreCase)) return true;
-        if (q.Equals("hp", StringComparison.OrdinalIgnoreCase)) return group == 0;
-        if (q.Equals("es", StringComparison.OrdinalIgnoreCase)) return group == 2;
-        if (q.Contains("armor", StringComparison.OrdinalIgnoreCase))
-            return label.Contains(q.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase),
-                StringComparison.OrdinalIgnoreCase);
-        return false;
+        foreach (string raw in tokens)
+        {
+            string token = raw.Replace("armor", "armour", StringComparison.OrdinalIgnoreCase);
+            if (token.Equals("hp", StringComparison.OrdinalIgnoreCase))
+            {
+                if (group != 0) return false;
+                continue;
+            }
+            if (token.Equals("es", StringComparison.OrdinalIgnoreCase))
+            {
+                if (group != 2) return false;
+                continue;
+            }
+            if (!label.Contains(token, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
     }
 
     static string[] BuildTierLabels()
