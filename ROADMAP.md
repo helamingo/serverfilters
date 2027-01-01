@@ -7,20 +7,19 @@ aliases and base-scoped tooltip, rule list search and A-Z sort, import/export `c
 raw editor inline validation, numeric min/max ranges and `>=`/`<=`/`=` operators for all numeric quick fields,
 rule undo/redo (50 states per filter), raw rule snippets, hover all-rules match count and per-rule
 `[MATCH]`/`[no]` markers, permanent `Tests/QuickRuleChecks` harness in the repository, per-task rule profiles
-(`customizations.profiles.json`), picker recent/favourite groups (`picker_prefs.json`).
+(`customizations.profiles.json`), picker recent/favourite groups (`picker_prefs.json`), drag reorder of rule
+previews, colored raw syntax preview, richer picker tooltips.
 
-1. **Rule management** — drag reorder.
-2. **Raw editor QoL** — syntax highlighting.
-3. **Quick Rule sockets and counts** — exact/unlinked socket color layouts, white-only, abyss/delve sockets;
+1. **Quick Rule sockets and counts** — exact/unlinked socket color layouts, white-only, abyss/delve sockets;
    `HasExplicitMod >= N` ("at least N explicit mods" — needs engine support or combination expansion).
-4. **Explicit mod data** — influence-aware groups for ambiguous influenced names, full generator from
+2. **Explicit mod data** — influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
-5. **Localization** — RU/CN panel strings following the game language.
-6. **Server catalog and sync** — Web/chat catalog management, per-account customization sync, shared presets,
+3. **Localization** — RU/CN panel strings following the game language.
+4. **Server catalog and sync** — Web/chat catalog management, per-account customization sync, shared presets,
    NeverSink update review.
-7. **Tests and CI** — generator/table invariant tests in CI, permanent Quick Rule round-trip suite, stable
+5. **Tests and CI** — generator/table invariant tests in CI, permanent Quick Rule round-trip suite, stable
    live item fixtures.
-8. **Engine (long-term)** — stat/value/tier filter predicates and client-known runtime mod rows.
+6. **Engine (long-term)** — stat/value/tier filter predicates and client-known runtime mod rows.
 
 ## Dynamic explicit mod catalog
 
@@ -98,16 +97,18 @@ Limits to keep in mind:
   with Clear and Sort A-Z, EXPORT JSON / IMPORT JSON (`customizations.export.json` in the mod data folder;
   import merges by filter id), Undo/Redo (50 snapshots per filter for add/delete/edit/move/duplicate/enable/
   sort/reset/import), PROFILES for named snapshots of all custom rules (save/load/delete task profiles in
-  `customizations.profiles.json`). Still open: drag reorder.
-- Raw rule editor quality of life: inline validation done (empty rule, balanced quotes, single action block,
-  condition count; comment quotes ignored) and SNIPPETS menu in the new-rule section (6-links, RGB sockets,
-  uniques, currency, T14+ maps, hide normal items). Still open: syntax highlighting, inline comment snippets.
+  `customizations.profiles.json`), drag reorder of rule rows by dragging their preview vertically (gold
+  highlight while dragging, drop moves the rule and updates edit index).
+- Raw rule editor quality of life done: inline validation (empty rule, balanced quotes, single action block,
+  condition count; comment quotes ignored), colored syntax-highlighted preview (actions/comments/styles/
+  conditions), SNIPPETS menu in the new-rule section (6-links, RGB sockets, uniques, currency, T14+ maps,
+  hide normal items).
 - Picker improvements done: multi-word search and aliases for classes (`1h`, `2h`, `armor`/`armour`) and mod
-  groups (`hp`, `es`, multi-word AND), multi-word base search, tooltip for base-scoped groups, Favorites and
-  Recent group sections (right-click toggles favourite, MRU list capped at 8, persisted in
-  `picker_prefs.json`). Still open: richer name-collision tooltips.
+  groups (`hp`, `es`, multi-word AND), multi-word base search, hover tooltips explaining base-scoped groups
+  and omitted shared names, Favorites and Recent group sections (right-click toggles favourite, MRU list
+  capped at 8, persisted in `picker_prefs.json`).
 - Localization of panel strings (RU/CN) following the game language; current panel strings are English-only.
-- Optional per-account sync of customizations so rules move between PCs/characters; per-task rule profiles.
+- Optional per-account sync of customizations so rules move between PCs/characters.
 
 ## Server catalog and sharing
 

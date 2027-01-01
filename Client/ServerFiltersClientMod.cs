@@ -283,6 +283,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     string _baseSearch = "";
     bool _baseSearchFocus;
     string _ruleSearch = "";
+    int _dragRuleIndex = -1;
+    float _dragRuleOffset;
     QuickStyle _quickStyle = QuickStyle.Default;
     uint _hoverTestEntityId;
     string _hoverTestLabel = "";
@@ -1845,7 +1847,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                 SetAllRulesEnabled(custom, entry.Id, false);
         }
         ui.SameLine(0f, 8f * s);
-        ui.TextDisabled("First matching rule wins");
+        ui.TextDisabled("First match wins | drag preview to reorder");
         if (count == 0 || custom is null)
         {
             ui.TextDisabled("No custom rules yet. Add your first rule below.");
@@ -2087,9 +2089,19 @@ public sealed class ServerFiltersClientMod : IClientMod
         float xPreview1 = xActions0 - (5f * s);
 
         OverlayCanvasInput input = ui.BeginCanvas("rule_row", rowW, rowH, 0u);
+        OverlayCanvasInput dragHit = HitSlice(input, xPreview0, xPreview1, rowH);
+        if (_dragRuleIndex < 0 && input.IsDragging && dragHit.IsHovered && count > 1)
+        {
+            _dragRuleIndex = index;
+            _dragRuleOffset = 0f;
+        }
+        bool draggingThis = _dragRuleIndex == index && input.IsDragging;
+        if (draggingThis) _dragRuleOffset += input.DragDeltaY;
         uint bg = expanded ? PoeRuleRowEdit : ((index & 1) == 0 ? PoeRuleRowA : PoeRuleRowB);
         ui.CanvasRect(0f, 0f, rowW, rowH, bg, filled: true);
         ui.CanvasRect(0f, 0f, rowW, rowH, expanded ? PoeOrange : PoeRuleRowBorder, filled: false, 1f);
+        if (draggingThis)
+            ui.CanvasRect(2f * s, 2f * s, rowW - (2f * s), rowH - (2f * s), PoeGold, filled: false, 2f);
         float sepPad = 4f * s;
         ui.CanvasLine(xIdx, sepPad, xIdx, rowH - sepPad, PoeRuleRowBorder, 1f);
         ui.CanvasLine(xType, sepPad, xType, rowH - sepPad, PoeRuleRowBorder, 1f);
@@ -2187,6 +2199,23 @@ public sealed class ServerFiltersClientMod : IClientMod
             ax, ax + delW, "Delete", s, true, true);
         ui.EndCanvas();
 
+        if (_dragRuleIndex == index && !input.IsDragging)
+        {
+            int target = Math.Clamp(index + (int)MathF.Round(_dragRuleOffset / rowH), 0, count - 1);
+            _dragRuleIndex = -1;
+            _dragRuleOffset = 0f;
+            if (target != index)
+            {
+                PushRuleUndo(entry.Id, custom);
+                if (MoveRuleTo(custom, index, target))
+                {
+                    AdjustEditingIndexForRuleMove(index, target);
+                    SaveCustomizations();
+                    RerenderFilter(entry.Id);
+                    return true;
+                }
+            }
+        }
         if (chkClicked)
         {
             PushRuleUndo(entry.Id, custom);
@@ -2430,6 +2459,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PopStyleColor(2);
         _ruleDraftNeedsSync = false;
         DrawRawRuleValidation(ui, _ruleDraft);
+        DrawRawSyntaxHighlight(ui, _ruleDraft);
         DrawHoverRuleTest(ui, _ruleDraft);
         if (PoeButton(ui, "SAVE RULE", entry.Id + "/save", 126f * s, 30f * s,
                 PoeButtonKind.Primary))
@@ -2479,6 +2509,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.PopStyleColor(2);
             _ruleDraftNeedsSync = false;
             DrawRawRuleValidation(ui, _ruleDraft);
+            DrawRawSyntaxHighlight(ui, _ruleDraft);
             DrawHoverRuleTest(ui, _ruleDraft);
             if (PoeButton(ui, "ADD RULE", key + "save", 126f * s, 30f * s, PoeButtonKind.Primary))
             {
@@ -2605,6 +2636,30 @@ public sealed class ServerFiltersClientMod : IClientMod
         else if (_editingRuleIndex == target) _editingRuleIndex = index;
         SaveCustomizations();
         RerenderFilter(filterId);
+    }
+
+    static bool MoveRuleTo(FilterCustomization custom, int index, int target)
+    {
+        if (index < 0 || index >= custom.Rules.Count || target < 0 || target >= custom.Rules.Count
+            || index == target)
+            return false;
+        UserFilterRule rule = custom.Rules[index];
+        custom.Rules.RemoveAt(index);
+        custom.Rules.Insert(target, rule);
+        return true;
+    }
+
+    void AdjustEditingIndexForRuleMove(int index, int target)
+    {
+        if (_editingRuleIndex == index)
+        {
+            _editingRuleIndex = target;
+            return;
+        }
+        if (index < target && _editingRuleIndex > index && _editingRuleIndex <= target)
+            _editingRuleIndex--;
+        else if (target < index && _editingRuleIndex >= target && _editingRuleIndex < index)
+            _editingRuleIndex++;
     }
 
     static int DuplicateRuleAt(FilterCustomization custom, int index)
@@ -2933,6 +2988,52 @@ public sealed class ServerFiltersClientMod : IClientMod
                 if (c == '"') quoted = !quoted;
         }
         return !quoted;
+    }
+
+    internal enum RawLineClass { Empty, Comment, Action, Style, Condition }
+
+    internal static RawLineClass ClassifyRawLine(string rawLine)
+    {
+        if (string.IsNullOrWhiteSpace(rawLine)) return RawLineClass.Empty;
+        if (rawLine.TrimStart().StartsWith('#')) return RawLineClass.Comment;
+        string stripped = StripFilterComment(rawLine).Trim();
+        if (stripped.Length == 0) return RawLineClass.Comment;
+        if (stripped.Equals("Show", StringComparison.OrdinalIgnoreCase)
+            || stripped.Equals("Hide", StringComparison.OrdinalIgnoreCase)
+            || stripped.Equals("Continue", StringComparison.OrdinalIgnoreCase))
+            return RawLineClass.Action;
+        if (IsHoverStyleLine(stripped)) return RawLineClass.Style;
+        return RawLineClass.Condition;
+    }
+
+    void DrawRawSyntaxHighlight(IOverlayDraw ui, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        int shown = 0;
+        foreach (string raw in lines)
+        {
+            if (shown >= 10)
+            {
+                ui.TextDisabled("...");
+                break;
+            }
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            RawLineClass kind = ClassifyRawLine(raw);
+            string line = raw.TrimEnd();
+            if (line.Length > 110) line = line[..107] + "...";
+            uint color = kind switch
+            {
+                RawLineClass.Action => line.TrimStart().StartsWith("Hide", StringComparison.OrdinalIgnoreCase)
+                    ? PoeWarn : PoeOk,
+                RawLineClass.Comment => PoeMuted,
+                RawLineClass.Style => PoeGoldDim,
+                RawLineClass.Condition => PoeText,
+                _ => PoeMuted,
+            };
+            ui.TextColored(color, line);
+            shown++;
+        }
     }
 
     internal static string? RawRuleDraftWarning(string text, out int conditionCount)
@@ -3996,12 +4097,20 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_pickerPrefs?.IsFavorite(groupId) == true) label = "* " + label;
         bool picked = ui.Selectable(label, selected);
         if (ui.IsItemClicked(OverlayMouseButton.Right)) ToggleGroupFavorite(groupId);
-        if (ui.IsItemHovered() && ExplicitModTable.RequiresBase(groupId))
+        if (ui.IsItemHovered(OverlayHoveredFlags.ForTooltip))
         {
             ui.BeginItemTooltip();
-            ui.TextColored(PoeGold, "Base-scoped group");
-            ui.TextWrapped($"Only rolls on {ExplicitModTable.BaseScopedBase}; quick rules add "
-                + "BaseType automatically.");
+            ui.TextColored(PoeGold, ExplicitModTable.GroupLabels[groupId]);
+            if (ExplicitModTable.RequiresBase(groupId))
+            {
+                ui.TextWrapped("Base-scoped group: only rolls on "
+                    + $"{ExplicitModTable.BaseScopedBase}; quick rules add BaseType automatically.");
+            }
+            else
+            {
+                ui.TextWrapped("Names shared by different stats on the same item class are omitted "
+                    + "from HasExplicitMod conditions. Right-click to add/remove favourite.");
+            }
             ui.EndTooltip();
         }
         return picked;

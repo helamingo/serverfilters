@@ -756,6 +756,43 @@ Assert(pickerFiltered.RecentGroups.SequenceEqual([3, 4])
     && pickerFiltered.FavoriteGroups.SequenceEqual([5, 7]),
     "picker prefs load filters invalid/duplicate entries");
 
+// Drag reorder helper and edit-index adjustment.
+var dragCustom = new FilterCustomization();
+foreach (string text in new[] { "A", "B", "C", "D" })
+    dragCustom.Rules.Add(new UserFilterRule { Text = text, Enabled = true });
+MethodInfo moveRuleTo = t.GetMethod("MoveRuleTo", Static)!;
+Assert((bool)moveRuleTo.Invoke(null, [dragCustom, 0, 3])!, "MoveRuleTo moves rule downward");
+Assert(dragCustom.Rules.Select(r => r.Text).SequenceEqual(["B", "C", "D", "A"]), "MoveRuleTo downward order");
+Assert((bool)moveRuleTo.Invoke(null, [dragCustom, 3, 1])!, "MoveRuleTo moves rule upward");
+Assert(dragCustom.Rules.Select(r => r.Text).SequenceEqual(["B", "A", "C", "D"]), "MoveRuleTo upward order");
+Assert(!(bool)moveRuleTo.Invoke(null, [dragCustom, 1, 1])!, "MoveRuleTo rejects same index");
+Assert(!(bool)moveRuleTo.Invoke(null, [dragCustom, -1, 2])!, "MoveRuleTo rejects invalid source");
+Assert(!(bool)moveRuleTo.Invoke(null, [dragCustom, 2, 99])!, "MoveRuleTo rejects invalid target");
+Assert(dragCustom.Rules.Select(r => r.Text).SequenceEqual(["B", "A", "C", "D"]), "rejected moves keep order");
+MethodInfo adjustEdit = t.GetMethod("AdjustEditingIndexForRuleMove", Instance)!;
+Set("_editingRuleIndex", 0);
+adjustEdit.Invoke(mod, [0, 3]);
+Assert((int)Get("_editingRuleIndex")! == 3, "edit index follows dragged rule");
+Set("_editingRuleIndex", 2);
+adjustEdit.Invoke(mod, [0, 3]);
+Assert((int)Get("_editingRuleIndex")! == 1, "edit index shifts when rule above moves down");
+Set("_editingRuleIndex", 1);
+adjustEdit.Invoke(mod, [3, 1]);
+Assert((int)Get("_editingRuleIndex")! == 2, "edit index shifts when rule below moves up");
+
+// Raw syntax highlighting line classifier.
+MethodInfo classifyRaw = t.GetMethod("ClassifyRawLine", Static)!;
+string Classify(string line) => classifyRaw.Invoke(null, [line])!.ToString()!;
+Assert(Classify("Show") == "Action" && Classify("Hide # red") == "Action"
+    && Classify("  Continue") == "Action", "classify actions");
+Assert(Classify("# comment") == "Comment" && Classify("   ") == "Empty"
+    && Classify("  # indented") == "Comment", "classify comments/empty");
+Assert(Classify("SetFontSize 36") == "Style" && Classify("PlayAlertSound 1 200") == "Style"
+    && Classify("MinimapIcon 1 Red Star") == "Style", "classify style lines");
+Assert(Classify("Class \"Body Armours\"") == "Condition"
+    && Classify("HasExplicitMod \"Prime\"") == "Condition"
+    && Classify("MapTier <= 16") == "Condition", "classify condition lines");
+
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
 
