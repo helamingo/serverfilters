@@ -61,8 +61,8 @@ Limits to keep in mind:
 
 - "Test on hovered item": evaluate the selected rule (and all rules) against the hovered item via
   `ItemFilter.ParseAndEvaluate`, showing pass/fail per condition.
-- Rule list tools: duplicate rule, enable/disable all, search/sort, drag reorder, import/export customizations
-  as JSON, undo/redo.
+- Rule list tools done: duplicate rule (`Dup`, copies enabled state) and Enable all / Disable all. Still open:
+  search/sort, drag reorder, import/export customizations as JSON, undo/redo.
 - Raw rule editor quality of life: syntax highlighting, inline validation, comment/template snippets.
 - Picker improvements: multi-word search, recent/favourite groups, tooltips explaining base-scoped groups and
   name-collision limitations.

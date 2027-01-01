@@ -1749,6 +1749,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.PushFont(TitleFont, 14f);
         ui.TextColored(PoeOrange, $"YOUR RULES ({count})");
         ui.PopFont();
+        if (count > 0 && custom is not null)
+        {
+            ui.SameLine(0f, 12f * s);
+            if (PoeSmallButton(ui, "Enable all", entry.Id + "/enable_all"))
+                SetAllRulesEnabled(custom, entry.Id, true);
+            ui.SameLine(0f, 4f * s);
+            if (PoeSmallButton(ui, "Disable all", entry.Id + "/disable_all"))
+                SetAllRulesEnabled(custom, entry.Id, false);
+        }
         ui.SameLine(0f, 8f * s);
         ui.TextDisabled("First matching rule wins");
         if (count == 0 || custom is null)
@@ -1877,9 +1886,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         float editW = 56f * s;
         float upW = 36f * s;
         float downW = 46f * s;
+        float dupW = 44f * s;
         float delW = 60f * s;
         float gap = 3f * s;
-        float actionsW = editW + upW + downW + delW + (gap * 3f);
+        float actionsW = editW + upW + downW + dupW + delW + (gap * 4f);
         float xCheck = padX;
         float xIdx = xCheck + checkW;
         float xType = xIdx + idxW;
@@ -1978,6 +1988,9 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool downClicked = RuleRowButton(ui, input, rowH, ruleKey + "down",
             ax, ax + downW, "Down", s, index < count - 1, false);
         ax += downW + gap;
+        bool dupClicked = RuleRowButton(ui, input, rowH, ruleKey + "duplicate",
+            ax, ax + dupW, "Dup", s, true, false);
+        ax += dupW + gap;
         bool deleteClicked = RuleRowButton(ui, input, rowH, ruleKey + "delete",
             ax, ax + delW, "Delete", s, true, true);
         ui.EndCanvas();
@@ -1988,6 +2001,11 @@ public sealed class ServerFiltersClientMod : IClientMod
             SaveCustomizations();
             RerenderFilter(entry.Id);
             return false;
+        }
+        if (dupClicked)
+        {
+            DuplicateRule(custom, entry.Id, index);
+            return true;
         }
         if (deleteClicked)
         {
@@ -2293,6 +2311,41 @@ public sealed class ServerFiltersClientMod : IClientMod
         (custom.Rules[index], custom.Rules[target]) = (custom.Rules[target], custom.Rules[index]);
         if (_editingRuleIndex == index) _editingRuleIndex = target;
         else if (_editingRuleIndex == target) _editingRuleIndex = index;
+        SaveCustomizations();
+        RerenderFilter(filterId);
+    }
+
+    static int DuplicateRuleAt(FilterCustomization custom, int index)
+    {
+        if (index < 0 || index >= custom.Rules.Count) return -1;
+        UserFilterRule source = custom.Rules[index];
+        custom.Rules.Insert(index + 1, new UserFilterRule { Text = source.Text, Enabled = source.Enabled });
+        return index + 1;
+    }
+
+    void DuplicateRule(FilterCustomization custom, string filterId, int index)
+    {
+        if (DuplicateRuleAt(custom, index) < 0) return;
+        if (_editingRuleIndex > index) _editingRuleIndex++;
+        SaveCustomizations();
+        RerenderFilter(filterId);
+    }
+
+    static bool SetAllRulesEnabledIn(FilterCustomization custom, bool enabled)
+    {
+        bool changed = false;
+        foreach (UserFilterRule rule in custom.Rules)
+        {
+            if (rule.Enabled == enabled) continue;
+            rule.Enabled = enabled;
+            changed = true;
+        }
+        return changed;
+    }
+
+    void SetAllRulesEnabled(FilterCustomization custom, string filterId, bool enabled)
+    {
+        if (!SetAllRulesEnabledIn(custom, enabled)) return;
         SaveCustomizations();
         RerenderFilter(filterId);
     }

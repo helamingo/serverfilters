@@ -41,7 +41,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   Synthesised and Enchanted; explicit stat mod at a chosen minimum tier for the selected item class) as
   well as a raw PoE-syntax editor. Quick Rule fields are split into the tabs **Type**, **Mods**, **Item**,
   **Sockets**, **State** and **Style** (active Item/Sockets/State/Style values are marked with `*`), and the
-  Edit/Up/Down/Delete row actions use the same game button art as the rest of the panel. The
+  Edit/Up/Down/Dup/Delete row actions use the same game button art as the rest of the panel; the rules
+  header has Enable all / Disable all buttons and Dup copies a rule (including its enabled state) right below it. The
   Style tab controls `SetFontSize`, `SetTextColor`, `SetBorderColor`, `SetBackgroundColor`,
   `MinimapIcon` (size/color/shape), `PlayEffect` (color and Temp) and `PlayAlertSound`
   (id/volume) for Show rules. The explicit mod selector supports
