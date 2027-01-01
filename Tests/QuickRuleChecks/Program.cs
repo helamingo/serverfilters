@@ -1,0 +1,673 @@
+﻿using System.Reflection;
+using LocalExile.Client.Sdk.Engine;
+using LocalExile.Mods.ServerFilters.Client;
+
+static void Assert(bool cond, string msg)
+{
+    if (!cond) throw new Exception("ASSERT FAILED: " + msg);
+    Console.WriteLine("ok: " + msg);
+}
+
+Type t = typeof(ServerFiltersClientMod);
+object mod = Activator.CreateInstance(t)!;
+const BindingFlags Instance = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+const BindingFlags Static = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+
+void Set(string name, object? value) => t.GetField(name, Instance)!.SetValue(mod, value);
+object? Get(string name) => t.GetField(name, Instance)!.GetValue(mod);
+
+string Build(string? rarity = null) =>
+    (string)t.GetMethod("BuildQuickRuleText", Instance)!.Invoke(mod,
+        [rarity ?? (string)t.GetMethod("CurrentQuickRarityCondition", Instance)!.Invoke(mod, null)!])!;
+
+void ResetQuick()
+{
+    Set("_quickHide", true);
+    Set("_quickClassMask", 1UL << 19);
+    Set("_quickRarityIndex", 0);
+    Set("_quickBase", "");
+    Set("_quickItemLevelMin", 0);
+    Set("_quickItemLevelMax", 0);
+    Set("_quickQualityMin", 0);
+    Set("_quickQualityMax", 0);
+    Set("_quickSocketsMin", 0);
+    Set("_quickSocketsMax", 0);
+    Set("_quickLinksMin", 0);
+    Set("_quickLinksMax", 0);
+    Set("_quickStackMin", 0);
+    Set("_quickStackMax", 0);
+    Set("_quickCorrupted", false);
+    Set("_quickIdentified", 0);
+    Set("_quickMirrored", false);
+    Set("_quickFractured", false);
+    Set("_quickSynthesised", false);
+    Set("_quickEnchanted", false);
+    Set("_quickInfluenceMask", 0);
+    Set("_quickSocketGroup", "");
+    Set("_quickMapTierMin", 0);
+    Set("_quickMapTierMax", 0);
+    Set("_quickGemLevelMin", 0);
+    Set("_quickGemLevelMax", 0);
+    Set("_quickAreaLevelMin", 0);
+    Set("_quickAreaLevelMax", 0);
+    Set("_quickDropLevelMin", 0);
+    Set("_quickDropLevelMax", 0);
+    Set("_quickWidthMin", 0);
+    Set("_quickWidthMax", 0);
+    Set("_quickHeightMin", 0);
+    Set("_quickHeightMax", 0);
+    ((System.Collections.IList)Get("_quickMods")!).Clear();
+}
+
+(bool ok, PropertyInfo[] fields, object? box, string text) Parse(string input)
+{
+    object?[] args = [input, null];
+    bool ok = (bool)t.GetMethod("TryParseQuickRule", Instance)!.Invoke(mod, args)!;
+    object? fields = args[1];
+    PropertyInfo[] fi = fields is null
+        ? []
+        : fields.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    return (ok, fi, fields, input);
+}
+
+object? FieldVal((bool ok, PropertyInfo[] fields, object? box, string text) p, string name) =>
+    p.box is null ? null : p.fields.First(f => f.Name == name).GetValue(p.box);
+
+// Class table sanity.
+var classes = (string[])t.GetField("QuickClasses", Static)!.GetValue(null)!;
+Console.WriteLine("classes[19]=" + classes[19]);
+Assert(classes[19] == "Body Armours", "QuickClasses[19] is Body Armours");
+
+// Influence: multi + None, round-trip.
+ResetQuick();
+int bit(int i) => 1 << i;
+Set("_quickInfluenceMask", bit(0) | bit(1));
+string txt = Build();
+Console.WriteLine(txt.Replace("\n", " | "));
+Assert(txt.Contains("    HasInfluence Shaper Elder"), "build multi influence condition");
+(bool ok, PropertyInfo[] fields, object? box, string text) p = Parse(txt);
+Assert(p.ok, "parse multi influence quick rule");
+Assert((int)FieldVal(p, "InfluenceMask")! == (bit(0) | bit(1)), "parsed influence mask matches");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [p.box]);
+Assert(Build() == txt, "round-trip multi influence text");
+Assert((int)Get("_quickInfluenceMask")! == (bit(0) | bit(1)), "ApplyQuickRuleFields sets influence mask");
+
+ResetQuick();
+Set("_quickInfluenceMask", 1 << 6);
+txt = Build();
+Assert(txt.Contains("    HasInfluence None"), "build HasInfluence None");
+p = Parse(txt);
+Assert(p.ok && (int)FieldVal(p, "InfluenceMask")! == (1 << 6), "parse HasInfluence None");
+
+// SocketGroup, MapTier, GemLevel round-trip.
+ResetQuick();
+Set("_quickSocketGroup", "rgb");
+Set("_quickMapTierMin", 15);
+Set("_quickGemLevelMin", 20);
+txt = Build();
+Console.WriteLine(txt.Replace("\n", " | "));
+Assert(txt.Contains("    SocketGroup \"RGB\""), "build SocketGroup RGB normalized");
+Assert(txt.Contains("    MapTier >= 15"), "build MapTier >= 15");
+Assert(txt.Contains("    GemLevel >= 20"), "build GemLevel >= 20");
+p = Parse(txt);
+Assert(p.ok, "parse socket/map/gem quick rule");
+Assert((string)FieldVal(p, "SocketGroup")! == "RGB", "parsed SocketGroup RGB");
+Assert((int)FieldVal(p, "MapTierMin")! == 15, "parsed MapTierMin 15");
+Assert((int)FieldVal(p, "GemLevelMin")! == 20, "parsed GemLevelMin 20");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [p.box]);
+Assert(Build() == txt, "round-trip socket/map/gem text");
+Assert((string)Get("_quickSocketGroup")! == "RGB", "ApplyQuickRuleFields sets SocketGroup");
+
+// State fields: Identified tri-state and toggles, round-trip + preview.
+ResetQuick();
+Set("_quickIdentified", 2);
+Set("_quickCorrupted", true);
+Set("_quickMirrored", true);
+Set("_quickFractured", true);
+Set("_quickSynthesised", true);
+Set("_quickEnchanted", true);
+txt = Build();
+Console.WriteLine(txt.Replace("\n", " | "));
+Assert(txt.Contains("    Corrupted True"), "build Corrupted True");
+Assert(txt.Contains("    Identified False"), "build Identified False");
+Assert(txt.Contains("    Mirrored True"), "build Mirrored True");
+Assert(txt.Contains("    FracturedItem True"), "build FracturedItem True");
+Assert(txt.Contains("    SynthesisedItem True"), "build SynthesisedItem True");
+Assert(txt.Contains("    AnyEnchantment True"), "build AnyEnchantment True");
+p = Parse(txt);
+Assert(p.ok, "parse state quick rule");
+Assert((int)FieldVal(p, "Identified")! == 2, "parsed Identified False");
+Assert((bool)FieldVal(p, "Mirrored")!, "parsed Mirrored");
+Assert((bool)FieldVal(p, "Fractured")!, "parsed Fractured");
+Assert((bool)FieldVal(p, "Synthesised")!, "parsed Synthesised");
+Assert((bool)FieldVal(p, "Enchanted")!, "parsed Enchanted");
+Assert((bool)FieldVal(p, "Corrupted")!, "parsed Corrupted");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [p.box]);
+Assert(Build() == txt, "round-trip state text");
+Assert((int)Get("_quickIdentified")! == 2, "ApplyQuickRuleFields sets Identified");
+Assert((bool)Get("_quickMirrored")! && (bool)Get("_quickFractured")!
+    && (bool)Get("_quickSynthesised")! && (bool)Get("_quickEnchanted")!,
+    "ApplyQuickRuleFields sets state toggles");
+string preview = (string)t.GetMethod("QuickRulePreviewText", Instance)!.Invoke(mod, [""])!;
+Console.WriteLine("preview: " + preview);
+Assert(preview.Contains("Unidentified") && preview.Contains("Mirrored") && preview.Contains("Fractured")
+    && preview.Contains("Synthesised") && preview.Contains("Enchanted"),
+    "preview shows state labels");
+
+ResetQuick();
+Set("_quickIdentified", 1);
+txt = Build();
+Assert(txt.Contains("    Identified True"), "build Identified True");
+Assert(!txt.Contains("Identified False"), "Identified True emits no False line");
+p = Parse(txt);
+Assert(p.ok && (int)FieldVal(p, "Identified")! == 1, "parse Identified True");
+
+// AreaLevel, DropLevel, Width, Height round-trip + preview.
+ResetQuick();
+Set("_quickAreaLevelMin", 13);
+Set("_quickDropLevelMin", 62);
+Set("_quickWidthMin", 2);
+Set("_quickHeightMin", 3);
+txt = Build();
+Console.WriteLine(txt.Replace("\n", " | "));
+Assert(txt.Contains("    AreaLevel >= 13"), "build AreaLevel >= 13");
+Assert(txt.Contains("    DropLevel >= 62"), "build DropLevel >= 62");
+Assert(txt.Contains("    Width >= 2"), "build Width >= 2");
+Assert(txt.Contains("    Height >= 3"), "build Height >= 3");
+p = Parse(txt);
+Assert(p.ok, "parse item-shape quick rule");
+Assert((int)FieldVal(p, "AreaLevelMin")! == 13, "parsed AreaLevelMin 13");
+Assert((int)FieldVal(p, "DropLevelMin")! == 62, "parsed DropLevelMin 62");
+Assert((int)FieldVal(p, "WidthMin")! == 2, "parsed WidthMin 2");
+Assert((int)FieldVal(p, "HeightMin")! == 3, "parsed HeightMin 3");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [p.box]);
+Assert(Build() == txt, "round-trip item-shape text");
+Assert((int)Get("_quickAreaLevelMin")! == 13 && (int)Get("_quickDropLevelMin")! == 62
+    && (int)Get("_quickWidthMin")! == 2 && (int)Get("_quickHeightMin")! == 3,
+    "ApplyQuickRuleFields sets shape fields");
+preview = (string)t.GetMethod("QuickRulePreviewText", Instance)!.Invoke(mod, [""])!;
+Console.WriteLine("preview: " + preview);
+Assert(preview.Contains("AreaLevel >= 13") && preview.Contains("DropLevel >= 62")
+    && preview.Contains("Width >= 2") && preview.Contains("Height >= 3"),
+    "preview shows shape labels");
+ResetQuick();
+txt = Build();
+Assert(!txt.Contains("AreaLevel") && !txt.Contains("DropLevel") && !txt.Contains("Width") && !txt.Contains("Height"),
+    "zero shape fields emit no conditions");
+
+// Ranges and comparison operators (min/max bounds).
+ResetQuick();
+Set("_quickItemLevelMin", 84);
+Set("_quickItemLevelMax", 86);
+Set("_quickQualityMin", 15);
+Set("_quickQualityMax", 25);
+Set("_quickSocketsMin", 2);
+Set("_quickSocketsMax", 6);
+Set("_quickLinksMin", 3);
+Set("_quickLinksMax", 5);
+Set("_quickStackMin", 2);
+Set("_quickStackMax", 20);
+Set("_quickMapTierMin", 14);
+Set("_quickMapTierMax", 16);
+Set("_quickGemLevelMin", 15);
+Set("_quickGemLevelMax", 21);
+Set("_quickAreaLevelMin", 60);
+Set("_quickAreaLevelMax", 70);
+Set("_quickDropLevelMin", 50);
+Set("_quickDropLevelMax", 62);
+Set("_quickWidthMin", 2);
+Set("_quickWidthMax", 2);
+Set("_quickHeightMin", 3);
+Set("_quickHeightMax", 4);
+txt = Build();
+Console.WriteLine(txt.Replace("\n", " | "));
+Assert(txt.Contains("    ItemLevel >= 84\n    ItemLevel <= 86"), "build ItemLevel range");
+Assert(txt.Contains("    Quality >= 15\n    Quality <= 25"), "build Quality range");
+Assert(txt.Contains("    Sockets >= 2\n    Sockets <= 6"), "build Sockets range");
+Assert(txt.Contains("    LinkedSockets >= 3\n    LinkedSockets <= 5"), "build LinkedSockets range");
+Assert(txt.Contains("    StackSize >= 2\n    StackSize <= 20"), "build StackSize range");
+Assert(txt.Contains("    MapTier >= 14\n    MapTier <= 16"), "build MapTier range");
+Assert(txt.Contains("    GemLevel >= 15\n    GemLevel <= 21"), "build GemLevel range");
+Assert(txt.Contains("    AreaLevel >= 60\n    AreaLevel <= 70"), "build AreaLevel range");
+Assert(txt.Contains("    DropLevel >= 50\n    DropLevel <= 62"), "build DropLevel range");
+Assert(txt.Contains("    Width >= 2\n    Width <= 2"), "build Width exact range");
+Assert(txt.Contains("    Height >= 3\n    Height <= 4"), "build Height range");
+p = Parse(txt);
+Assert(p.ok, "parse all ranges quick rule");
+Assert((int)FieldVal(p, "ItemLevelMin")! == 84 && (int)FieldVal(p, "ItemLevelMax")! == 86, "parsed ItemLevel range");
+Assert((int)FieldVal(p, "MapTierMin")! == 14 && (int)FieldVal(p, "MapTierMax")! == 16, "parsed MapTier range");
+Assert((int)FieldVal(p, "WidthMin")! == 2 && (int)FieldVal(p, "WidthMax")! == 2, "parsed Width range");
+Assert((int)FieldVal(p, "HeightMin")! == 3 && (int)FieldVal(p, "HeightMax")! == 4, "parsed Height range");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [p.box]);
+Assert(Build() == txt, "ranges round-trip");
+preview = (string)t.GetMethod("QuickRulePreviewText", Instance)!.Invoke(mod, [""])!;
+Assert(preview.Contains("ItemLevel 84-86") && preview.Contains("Width = 2")
+    && preview.Contains("MapTier 14-16"), "preview formats ranges and equality");
+Assert(t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null) is null,
+    "valid ranges pass QuickRuleInputError");
+
+// Max-only and equality forms parse from text.
+ResetQuick();
+txt = "Hide\n    Class \"Body Armours\"\n    MapTier <= 10\n    ItemLevel = 85\n    Quality <= 20";
+p = Parse(txt);
+Assert(p.ok, "parse max-only and equality quick rule");
+Assert((int)FieldVal(p, "MapTierMin")! == 0 && (int)FieldVal(p, "MapTierMax")! == 10, "parsed MapTier max only");
+Assert((int)FieldVal(p, "ItemLevelMin")! == 85 && (int)FieldVal(p, "ItemLevelMax")! == 85, "parsed ItemLevel equality");
+Assert((int)FieldVal(p, "QualityMin")! == 0 && (int)FieldVal(p, "QualityMax")! == 20, "parsed Quality max only");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [p.box]);
+txt = Build();
+Assert(txt.Contains("    MapTier <= 10") && !txt.Contains("MapTier >="), "max-only builds <= only");
+Assert(txt.Contains("    ItemLevel >= 85\n    ItemLevel <= 85"), "equality builds both bounds");
+Assert(txt.Contains("    Quality <= 20") && !txt.Contains("Quality >="), "Quality max-only builds <=");
+
+// Min > max validation.
+ResetQuick();
+Set("_quickMapTierMin", 16);
+Set("_quickMapTierMax", 14);
+string? rangeError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(rangeError is not null && rangeError.Contains("Map tier"), "QuickRuleInputError rejects inverted range");
+ResetQuick();
+Set("_quickDropLevelMin", 70);
+Set("_quickDropLevelMax", 60);
+rangeError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(rangeError is not null && rangeError.Contains("Drop level"), "QuickRuleInputError rejects Drop level range");
+
+// Multiple classes and base types round-trip.
+ResetQuick();
+Set("_quickClassMask", (1UL << 19) | (1UL << 18));
+txt = Build();
+Console.WriteLine(txt.Replace("\n", " | "));
+Assert(txt.Contains("    Class \"Helmets\" \"Body Armours\""), "build multi-class condition in QuickClasses order");
+p = Parse(txt);
+Assert(p.ok, "parse multi-class quick rule");
+Assert((ulong)FieldVal(p, "ClassMask")! == ((1UL << 19) | (1UL << 18)), "parsed ClassMask");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [p.box]);
+Assert(Build() == txt, "round-trip multi-class text");
+Assert((ulong)Get("_quickClassMask")! == ((1UL << 19) | (1UL << 18)), "ApplyQuickRuleFields sets ClassMask");
+preview = (string)t.GetMethod("QuickRulePreviewText", Instance)!.Invoke(mod, [""])!;
+Assert(preview.Contains("Class \"Helmets\" \"Body Armours\""), "preview shows multi-class condition");
+
+ResetQuick();
+Set("_quickBase", "Astral Plate, Hubris Circlet");
+txt = Build();
+Console.WriteLine(txt.Replace("\n", " | "));
+Assert(txt.Contains("    BaseType \"Astral Plate\" \"Hubris Circlet\""), "build multi-base condition");
+Assert(!txt.Contains("Class "), "base list replaces class condition");
+p = Parse(txt);
+Assert(p.ok, "parse multi-base quick rule");
+Assert((string)FieldVal(p, "Base")! == "Astral Plate, Hubris Circlet", "parsed base list");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [p.box]);
+Assert(Build() == txt, "round-trip multi-base text");
+Assert((string)Get("_quickBase")! == "Astral Plate, Hubris Circlet", "ApplyQuickRuleFields sets base list");
+
+// Multi-class explicit mod condition: union names build and parse back.
+Type emt = t.Assembly.GetType("LocalExile.Mods.ServerFilters.Client.ExplicitModTable")!;
+object emtInstance = emt.GetProperty("Instance", Static)!.GetValue(null)!;
+ulong twoBodies = (1UL << 19) | (1UL << 18);
+string lifeCond = (string)emt.GetMethod("BuildCondition", [typeof(ulong), typeof(int), typeof(int)])!
+    .Invoke(emtInstance, [twoBodies, 0, 1])!;
+Assert(lifeCond.StartsWith("HasExplicitMod \""), "multi-class explicit mod condition built");
+Console.WriteLine("lifeCond=" + lifeCond);
+string ruleWithMod = "Hide\n    Class \"Helmets\" \"Body Armours\"\n    " + lifeCond;
+p = Parse(ruleWithMod);
+Assert(p.ok, "parse multi-class explicit mod quick rule");
+object? modsArr = FieldVal(p, "Mods");
+Assert(modsArr is not null && ((Array)modsArr!).Length == 1, "parsed one explicit mod condition");
+
+// Parser rejects invalid influence and empty color group.
+ResetQuick();
+Assert(!Parse("Hide\n    Class \"Body Armours\"\n    HasInfluence Foo").ok, "parse rejects unknown influence");
+Assert(!Parse("Hide\n    Class \"Body Armours\"\n    SocketGroup \"\"").ok, "parse rejects empty socket group");
+Assert(!Parse("Hide\n    Class \"Body Armours\"\n    SocketGroup \"XYZ\"").ok, "parse rejects invalid colors");
+Assert(!Parse("Hide\n    Class \"Body Armours\"\n    Split True").ok, "parse leaves unsupported Split condition raw");
+
+// Normalization only keeps allowed socket colors and caps length.
+MethodInfo norm = t.GetMethod("NormalizeSocketGroup", Static)!;
+Console.WriteLine("norm(RGBWA12gxyz)=" + norm.Invoke(null, ["RGBWA12gxyz"]));
+Assert((string)norm.Invoke(null, ["rgbw"])! == "RGBW", "NormalizeSocketGroup uppercase RGBW");
+Assert(((string)norm.Invoke(null, ["RRGGBBWW"])!).Length == 6, "NormalizeSocketGroup caps 6 colors");
+Assert((string)norm.Invoke(null, ["xyz123"])! == "", "NormalizeSocketGroup drops invalid chars");
+
+// Rule list tools: duplicate + enable/disable all + persistence.
+var custom = new FilterCustomization();
+custom.Rules.Add(new UserFilterRule { Text = "Hide\n    BaseType \"A\"", Enabled = true });
+custom.Rules.Add(new UserFilterRule { Text = "Show\n    BaseType \"B\"", Enabled = false });
+custom.Rules.Add(new UserFilterRule { Text = "Hide\n    BaseType \"C\"", Enabled = true });
+MethodInfo dupAt = t.GetMethod("DuplicateRuleAt", Static)!;
+int dupIndex = (int)dupAt.Invoke(null, [custom, 1])!;
+Assert(dupIndex == 2 && custom.Rules.Count == 4, "DuplicateRuleAt inserts copy right after source");
+Assert(custom.Rules[2].Text == "Show\n    BaseType \"B\"" && !custom.Rules[2].Enabled,
+    "duplicate copies rule text and enabled flag");
+Assert(!ReferenceEquals(custom.Rules[1], custom.Rules[2]), "duplicate is a separate rule instance");
+Assert((int)dupAt.Invoke(null, [custom, -1])! == -1 && (int)dupAt.Invoke(null, [custom, 99])! == -1
+    && custom.Rules.Count == 4, "DuplicateRuleAt ignores out-of-range index");
+custom.Rules[2].Text = "changed";
+Assert(custom.Rules[1].Text.StartsWith("Show"), "editing duplicate leaves original unchanged");
+MethodInfo setAll = t.GetMethod("SetAllRulesEnabledIn", Static)!;
+Assert((bool)setAll.Invoke(null, [custom, false])!, "SetAllRulesEnabledIn reports mixed rules changed");
+Assert(custom.Rules.All(r => !r.Enabled), "all rules disabled");
+Assert(!(bool)setAll.Invoke(null, [custom, false])!, "repeated disable reports no change");
+Assert((bool)setAll.Invoke(null, [custom, true])!, "enable all reports disabled rules changed");
+Assert(custom.Rules.All(r => r.Enabled), "all rules enabled");
+custom.Rules[2].Enabled = false;
+string rulesDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-rules-test");
+if (Directory.Exists(rulesDir)) Directory.Delete(rulesDir, true);
+var store = new CustomizationStore(rulesDir);
+store.Items["sample"] = custom;
+store.Save();
+var reloaded = new CustomizationStore(rulesDir);
+reloaded.Load();
+Assert(reloaded.Items.TryGetValue("sample", out FilterCustomization? left)
+    && left!.Rules.Count == 4 && left.Rules[2].Text == "changed" && !left.Rules[2].Enabled
+    && left.Rules[1].Enabled, "duplicated/disabled rules persist through customizations.json");
+
+// Quick rule templates: every preset builds expected text and round-trips through the parser.
+string[] tplLabels = (string[])t.GetField("QuickTemplateLabels", Static)!.GetValue(null)!;
+Assert(tplLabels.Length == 9, "nine quick rule templates registered");
+MethodInfo applyTpl = t.GetMethod("ApplyQuickTemplate", Instance)!;
+string[] tplExpected =
+[
+    "Show\n    Class \"Body Armours\"\n    LinkedSockets >= 6",
+    "Show\n    Class \"Body Armours\"\n    SocketGroup \"RGB\"",
+    "Show\n    Class \"Body Armours\"\n    HasExplicitMod ",
+    "Show\n    Class \"Body Armours\"\n    Rarity Rare\n    ItemLevel >= 84",
+    "Show\n    Class \"Body Armours\"\n    HasInfluence Shaper Elder Crusader Redeemer Hunter Warlord",
+    "Show\n    Class \"Maps\"\n    MapTier >= 14",
+    "Show\n    Class \"Amulets\" \"Rings\"\n    Rarity Rare\n    Identified False",
+    "Show\n    Class \"Helmets\"\n    AnyEnchantment True",
+    "Hide\n    Class \"Body Armours\"\n    Rarity Normal",
+];
+for (int ti = 0; ti < tplExpected.Length; ti++)
+{
+    ResetQuick();
+    applyTpl.Invoke(mod, [ti]);
+    string tplText = Build();
+    Assert(tplText.StartsWith(tplExpected[ti]), $"template {ti} text ({tplLabels[ti]})");
+    (bool ok, PropertyInfo[] fields, object? box, string text) tp = Parse(tplText);
+    Assert(tp.ok, $"template {ti} parses as quick rule");
+    ResetQuick();
+    t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [tp.box]);
+    Assert(Build() == tplText, $"template {ti} round-trips");
+}
+// Applying a second template fully resets the first one's fields.
+applyTpl.Invoke(mod, [0]);
+applyTpl.Invoke(mod, [5]);
+string second = Build();
+Assert(!second.Contains("LinkedSockets") && second.Contains("MapTier >= 14"),
+    "applying a template resets previous quick builder state");
+
+// Hover rule splitting (Test on hovered item helper).
+MethodInfo splitTest = t.GetMethod("TrySplitRuleForTest", Static)!;
+string splitRule = "Show # action comment\n    Class \"Body Armours\"\n    SetFontSize 36\n"
+    + "    LinkedSockets >= 6 # inline\n    HasExplicitMod \"A # B\"\n";
+object?[] splitArgs = [splitRule, null];
+bool splitOk = (bool)splitTest.Invoke(null, splitArgs)!;
+var splitList = (List<string>)splitArgs[1]!;
+Assert(splitOk && splitList.Count == 3, "TrySplitRuleForTest keeps 3 conditions and ignores action/style/comments");
+Assert(splitList[0] == "Class \"Body Armours\"", "split keeps Class condition");
+Assert(splitList[1] == "LinkedSockets >= 6", "split trims inline comment");
+Assert(splitList[2] == "HasExplicitMod \"A # B\"", "split keeps # inside quotes");
+object?[] badSplit = ["Class \"Body Armours\"\n    ItemLevel >= 80", null];
+Assert(!(bool)splitTest.Invoke(null, badSplit)! && ((List<string>)badSplit[1]!).Count == 0,
+    "TrySplitRuleForTest rejects text without action");
+object?[] multiSplit = ["Show\n    Class \"Body Armours\"\nHide\n    Rarity Normal", null];
+Assert(!(bool)splitTest.Invoke(null, multiSplit)! && ((List<string>)multiSplit[1]!).Count == 0,
+    "TrySplitRuleForTest rejects multiple rule blocks");
+
+// Base picker table.
+Type ebt = t.Assembly.GetType("LocalExile.Mods.ServerFilters.Client.ExplicitBaseTable")!;
+object ebtInst = ebt.GetProperty("Instance", Static)!.GetValue(null)!;
+MethodInfo baseSearch = ebt.GetMethod("Search")!;
+MethodInfo baseMaskFor = ebt.GetMethod("ClassMaskFor")!;
+ulong bodyMask = 1UL << 19;
+(string[], int) SearchBases(ulong mask, string query, int max)
+{
+    object?[] a = [mask, query, max, 0];
+    var arr = (string[])baseSearch.Invoke(ebtInst, a)!;
+    return (arr, (int)a[3]!);
+}
+var (astralBases, astralTotal) = SearchBases(bodyMask, "astral", 50);
+Assert(astralTotal == 2 && astralBases.Contains("Astral Plate") && astralBases.Contains("Astral Leather"),
+    "base picker finds body bases matching astral");
+var (helmAstral, helmAstralTotal) = SearchBases(1UL << 18, "astral", 50);
+Assert(helmAstralTotal == 0 && helmAstral.Length == 0, "base picker scopes to selected class");
+var (multiBases, multiTotal) = SearchBases(bodyMask, "astral plate", 50);
+Assert(multiTotal == 1 && multiBases[0] == "Astral Plate", "base picker matches multi-word query");
+var (bareBases, bareTotal) = SearchBases(bodyMask, "", 5);
+Assert(bareBases.Length == 5 && bareTotal > 5, "base picker caps results and reports total");
+Assert((ulong)baseMaskFor.Invoke(ebtInst, ["Astral Plate"])! == bodyMask, "base ClassMaskFor Astral Plate");
+Assert((ulong)baseMaskFor.Invoke(ebtInst, ["Ghastly Eye Jewel"])! == (1UL << 26),
+    "base ClassMaskFor Ghastly Eye Jewel");
+
+// Picker QoL: multi-word/alias search for classes and mod groups.
+MethodInfo matchesClass = t.GetMethod("MatchesClass", Static)!;
+bool MC(int idx, string q) => (bool)matchesClass.Invoke(null, [idx, q])!;
+MethodInfo ruleMatches = t.GetMethod("RuleMatchesSearch", Static)!;
+bool RuleSearch(UserFilterRule rule, string q) => (bool)ruleMatches.Invoke(null, [rule, q])!;
+Assert(MC(19, "body armour"), "class search multi-word body armour");
+Assert(MC(19, "body armor"), "class search armor/armour alias");
+Assert(MC(1, "1h sword"), "class search 1h alias");
+Assert(!MC(1, "two hand"), "class search rejects wrong tokens");
+Assert(MC(18, "helmet"), "class search singular helmet");
+Type emtT = t.Assembly.GetType("LocalExile.Mods.ServerFilters.Client.ExplicitModTable")!;
+MethodInfo matchesGroup = emtT.GetMethod("MatchesGroup", Static)!;
+bool MG(int g, string q) => (bool)matchesGroup.Invoke(null, [g, q])!;
+Assert(MG(0, "hp") && MG(2, "es"), "group search hp/es aliases");
+Assert(MG(1, "life recovery") && !MG(0, "life recovery"), "group search multi-word AND");
+Assert(MG(10, "res") && MG(45, "elemental resistance any"), "group search res/word tokens");
+
+// Rule search and sort helpers.
+var searchRule = new UserFilterRule { Text = "Hide\n    Rarity Normal" };
+Assert(RuleSearch(searchRule, ""), "empty rule search matches");
+Assert(RuleSearch(searchRule, "rarity normal"), "rule search is case-insensitive substring");
+Assert(!RuleSearch(searchRule, "chaos"), "rule search rejects non-matching query");
+var sortable = new FilterCustomization();
+sortable.Rules.Add(new UserFilterRule { Text = "Zeta", Enabled = false });
+sortable.Rules.Add(new UserFilterRule { Text = "alpha", Enabled = true });
+sortable.Rules.Add(new UserFilterRule { Text = "Beta", Enabled = true });
+MethodInfo sortInPlace = t.GetMethod("SortRulesInPlace", Static)!;
+sortInPlace.Invoke(null, [sortable]);
+Assert(sortable.Rules.Select(r => r.Text).SequenceEqual(["alpha", "Beta", "Zeta"]),
+    "SortRulesInPlace sorts case-insensitively by rule text");
+Assert(!sortable.Rules[2].Enabled && sortable.Rules[0].Enabled, "sort keeps enabled states");
+
+// Export/import customizations JSON.
+string exportDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-export-test");
+if (Directory.Exists(exportDir)) Directory.Delete(exportDir, true);
+var storeA = new CustomizationStore(exportDir);
+storeA.GetOrCreate("alpha").Rules.Add(new UserFilterRule { Text = "Hide\n    Rarity Normal", Enabled = true });
+storeA.GetOrCreate("alpha").Rules.Add(new UserFilterRule { Text = "Show\n    Rarity Rare", Enabled = false });
+storeA.GetOrCreate("beta").Rules.Add(new UserFilterRule { Text = "Show\n    Rarity Unique", Enabled = true });
+string exportPath = Path.Combine(exportDir, "customizations.export.json");
+storeA.ExportTo(exportPath);
+Assert(File.Exists(exportPath), "ExportTo writes customizations.export.json");
+string importDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-import-test");
+if (Directory.Exists(importDir)) Directory.Delete(importDir, true);
+var storeB = new CustomizationStore(importDir);
+storeB.GetOrCreate("gamma").Rules.Add(new UserFilterRule { Text = "Hide\n    Rarity Magic", Enabled = true });
+int importedRules = storeB.ImportFrom(exportPath);
+Assert(importedRules == 3, "ImportFrom returns count of imported rules");
+Assert(storeB.Get("alpha")!.Rules.Count == 2 && !storeB.Get("alpha")!.Rules[1].Enabled,
+    "ImportFrom restores rules and enabled state");
+Assert(storeB.Get("beta")!.Rules.Count == 1, "ImportFrom imports other filters");
+Assert(storeB.Get("gamma")!.Rules.Count == 1, "ImportFrom keeps unrelated local filters");
+storeB.Save();
+var storeBR = new CustomizationStore(importDir);
+storeBR.Load();
+Assert(storeBR.Get("alpha")!.Rules.Count == 2 && storeBR.Get("beta")!.Rules.Count == 1,
+    "Imported rules persist after Save/Load");
+string badJsonPath = Path.Combine(exportDir, "bad.json");
+File.WriteAllText(badJsonPath, "{bad json");
+bool badImportThrew = false;
+try { storeB.ImportFrom(badJsonPath); }
+catch (System.Text.Json.JsonException) { badImportThrew = true; }
+Assert(badImportThrew && storeB.Get("alpha")!.Rules.Count == 2, "ImportFrom rejects bad JSON without changes");
+
+// Raw rule draft validation.
+MethodInfo rawWarn = t.GetMethod("RawRuleDraftWarning", Static)!;
+string? RawWarn(string text, out int count)
+{
+    object?[] a = [text, 0];
+    string? warn = (string?)rawWarn.Invoke(null, a);
+    count = (int)a[1]!;
+    return warn;
+}
+Assert(RawWarn("", out int rawCount) == "Rule is empty.", "raw validation rejects empty rule");
+Assert(RawWarn("Show\n    Class \"Body Armours\"", out rawCount) is null && rawCount == 1,
+    "raw validation accepts single condition rule");
+Assert(RawWarn("Show # \" quoted comment\n    Class \"Body Armours\" # \" x\n    Rarity Rare",
+    out rawCount) is null && rawCount == 2, "raw validation ignores quotes in comments");
+Assert(RawWarn("Show\n    Class \"Body Armours", out rawCount)?.Contains("quote") == true,
+    "raw validation flags unbalanced quote");
+Assert(RawWarn("Show\n    Class \"Body Armours\"\nHide\n    Rarity Normal", out rawCount)?
+    .Contains("multi-block") == true, "raw validation warns on multiple blocks");
+
+// Rule undo/redo history.
+string histDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-history-test");
+if (Directory.Exists(histDir)) Directory.Delete(histDir, true);
+var histStore = new CustomizationStore(histDir);
+Set("_customizations", histStore);
+var hist = histStore.GetOrCreate("hist");
+hist.Rules.Add(new UserFilterRule { Text = "A", Enabled = true });
+hist.Rules.Add(new UserFilterRule { Text = "B", Enabled = false });
+hist.Rules.Add(new UserFilterRule { Text = "C", Enabled = true });
+void InvokeInst(string name, params object?[] args) =>
+    t.GetMethod(name, Instance)!.Invoke(mod, args);
+bool CanUndo(string id) => (bool)t.GetMethod("CanUndoRules", Instance)!.Invoke(mod, [id])!;
+bool CanRedo(string id) => (bool)t.GetMethod("CanRedoRules", Instance)!.Invoke(mod, [id])!;
+InvokeInst("DuplicateRule", hist, "hist", 0);
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "A", "B", "C"]), "DuplicateRule pushes undo and duplicates");
+Assert(CanUndo("hist") && !CanRedo("hist"), "duplicate enables undo only");
+InvokeInst("UndoRules", "hist");
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "B", "C"]) && !hist.Rules[1].Enabled,
+    "UndoRules restores duplicate");
+Assert(!CanUndo("hist") && CanRedo("hist"), "undo moves state to redo");
+InvokeInst("RedoRules", "hist");
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "A", "B", "C"]), "RedoRules re-applies duplicate");
+InvokeInst("MoveRule", hist, "hist", 1, 1);
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "B", "A", "C"]), "MoveRule changes order");
+InvokeInst("UndoRules", "hist");
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "A", "B", "C"]), "UndoRules restores move");
+InvokeInst("SetAllRulesEnabled", hist, "hist", true);
+Assert(hist.Rules.All(r => r.Enabled), "SetAllRulesEnabled enables all");
+Assert(!CanRedo("hist"), "new mutation clears redo stack");
+InvokeInst("UndoRules", "hist");
+Assert(!hist.Rules[2].Enabled && hist.Rules[0].Enabled && hist.Rules[1].Enabled,
+    "undo enable-all restores mixed enabled flags");
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "A", "B", "C"]), "undo enable-all restores order");
+InvokeInst("AddRule", hist, "hist", hist.Rules.Count, new UserFilterRule { Text = "D", Enabled = true });
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "A", "B", "C", "D"]), "AddRule adds rule");
+InvokeInst("UndoRules", "hist");
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "A", "B", "C"]), "UndoRules removes added rule");
+InvokeInst("RedoRules", "hist");
+Assert(hist.Rules.Select(r => r.Text).SequenceEqual(["A", "A", "B", "C", "D"]), "RedoRules re-adds rule");
+var sortCustom = histStore.GetOrCreate("sort");
+sortCustom.Rules.Add(new UserFilterRule { Text = "Zeta", Enabled = false });
+sortCustom.Rules.Add(new UserFilterRule { Text = "alpha", Enabled = true });
+sortCustom.Rules.Add(new UserFilterRule { Text = "Beta", Enabled = true });
+InvokeInst("SortRules", sortCustom, "sort");
+Assert(sortCustom.Rules.Select(r => r.Text).SequenceEqual(["alpha", "Beta", "Zeta"]), "SortRules sorts");
+InvokeInst("UndoRules", "sort");
+Assert(sortCustom.Rules.Select(r => r.Text).SequenceEqual(["Zeta", "alpha", "Beta"])
+    && !sortCustom.Rules[0].Enabled, "UndoRules restores unsorted order and flags");
+var resetCustom = histStore.GetOrCreate("reset");
+resetCustom.Rules.Add(new UserFilterRule { Text = "Keep", Enabled = true });
+t.GetMethod("PushRuleUndo", Instance)!.Invoke(mod, ["reset", resetCustom]);
+histStore.Items.Remove("reset");
+InvokeInst("UndoRules", "reset");
+Assert(histStore.Get("reset") is { Rules: [{ Text: "Keep", Enabled: true }] },
+    "UndoRules restores a reset/removed filter");
+// History depth cap: 55 mutations, only last 50 undoable.
+var capCustom = histStore.GetOrCreate("cap");
+for (int i = 0; i < 55; i++)
+    InvokeInst("AddRule", capCustom, "cap", capCustom.Rules.Count,
+        new UserFilterRule { Text = "R" + i, Enabled = true });
+int undoCount = 0;
+while (true)
+{
+    int before = capCustom.Rules.Count;
+    InvokeInst("UndoRules", "cap");
+    if (capCustom.Rules.Count == before) break;
+    undoCount++;
+}
+Assert(undoCount == 50 && capCustom.Rules.Count == 5, "rule history is capped at 50 states");
+string? histSaved = File.Exists(Path.Combine(histDir, "customizations.json")) ? "ok" : null;
+Assert(histSaved is not null, "history mutations persist customizations.json");
+
+// Raw rule snippets.
+var snippets = ((string Label, string Text)[])t.GetField("RawRuleSnippets", Static)!.GetValue(null)!;
+Assert(snippets.Length == 6, "six raw rule snippets registered");
+Assert(snippets.Select(x => x.Label).Distinct().Count() == snippets.Length, "raw snippet labels unique");
+foreach (var snippet in snippets)
+{
+    Assert(RawWarn(snippet.Text, out int snippetConditions) is null && snippetConditions > 0,
+        $"raw snippet valid ({snippet.Label})");
+}
+MethodInfo applySnippet = t.GetMethod("ApplyRawSnippet", Instance)!;
+Set("_ruleDraft", "");
+Set("_ruleDraftNeedsSync", false);
+Set("_rawRuleOpen", false);
+applySnippet.Invoke(mod, [2]);
+Assert((string)Get("_ruleDraft")! == snippets[2].Text && (bool)Get("_ruleDraftNeedsSync")!
+    && (bool)Get("_rawRuleOpen")!, "ApplyRawSnippet loads snippet and opens raw section");
+applySnippet.Invoke(mod, [99]);
+Assert((string)Get("_ruleDraft")! == snippets[2].Text, "ApplyRawSnippet ignores invalid index");
+
+// Hover evaluation logic with a fake filter service (per-condition + all-rules helper).
+var fakeFilter = new FakeFilterService();
+MethodInfo evalRule = t.GetMethod("EvaluateRuleTextForEntity", Static)!;
+object?[] evalArgs = [fakeFilter, (uint)7u,
+    "Show\n    PASS condition\n    SetFontSize 36\n    FAILME condition", null, false];
+bool evalSupported = (bool)evalRule.Invoke(null, evalArgs)!;
+var evalResults = (System.Collections.IList)evalArgs[3]!;
+bool evalOverall = (bool)evalArgs[4]!;
+Assert(evalSupported && !evalOverall && evalResults.Count == 2,
+    "EvaluateRuleTextForEntity evaluates conditions and overall");
+var firstCond = evalResults[0]!;
+var secondCond = evalResults[1]!;
+Assert((bool)firstCond.GetType().GetProperty("Pass")!.GetValue(firstCond)!, "first hover condition passes");
+Assert(!(bool)secondCond.GetType().GetProperty("Pass")!.GetValue(secondCond)!, "second hover condition fails");
+MethodInfo tryRuleMatches = t.GetMethod("TryRuleMatchesEntity", Static)!;
+object?[] rmArgs = [fakeFilter, (uint)7u, "Show\n    PASS condition", false];
+bool rmSupported = (bool)tryRuleMatches.Invoke(null, rmArgs)!;
+Assert(rmSupported && (bool)rmArgs[3]!, "TryRuleMatchesEntity returns true for matching rule");
+object?[] rmFail = [fakeFilter, (uint)7u, "Show\n    FAILME condition", true];
+rmSupported = (bool)tryRuleMatches.Invoke(null, rmFail)!;
+Assert(rmSupported && !(bool)rmFail[3]!, "TryRuleMatchesEntity returns false for failing rule");
+object?[] rmMulti = [fakeFilter, (uint)7u, "Show\n    PASS\nHide\n    PASS", true];
+rmSupported = (bool)tryRuleMatches.Invoke(null, rmMulti)!;
+Assert(!rmSupported && !(bool)rmMulti[3]!, "TryRuleMatchesEntity marks multi-block rule unsupported");
+
+Console.WriteLine("ALL QUICK RULE TESTS PASSED");
+
+
+
+
+
+
+
+
+sealed class FakeFilterService : IItemFilterService
+{
+    public ItemFilterState GetState() => ItemFilterState.Empty;
+    public bool Reload() => false;
+    public bool IsWorldItemVisible(uint entityId) => false;
+    public ItemFilterResult GetWorldItemResult(uint entityId) => ItemFilterResult.Unevaluated;
+    public IReadOnlyList<WorldEntitySnapshot> GetVisibleGroundItems(float? maxDistance = null) => [];
+    public ItemFilterResult EvaluateItem(uint entityId) => ItemFilterResult.Unevaluated;
+    public event Action<ItemFilterReloadedEventArgs>? FilterReloaded { add { } remove { } }
+    public ItemFilterResult ParseAndEvaluate(string filterText, uint entityId, out string? customSound)
+    {
+        customSound = null;
+        bool visible = !filterText.Contains("FAILME", StringComparison.Ordinal);
+        return new ItemFilterResult(true, visible, 0, 0, 0, 0, -1, -1, -1, -1, -1, false);
+    }
+}

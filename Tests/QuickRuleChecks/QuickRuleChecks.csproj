@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <ClientSdkDll Condition="'$(ClientSdkDll)' == ''">$(MSBuildThisFileDirectory)..\..\..\WinClient\Client\nativemods-host\LocalExile.Client.Sdk.dll</ClientSdkDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\ServerFiltersContract.cs" Link="ServerFiltersContract.cs" />
+    <Compile Include="..\..\Client\*.cs" />
+    <Reference Include="LocalExile.Client.Sdk">
+      <HintPath>$(ClientSdkDll)</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <EmbeddedResource Include="..\..\Client\Defaults\*.tsv"
+                      LogicalName="ServerFiltersClientDefaults.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

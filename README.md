@@ -50,7 +50,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   `customizations.export.json` in the mod data folder (import merges by filter id). While the panel is open
   it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
   overall MATCH or no match plus
-  PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`). The
+  PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`), and counts enabled rules matching
+  the hovered item (`N/M`). The
   Style tab controls `SetFontSize`, `SetTextColor`, `SetBorderColor`, `SetBackgroundColor`,
   `MinimapIcon` (size/color/shape), `PlayEffect` (color and Temp) and `PlayAlertSound`
   (id/volume) for Show rules. The explicit mod selector supports
@@ -120,6 +121,8 @@ python tools/gen_explicit_mods.py --client-db ../WinClient/data/client.db \
 python tools/gen_explicit_bases.py --client-db ../WinClient/data/client.db \
   --out Client/Defaults/explicit_bases.tsv
 python tools/check_defaults.py
+dotnet run --project Tests/QuickRuleChecks/QuickRuleChecks.csproj -c Release \
+  -p:ClientSdkDll=path/to/LocalExile.Client.Sdk.dll
 ```
 
 The release ZIP has `mod.json`, `serverfilters.dll` and `serverfilters.Client.dll` at its root, as required by

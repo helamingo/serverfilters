@@ -288,6 +288,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     bool _hoverTestOverall;
     bool _hoverTestSupported;
     readonly List<HoverConditionResult> _hoverTestConditions = [];
+    string _hoverAllRulesKey = "";
+    int _hoverAllRulesEnabled;
+    int _hoverAllRulesMatched;
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -2857,6 +2860,15 @@ public sealed class ServerFiltersClientMod : IClientMod
         return true;
     }
 
+    internal static bool TryRuleMatchesEntity(IItemFilterService filter, uint entityId, string ruleText,
+        out bool matches)
+    {
+        matches = false;
+        if (!EvaluateRuleTextForEntity(filter, entityId, ruleText, out _, out bool overall)) return false;
+        matches = overall;
+        return true;
+    }
+
     void UpdateHoveredItemTest(IClientContext ctx)
     {
         try
@@ -2909,6 +2921,36 @@ public sealed class ServerFiltersClientMod : IClientMod
             string prefix = !condition.Evaluated ? "  ERR  " : (condition.Pass ? "  PASS " : "  FAIL ");
             ui.TextColored(!condition.Evaluated || !condition.Pass ? PoeWarn : PoeOk,
                 prefix + TruncateDisplay(condition.Text, 100));
+        }
+        if (_customizingFilterId is { } filterId && _customizations?.Get(filterId) is { } custom
+            && custom.Rules.Count > 0)
+        {
+            var keyBuilder = new StringBuilder(64 + custom.Rules.Count * 32);
+            keyBuilder.Append(_hoverTestEntityId).Append('\n');
+            foreach (UserFilterRule rule in custom.Rules)
+            {
+                keyBuilder.Append(rule.Enabled ? '1' : '0').Append(rule.Text).Append('\u001f');
+            }
+            string allKey = keyBuilder.ToString();
+            if (!string.Equals(allKey, _hoverAllRulesKey, StringComparison.Ordinal))
+            {
+                _hoverAllRulesKey = allKey;
+                int enabled = 0;
+                int matched = 0;
+                foreach (UserFilterRule rule in custom.Rules)
+                {
+                    if (!rule.Enabled) continue;
+                    enabled++;
+                    if (TryRuleMatchesEntity(ctx.Game.ItemFilter, _hoverTestEntityId, rule.Text, out bool match)
+                        && match)
+                        matched++;
+                }
+                _hoverAllRulesEnabled = enabled;
+                _hoverAllRulesMatched = matched;
+            }
+            if (_hoverAllRulesEnabled > 0)
+                ui.TextColored(PoeMuted, $"Enabled rules matching hovered item: "
+                    + $"{_hoverAllRulesMatched}/{_hoverAllRulesEnabled}");
         }
     }
 
