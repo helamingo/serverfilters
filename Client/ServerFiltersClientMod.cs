@@ -215,7 +215,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     CustomizationStore? _customizations;
     RuleProfileStore? _profiles;
     PickerPrefsStore? _pickerPrefs;
+    QuickTemplateStore? _quickTemplates;
     string _profileName = "";
+    string _quickTemplateName = "";
     readonly Dictionary<string, List<List<UserFilterRule>>> _undoHistory =
         new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, List<List<UserFilterRule>>> _redoHistory =
@@ -367,6 +369,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             or InvalidOperationException or NotSupportedException)
         {
             context.Logger.Warn($"reading picker preferences failed: {e.Message}");
+        }
+        _quickTemplates = new QuickTemplateStore(_dataDirectory);
+        try { _quickTemplates.Load(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
+            or InvalidOperationException or NotSupportedException)
+        {
+            context.Logger.Warn($"reading quick templates failed: {e.Message}");
         }
 
         try
@@ -3004,6 +3013,62 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
     }
 
+    void SaveQuickTemplate(string name)
+    {
+        if (_quickTemplates is null) return;
+        string trimmed = name.Trim();
+        if (trimmed.Length == 0)
+        {
+            Toast("Template name is empty.", ToastSeverity.Warning);
+            return;
+        }
+        string? inputError = QuickRuleInputError();
+        if (inputError is not null)
+        {
+            Toast(inputError, ToastSeverity.Warning);
+            return;
+        }
+        string text = BuildQuickRuleText(CurrentQuickRarityCondition());
+        try
+        {
+            _quickTemplates.Save(trimmed, text);
+            _quickTemplateName = "";
+            Toast($"Saved template '{trimmed}'.", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Toast($"Template save failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
+    void ApplyQuickTemplateText(string text)
+    {
+        if (!TryParseQuickRule(text, out QuickRuleFields fields))
+        {
+            Toast("Saved template is not a quick rule.", ToastSeverity.Warning);
+            return;
+        }
+        ApplyQuickRuleFields(fields);
+        _quickTab = fields.Mods is { Length: > 0 } ? 1
+            : (fields.Style.HasAny ? 5
+            : (fields.Corrupted || fields.Identified != 0 || fields.Mirrored
+                || fields.Fractured || fields.Synthesised || fields.Enchanted ? 4 : 0));
+    }
+
+    void DeleteQuickTemplate(string name)
+    {
+        if (_quickTemplates is null) return;
+        try
+        {
+            if (_quickTemplates.Delete(name))
+                Toast($"Deleted template '{name}'.", ToastSeverity.Info);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Toast($"Template delete failed: {e.Message}", ToastSeverity.Warning);
+        }
+    }
+
     void ApplyRawSnippet(int index)
     {
         if (index < 0 || index >= RawRuleSnippets.Length) return;
@@ -4475,6 +4540,43 @@ public sealed class ServerFiltersClientMod : IClientMod
             {
                 ApplyQuickTemplate(i);
                 ui.CloseCurrentPopup();
+            }
+        }
+        if (_quickTemplates is not null)
+        {
+            ui.Separator();
+            ui.TextColored(PoeGold, "MY TEMPLATES");
+            ui.SetNextItemWidth(170f * s);
+            ui.InputText("##quick_template_name", ref _quickTemplateName,
+                "template name", QuickTemplateStore.MaxNameLength);
+            ui.SameLine(0f, 6f * s);
+            if (PoeSmallButton(ui, "Save current", key + "tpl_save"))
+                SaveQuickTemplate(_quickTemplateName);
+            if (_quickTemplates.Names.Count == 0)
+            {
+                ui.TextDisabled("Save the current quick builder fields to reuse them.");
+            }
+            else
+            {
+                int templateIndex = 0;
+                foreach (string templateName in _quickTemplates.Names)
+                {
+                    ui.PushId(templateIndex++);
+                    if (ui.Selectable(TruncateDisplay(templateName, 32)))
+                    {
+                        if (_quickTemplates.Get(templateName) is { } templateText)
+                            ApplyQuickTemplateText(templateText);
+                        ui.CloseCurrentPopup();
+                    }
+                    ui.SameLine(0f, 6f * s);
+                    if (PoeSmallButton(ui, "Delete", key + "tpl_del", PoeButtonKind.Danger))
+                    {
+                        DeleteQuickTemplate(templateName);
+                        ui.PopId();
+                        break;
+                    }
+                    ui.PopId();
+                }
             }
         }
         ui.EndPopup();

@@ -12,7 +12,8 @@ previews, colored raw syntax preview, richer picker tooltips, quick-builder sock
 Back, Clear), base picker class-label search tokens, hardened default-table invariants and CI check,
 expanded template/snippet library (T1 life + two resists, T16+ maps, 20/20 gems, currency, jewels; influenced
 rares, fractured items, enchanted helmets, ilvl 86+ rares), base picker typo tolerance and aliases, rule-row
-Test inspector with per-condition PASS/FAIL breakdown.
+Test inspector with per-condition PASS/FAIL breakdown, user-defined quick templates
+(`quick_templates.json`), CI Quick Rule harness job and dynamic explicit mod catalog end-to-end tests.
 
 1. **Quick Rule sockets and counts** — exact/unlinked socket color layouts, white-only, abyss/delve sockets;
    `HasExplicitMod >= N` ("at least N explicit mods" — needs engine support or combination expansion).
@@ -87,8 +88,9 @@ Limits to keep in mind:
   Damerau-Levenshtein matching.
 - Built-in rule templates/presets done: Templates menu in the Quick Rule builder fills 6-link / RGB / T1 life /
   T1 life + two resists / ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets,
-  enchanted helmets, hide normal body armour, 20/20 gems, currency and rare ilvl 84+ jewels. Still open:
-  "2+ good explicits" (engine support), league-start leveling filters.
+  enchanted helmets, hide normal body armour, 20/20 gems, currency and rare ilvl 84+ jewels. User-defined
+  templates in the same menu save the current builder fields into `quick_templates.json` (Load/Delete, case-
+  insensitive names). Still open: "2+ good explicits" (engine support), league-start leveling filters.
 
 ## Rule management and UI
 
@@ -133,8 +135,9 @@ Limits to keep in mind:
 - Quick Rule round-trip/invariant tests moved into the repository: `Tests/QuickRuleChecks` covers
   `BuildQuickRuleText` -> `TryParseQuickRule`, templates, ranges/operators, hover evaluation with a fake
   filter service, history/undo, export/import, snippets, picker search, class-label base tokens and socket
-  color helpers. Still open: CI job for the dotnet harness (needs pinned SDK build) + dynamic
-  `Custom / Other` end-to-end coverage in that suite.
+  color helpers, user quick-template store/apply, and a fake-datatable dynamic catalog test covering appended
+  rows, tiers, minion subgroups, duplicate-name skipping and `Custom / Other`. `.github/workflows/checks.yml`
+  runs the harness against the pinned Client SDK on push/PR. Still open: stable live item fixtures.
 - Live/robot checks for critical UI paths and filter evaluation on crafted item fixtures; keep the temporary
   `/sfdrop` / verifier harness out of release artifacts.
 - Regenerate defaults after each game data patch and record the client version/source in the table header.

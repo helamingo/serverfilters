@@ -101,7 +101,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   quick builder's Templates menu fills ready-made presets (6-link / RGB / T1 life / T1 life + two resists /
   ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets, enchanted helmets, hide
   normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels); edit the filled fields and press Add Quick
-  Rule.
+  Rule. **MY TEMPLATES** in the same menu saves the current quick builder fields under a name
+  (`quick_templates.json` in the mod data folder), with Load and Delete actions.
   Buttons, the rule checkbox, chips, the panel frame/title bar, the active game cursor art and Fontin fonts are
   loaded from the player's client at runtime (nothing is shipped with the mod; 4K sprite sheets are used on
   high-resolution displays when available). The cursor follows the Cursor microtransaction equipped in the
@@ -136,6 +137,9 @@ python tools/check_defaults.py   # also run by .github/workflows/checks.yml on p
 dotnet run --project Tests/QuickRuleChecks/QuickRuleChecks.csproj -c Release \
   -p:ClientSdkDll=path/to/LocalExile.Client.Sdk.dll
 ```
+
+`.github/workflows/checks.yml` runs both `check_defaults.py` and `Tests/QuickRuleChecks` (building the pinned
+`LocalExile.Client.Sdk`) on push and pull request.
 
 The release ZIP has `mod.json`, `serverfilters.dll` and `serverfilters.Client.dll` at its root, as required by
 LocalExile/Archives discovery.

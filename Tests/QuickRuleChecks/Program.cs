@@ -642,6 +642,56 @@ Assert((string)Get("_ruleDraft")! == snippets[2].Text && (bool)Get("_ruleDraftNe
 applySnippet.Invoke(mod, [99]);
 Assert((string)Get("_ruleDraft")! == snippets[2].Text, "ApplyRawSnippet ignores invalid index");
 
+// User quick templates (saved builder fields persisted as quick_templates.json).
+string templateDir = Path.Combine(Path.GetTempPath(), "opencode", "sf-quick-templates-test");
+if (Directory.Exists(templateDir)) Directory.Delete(templateDir, true);
+var templateStore = new QuickTemplateStore(templateDir);
+ResetQuick();
+applyTpl.Invoke(mod, [10]);
+string t16Text = Build();
+templateStore.Save("  My T16 maps  ", t16Text);
+Assert(templateStore.Names.SequenceEqual(["My T16 maps"]), "quick template name trims and lists sorted");
+Assert(templateStore.Get("my t16 maps") == t16Text, "quick template lookup is case-insensitive");
+var templateReloaded = new QuickTemplateStore(templateDir);
+templateReloaded.Load();
+Assert(templateReloaded.Names.SequenceEqual(["My T16 maps"]) && templateReloaded.Get("My T16 maps") == t16Text,
+    "quick templates persist through file reload");
+Assert(templateReloaded.Delete("my t16 maps") && !templateReloaded.Delete("my t16 maps"),
+    "quick template delete reports whether it existed");
+var templateAfterDelete = new QuickTemplateStore(templateDir);
+templateAfterDelete.Load();
+Assert(templateAfterDelete.Names.Count == 0, "deleted quick template stays deleted after reload");
+bool emptyTemplateNameThrew = false;
+try { templateAfterDelete.Save("   ", t16Text); } catch (ArgumentException) { emptyTemplateNameThrew = true; }
+Assert(emptyTemplateNameThrew, "quick template rejects empty name");
+bool emptyTemplateTextThrew = false;
+try { templateAfterDelete.Save("Empty", "  "); } catch (ArgumentException) { emptyTemplateTextThrew = true; }
+Assert(emptyTemplateTextThrew, "quick template rejects empty text");
+templateStore.Save("T16 maps", t16Text);
+templateStore.Save("second", "Show\n    Class \"Maps\"\n    MapTier >= 14");
+Assert(templateStore.Names.SequenceEqual(["My T16 maps", "second", "T16 maps"]),
+    "quick templates order is case-insensitive");
+ResetQuick();
+applyTpl.Invoke(mod, [0]);
+MethodInfo applyTemplateText = t.GetMethod("ApplyQuickTemplateText", Instance)!;
+applyTemplateText.Invoke(mod, [t16Text]);
+Assert(Build() == t16Text, "ApplyQuickTemplateText restores builder fields");
+int tplTab = (int)Get("_quickTab")!;
+Assert(tplTab == 0, "ApplyQuickTemplateText selects Type tab for simple template");
+ResetQuick();
+applyTpl.Invoke(mod, [5]);
+string beforeInvalidTemplate = Build();
+applyTemplateText.Invoke(mod, ["not a valid quick rule"]);
+Assert(Build() == beforeInvalidTemplate, "ApplyQuickTemplateText rejects invalid saved text");
+Set("_quickTemplates", templateAfterDelete);
+ResetQuick();
+applyTpl.Invoke(mod, [10]);
+MethodInfo saveTemplate = t.GetMethod("SaveQuickTemplate", Instance)!;
+saveTemplate.Invoke(mod, ["Saved via builder"]);
+string savedViaBuilder = Build();
+Assert(templateAfterDelete.Get("Saved via builder") == savedViaBuilder,
+    "SaveQuickTemplate stores the current builder rule text");
+
 // Hover evaluation logic with a fake filter service (per-condition + all-rules helper).
 var fakeFilter = new FakeFilterService();
 MethodInfo evalRule = t.GetMethod("EvaluateRuleTextForEntity", Static)!;
@@ -837,6 +887,104 @@ Assert((string)appendSocket.Invoke(null, ["RGB", 'X'])! == "RGB", "AppendSocketC
 Assert((string)removeSocket.Invoke(null, ["RGB"])! == "RG" && (string)removeSocket.Invoke(null, [""])! == "",
     "RemoveLastSocketColor removes one color");
 
+// Dynamic explicit mod catalog: appended Mods rows merge into groups/tiers/custom.
+const int stockModCount = 40355;
+var dynamicLog = new List<string>();
+var dynamicService = new FakeDatTableService(
+    new FakeDatTable("Mods", stockModCount,
+    [
+        new FakeDatRow("Mods", stockModCount + 0, new Dictionary<string, object?>
+        {
+            ["Name"] = "Zz Dynamic Life T1", ["GenerationType"] = 1, ["Level"] = 90,
+            ["ModTypeKey"] = 700UL, ["StatsKey1"] = 0UL,
+            ["SpawnWeight_TagsKeys"] = new ulong[] { 0 }, ["SpawnWeight_Values"] = new[] { 100 },
+        }),
+        new FakeDatRow("Mods", stockModCount + 1, new Dictionary<string, object?>
+        {
+            ["Name"] = "Zz Dynamic Life T2", ["GenerationType"] = 1, ["Level"] = 80,
+            ["ModTypeKey"] = 700UL, ["StatsKey1"] = 0UL,
+            ["SpawnWeight_TagsKeys"] = new ulong[] { 0 }, ["SpawnWeight_Values"] = new[] { 100 },
+        }),
+        new FakeDatRow("Mods", stockModCount + 2, new Dictionary<string, object?>
+        {
+            ["Name"] = "Zz Dynamic Weird Ring", ["GenerationType"] = 1, ["Level"] = 100,
+            ["ModTypeKey"] = 701UL, ["StatsKey1"] = 3UL,
+            ["SpawnWeight_TagsKeys"] = new ulong[] { 1 }, ["SpawnWeight_Values"] = new[] { 100 },
+        }),
+        new FakeDatRow("Mods", stockModCount + 3, new Dictionary<string, object?>
+        {
+            ["Name"] = "Zz Dynamic Minion Fire", ["GenerationType"] = 1, ["Level"] = 85,
+            ["ModTypeKey"] = 702UL, ["StatsKey1"] = 1UL, ["StatsKey2"] = 2UL,
+            ["SpawnWeight_TagsKeys"] = new ulong[] { 3 }, ["SpawnWeight_Values"] = new[] { 100 },
+        }),
+        new FakeDatRow("Mods", stockModCount + 4, new Dictionary<string, object?>
+        {
+            ["Name"] = "Zz Dynamic Mana", ["GenerationType"] = 1, ["Level"] = 70,
+            ["ModTypeKey"] = 703UL, ["StatsKey1"] = 4UL,
+            ["SpawnWeight_TagsKeys"] = new ulong[] { 2 }, ["SpawnWeight_Values"] = new[] { 100 },
+        }),
+        new FakeDatRow("Mods", stockModCount + 5, new Dictionary<string, object?>
+        {
+            ["Name"] = "Zz Duplicate Mod", ["GenerationType"] = 1, ["Level"] = 99,
+            ["ModTypeKey"] = 704UL, ["StatsKey1"] = 4UL,
+            ["SpawnWeight_TagsKeys"] = new ulong[] { 2 }, ["SpawnWeight_Values"] = new[] { 100 },
+        }),
+        new FakeDatRow("Mods", stockModCount + 6, new Dictionary<string, object?>
+        {
+            ["Name"] = "Zz Duplicate Mod", ["GenerationType"] = 1, ["Level"] = 99,
+            ["ModTypeKey"] = 705UL, ["StatsKey1"] = 0UL,
+            ["SpawnWeight_TagsKeys"] = new ulong[] { 0 }, ["SpawnWeight_Values"] = new[] { 100 },
+        }),
+    ]),
+    new FakeDatTable("Tags", 0,
+    [
+        new FakeDatRow("Tags", 0, new Dictionary<string, object?> { ["Id"] = "body_armour" }),
+        new FakeDatRow("Tags", 1, new Dictionary<string, object?> { ["Id"] = "ring" }),
+        new FakeDatRow("Tags", 2, new Dictionary<string, object?> { ["Id"] = "helmet_elder" }),
+        new FakeDatRow("Tags", 3, new Dictionary<string, object?> { ["Id"] = "abyss_jewel_summoner" }),
+    ]),
+    new FakeDatTable("Stats", 0,
+    [
+        new FakeDatRow("Stats", 0, new Dictionary<string, object?> { ["Id"] = "maximum_life_+%" }),
+        new FakeDatRow("Stats", 1, new Dictionary<string, object?>
+        {
+            ["Id"] = "minion_global_minimum_added_fire_damage",
+        }),
+        new FakeDatRow("Stats", 2, new Dictionary<string, object?> { ["Id"] = "minion_maximum_life_+%" }),
+        new FakeDatRow("Stats", 3, new Dictionary<string, object?> { ["Id"] = "super_custom_unknown_stat_%" }),
+        new FakeDatRow("Stats", 4, new Dictionary<string, object?> { ["Id"] = "maximum_mana_+%" }),
+    ]));
+int dynamicEntries = ExplicitModTable.Instance.RefreshDynamic(dynamicService, dynamicLog.Add);
+Assert(dynamicEntries == 11, $"RefreshDynamic adds grouped entries ({dynamicEntries})");
+Assert(dynamicLog.Any(line => line.Contains("7 mod(s), 11 entries")), "RefreshDynamic logs summary");
+ulong dynBodyMask = 1UL << 19;
+ulong dynRingMask = 1UL << 24;
+ulong dynHelmMask = 1UL << 18;
+ulong dynAbyssMask = 1UL << 26;
+var dynLifeT1 = ExplicitModTable.Instance.NamesFor(dynBodyMask, 0, 1);
+var dynLifeT2 = ExplicitModTable.Instance.NamesFor(dynBodyMask, 0, 2);
+Assert(dynLifeT1.Contains("Zz Dynamic Life T1") && !dynLifeT1.Contains("Zz Dynamic Life T2"),
+    "dynamic life T1 tier picks best level only");
+Assert(dynLifeT2.Contains("Zz Dynamic Life T1") && dynLifeT2.Contains("Zz Dynamic Life T2"),
+    "dynamic life T2 includes both tiers");
+Assert(ExplicitModTable.Instance.NamesFor(dynRingMask, 60, 1).Contains("Zz Dynamic Weird Ring"),
+    "unknown dynamic stat lands in Custom / Other");
+var dynHelmMana = ExplicitModTable.Instance.NamesFor(dynHelmMask, 7, 1);
+var dynHelmCustom = ExplicitModTable.Instance.NamesFor(dynHelmMask, 60, 1);
+Assert(dynHelmMana.Contains("Zz Dynamic Mana") && dynHelmCustom.Contains("Zz Dynamic Mana"),
+    "dynamic mana maps to Mana and Custom / Other");
+Assert(!dynHelmMana.Contains("Zz Duplicate Mod") && !dynHelmCustom.Contains("Zz Duplicate Mod")
+    && !ExplicitModTable.Instance.NamesFor(dynBodyMask, 0, 1).Contains("Zz Duplicate Mod"),
+    "duplicate dynamic mod names are skipped");
+var dynAbyssFire = ExplicitModTable.Instance.NamesFor(dynAbyssMask, 56, 1);
+var dynAbyssMinion = ExplicitModTable.Instance.NamesFor(dynAbyssMask, 28, 1);
+var dynAbyssLife = ExplicitModTable.Instance.NamesFor(dynAbyssMask, 48, 1);
+Assert(dynAbyssFire.Contains("Zz Dynamic Minion Fire") && dynAbyssMinion.Contains("Zz Dynamic Minion Fire")
+    && dynAbyssLife.Contains("Zz Dynamic Minion Fire"),
+    "dynamic minion fire summoner mod maps to added fire / minions / minion life");
+Assert(ExplicitModTable.Instance.RefreshDynamic(dynamicService, dynamicLog.Add) == 11,
+    "RefreshDynamic is idempotent after first load");
+
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 
 
@@ -861,4 +1009,88 @@ sealed class FakeFilterService : IItemFilterService
         bool visible = !filterText.Contains("FAILME", StringComparison.Ordinal);
         return new ItemFilterResult(true, visible, 0, 0, 0, 0, -1, -1, -1, -1, -1, false);
     }
+}
+
+sealed class FakeDatRow : IDatRow
+{
+    readonly Dictionary<string, object?> _values;
+    public FakeDatRow(string tableName, int rowIndex, Dictionary<string, object?> values)
+    {
+        TableName = tableName;
+        RowIndex = rowIndex;
+        _values = values;
+    }
+    public int RowIndex { get; }
+    public string TableName { get; }
+    public bool TryGetValue(string columnName, out object? value) => _values.TryGetValue(columnName, out value);
+    public object? GetValue(string columnName) => _values.TryGetValue(columnName, out object? value) ? value : null;
+    public string GetString(string columnName, string defaultValue = "") =>
+        _values.TryGetValue(columnName, out object? value) && value is string text ? text : defaultValue;
+    public int GetInt32(string columnName, int defaultValue = 0) =>
+        _values.TryGetValue(columnName, out object? value) && value is int number ? number : defaultValue;
+    public uint GetUInt32(string columnName, uint defaultValue = 0) =>
+        _values.TryGetValue(columnName, out object? value) && value is uint number ? number : defaultValue;
+    public long GetInt64(string columnName, long defaultValue = 0) =>
+        _values.TryGetValue(columnName, out object? value) && value is long number ? number : defaultValue;
+    public float GetSingle(string columnName, float defaultValue = 0f) =>
+        _values.TryGetValue(columnName, out object? value) && value is float number ? number : defaultValue;
+    public bool GetBool(string columnName, bool defaultValue = false) =>
+        _values.TryGetValue(columnName, out object? value) && value is bool flag ? flag : defaultValue;
+    public ulong? GetForeignRow(string columnName) =>
+        _values.TryGetValue(columnName, out object? value) && value is ulong row ? row : null;
+    public IReadOnlyList<string> GetStringArray(string columnName) =>
+        _values.TryGetValue(columnName, out object? value) && value is IReadOnlyList<string> list ? list : [];
+    public IReadOnlyList<int> GetInt32Array(string columnName) =>
+        _values.TryGetValue(columnName, out object? value) && value is IReadOnlyList<int> list ? list : [];
+    public IReadOnlyList<ulong> GetForeignRowArray(string columnName) =>
+        _values.TryGetValue(columnName, out object? value) && value is IReadOnlyList<ulong> list ? list : [];
+    public (int Min, int Max) GetInt32Interval(string columnName) => default;
+}
+
+sealed class FakeDatTable : IDatTable
+{
+    readonly int _stockRows;
+    readonly IReadOnlyList<IDatRow> _rows;
+    public FakeDatTable(string name, int stockRows, IReadOnlyList<IDatRow> rows)
+    {
+        Name = name;
+        Language = "English";
+        _stockRows = stockRows;
+        _rows = rows;
+    }
+    public string Name { get; }
+    public string Language { get; }
+    public int RowCount => _stockRows + _rows.Count;
+    public int RowStride => 0;
+    public DatTableSchemaInfo? Schema => null;
+    public IReadOnlyList<IDatRow> Rows => _rows;
+    public IDatRow GetRow(int rowIndex)
+    {
+        int index = rowIndex - _stockRows;
+        if (index < 0 || index >= _rows.Count) throw new ArgumentOutOfRangeException(nameof(rowIndex));
+        return _rows[index];
+    }
+    public IDatRow? FindById(string id) => null;
+    public IDatRow? FindFirst(string columnName, string value,
+        StringComparison comparison = StringComparison.OrdinalIgnoreCase) => null;
+}
+
+sealed class FakeDatTableService : IDatTableService
+{
+    readonly Dictionary<string, IDatTable> _tables = new(StringComparer.OrdinalIgnoreCase);
+    public FakeDatTableService(params FakeDatTable[] tables)
+    {
+        foreach (FakeDatTable table in tables) _tables[table.Name] = table;
+    }
+    public string ActiveLanguage => "English";
+    public void SetLanguageOverride(string? language) { }
+    public IDatTable? GetTable(string tableName, string? language = null) =>
+        _tables.GetValueOrDefault(tableName.Replace(".datc64", "", StringComparison.OrdinalIgnoreCase));
+    public IDatRow? GetRow(string tableName, int rowIndex, string? language = null) =>
+        GetTable(tableName)?.GetRow(rowIndex);
+    public IDatRow? FindRowById(string tableName, string id, string? language = null) => null;
+    public string? GetClientString(string id, string? language = null) => null;
+    public DatTableSchemaInfo? GetSchema(string tableName) => null;
+    public IReadOnlyCollection<string> KnownSchemaTables => [.. _tables.Keys];
+    public void InvalidateCache(string? tableName = null) { }
 }
