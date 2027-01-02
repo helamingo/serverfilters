@@ -197,8 +197,8 @@ Limits to keep in mind:
   and a fake-datatable dynamic catalog test covering appended rows, tiers, minion subgroups, duplicate-name skipping
   and `Custom / Other`. `.github/workflows/checks.yml`
   runs the harness against the pinned Client SDK on push/PR. Still open: stable live item fixtures.
-- Live/robot checks for critical UI paths and filter evaluation on crafted item fixtures; keep the temporary
-  `/sfdrop` / verifier harness out of release artifacts.
+- Live/robot checks for critical UI paths and filter evaluation on crafted item fixtures; temporary test-only
+  helpers live outside this repository and are not included in release artifacts.
 - Regenerate defaults after each game data patch and record the client version/source in the table header.
 
 ## LocalExile engine (long-term)
