@@ -41,12 +41,15 @@ jobs:
         run: >
           dotnet build LocalExile-ClientExtender/src/LocalExile.Client.Sdk/LocalExile.Client.Sdk.csproj
           -c Release -nodeReuse:false
-      - name: Run Quick Rule checks
+      - name: Build Quick Rule checks
         shell: bash
         run: |
           set -euo pipefail
           sdk=$(find LocalExile-ClientExtender/src/LocalExile.Client.Sdk/bin/Release \
             -name LocalExile.Client.Sdk.dll | head -n 1)
           test -n "$sdk"
-          dotnet run --project Tests/QuickRuleChecks/QuickRuleChecks.csproj -c Release \
+          dotnet build Tests/QuickRuleChecks/QuickRuleChecks.csproj -c Release \
             -nodeReuse:false -p:ClientSdkDll="$sdk"
+      - name: Run Quick Rule checks
+        run: dotnet run --project Tests/QuickRuleChecks/QuickRuleChecks.csproj -c Release \
+          --no-build -nodeReuse:false
