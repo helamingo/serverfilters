@@ -48,6 +48,7 @@ jobs:
           sdk=$(find LocalExile-ClientExtender/src/LocalExile.Client.Sdk/bin/Release \
             -name LocalExile.Client.Sdk.dll | head -n 1)
           test -n "$sdk"
+          sdk=$(realpath "$sdk")
           dotnet build Tests/QuickRuleChecks/QuickRuleChecks.csproj -c Release \
             -nodeReuse:false -p:ClientSdkDll="$sdk"
       - name: Run Quick Rule checks
