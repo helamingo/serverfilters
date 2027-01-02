@@ -1024,7 +1024,7 @@ Assert(pickerBasesFiltered.RecentBases.SequenceEqual(["Astral Plate", "Hubris Ci
     "recent bases load filters invalid/duplicate entries");
 
 // Explicit mod coverage: new Ward group, fallback table entries and dynamic Ward classification.
-Assert(ExplicitModTable.MaxGroup == 69 && ExplicitModTable.GroupLabels.Length == 70
+Assert(ExplicitModTable.MaxGroup == 72 && ExplicitModTable.GroupLabels.Length == 73
     && ExplicitModTable.GroupLabels[61] == "Ward" && ExplicitModTable.WardGroup == 61,
     "Ward group registered at 61");
 string[] wardHelm = ExplicitModTable.Instance.NamesFor(1UL << 18, ExplicitModTable.WardGroup, 1);
@@ -1693,6 +1693,11 @@ string[] minionAilments = ExplicitModTable.Instance.NamesFor(abyss, ExplicitModT
 Assert(minionAilments.Contains("of Venom") && minionAilments.Contains("of Combustion")
     && minionAilments.Contains("of Bloodletting"),
     "Minion Ailments group covers poison/ignite/bleed Ghastly Eye Jewel mods");
+Assert(ExplicitModTable.Instance.NamesFor(abyss, ExplicitModTable.MinionPoisonGroup, 1).Contains("of Venom")
+    && !ExplicitModTable.Instance.NamesFor(abyss, ExplicitModTable.MinionPoisonGroup, 1).Contains("of Combustion")
+    && ExplicitModTable.Instance.NamesFor(abyss, ExplicitModTable.MinionIgniteGroup, 1).Contains("of Combustion")
+    && ExplicitModTable.Instance.NamesFor(abyss, ExplicitModTable.MinionBleedGroup, 1).Contains("of Bloodletting"),
+    "concrete Minion Poison/Ignite/Bleed groups separate individual ailments");
 Assert(ExplicitModTable.Instance.NamesFor(abyss, 28, 1).Contains("of Venom")
     && !ExplicitModTable.Instance.NamesFor(abyss, 54, 1).Contains("of Venom"),
     "of Venom remains in Minions and moved out of Minion Misc");

@@ -257,11 +257,22 @@ sealed partial class ExplicitModTable
             groups.Add(53);
             matched = true;
         }
-        if (stat.Contains("minions_chance_to_poison_on_hit", StringComparison.Ordinal)
-            || stat.Contains("minion_bleed_on_hit", StringComparison.Ordinal)
-            || stat.Contains("minion_chance_to_ignite", StringComparison.Ordinal))
+        if (stat.Contains("minions_chance_to_poison_on_hit", StringComparison.Ordinal))
         {
             groups.Add(MinionAilmentsGroup);
+            groups.Add(MinionPoisonGroup);
+            matched = true;
+        }
+        if (stat.Contains("minion_chance_to_ignite", StringComparison.Ordinal))
+        {
+            groups.Add(MinionAilmentsGroup);
+            groups.Add(MinionIgniteGroup);
+            matched = true;
+        }
+        if (stat.Contains("minion_bleed_on_hit", StringComparison.Ordinal))
+        {
+            groups.Add(MinionAilmentsGroup);
+            groups.Add(MinionBleedGroup);
             matched = true;
         }
         if (!matched) groups.Add(54);

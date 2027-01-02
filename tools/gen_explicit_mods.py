@@ -84,6 +84,9 @@ CHAOS_GEM_LEVELS_GROUP = 66
 PHYSICAL_GEM_LEVELS_GROUP = 67
 ATTACK_GEM_LEVELS_GROUP = 68
 SUPPORT_AURA_GEM_LEVELS_GROUP = 69
+MINION_POISON_GROUP = 70
+MINION_IGNITE_GROUP = 71
+MINION_BLEED_GROUP = 72
 # New 3.29 ward mods are absent from Mod Finder; classify their stats explicitly.
 WARD_STATS = {"local_ward", "local_ward_+%", "ward_delay_recovery_+%"}
 # Extra stat -> group overrides for new stats with unambiguous meaning.
@@ -134,10 +137,15 @@ def minion_subgroups(stat_ids: list[str]) -> set[int]:
             groups.add(MINION_DEFENCE_GROUP)
         if "minion_skill_gem_level" in stat or "socketed_minion_gem_level" in stat:
             groups.add(MINION_GEM_GROUP)
-        if ("minions_chance_to_poison_on_hit" in stat
-                or "minion_bleed_on_hit" in stat
-                or "minion_chance_to_ignite" in stat):
+        if "minions_chance_to_poison_on_hit" in stat:
             groups.add(MINION_AILMENTS_GROUP)
+            groups.add(MINION_POISON_GROUP)
+        if "minion_chance_to_ignite" in stat:
+            groups.add(MINION_AILMENTS_GROUP)
+            groups.add(MINION_IGNITE_GROUP)
+        if "minion_bleed_on_hit" in stat:
+            groups.add(MINION_AILMENTS_GROUP)
+            groups.add(MINION_BLEED_GROUP)
     if not groups:
         groups.add(MINION_MISC_GROUP)
     return groups

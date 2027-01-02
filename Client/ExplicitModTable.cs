@@ -11,8 +11,8 @@ namespace LocalExile.Mods.ServerFilters.Client;
 /// </summary>
 sealed partial class ExplicitModTable
 {
-    public const int MaxDataGroup = 69;
-    public const int MaxGroup = 69;
+    public const int MaxDataGroup = 72;
+    public const int MaxGroup = 72;
     public const int MaxTier = 13;
     public const int ElementalResistanceGroup = 45;
     public const int FirstBaseScopedGroup = 55;
@@ -27,6 +27,9 @@ sealed partial class ExplicitModTable
     public const int PhysicalGemLevelsGroup = 67;
     public const int AttackGemLevelsGroup = 68;
     public const int SupportAuraGemLevelsGroup = 69;
+    public const int MinionPoisonGroup = 70;
+    public const int MinionIgniteGroup = 71;
+    public const int MinionBleedGroup = 72;
     public const string BaseScopedBase = "Ghastly Eye Jewel";
     static readonly int[] ElementalResistanceSources = [11, 12, 13];
 
@@ -51,6 +54,7 @@ sealed partial class ExplicitModTable
         "Minion Added Lightning", "Minion Added Chaos", "Custom / Other", "Ward",
         "Minion Ailments", "Spell Gem Levels", "Socketed Gem Levels", "Elemental Gem Levels",
         "Chaos Gem Levels", "Physical Gem Levels", "Attack Gem Levels", "Support & Aura Gem Levels",
+        "Minion Poison", "Minion Ignite", "Minion Bleed",
     ];
 
     public static bool RequiresBase(int group) =>

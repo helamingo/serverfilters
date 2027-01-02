@@ -29,9 +29,10 @@ chat commands, fallback explicit-mod generator coverage from `client.db` for mod
 (new 3.29 ward/necropolis/deepwater/shield mods) and a new `Ward` group (61), automatic fresh-client server
 customization restore, pre-import `customizations.backup.json`, base picker Clear selected, delete server
 customization copy, Subscribed-only filter list toggle, Quick/Raw rule list type filter, catalog filter tags
-(normalization + search/display), Reset filters and quick builder CLEAR FIELDS, Minion Ailments and split
-Gem Levels groups, per-condition AND/OR mod clauses, gem type selector for GemLevel, localized base names
-from client `BaseItemTypes` data while keeping canonical filter syntax.
+(normalization + search/display), Reset filters and quick builder CLEAR FIELDS, Minion Ailments master plus
+concrete Minion Poison/Ignite/Bleed and split Gem Levels groups, per-condition AND/OR mod clauses, gem type
+selector for GemLevel, localized base names from client `BaseItemTypes` data while keeping canonical filter
+syntax.
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).

@@ -69,7 +69,7 @@ def main() -> None:
         if not group_text.isdigit():
             fail(f"line {number}: bad group {group_text!r}")
         group = int(group_text)
-        if not 0 <= group <= 69:
+        if not 0 <= group <= 72:
             fail(f"line {number}: group out of range {group}")
         if (name, group) in seen_name_group:
             fail(f"line {number}: duplicate name/group {name!r}/{group}")
@@ -108,6 +108,10 @@ def main() -> None:
             minion_classes = group_classes.get((name, 28))
             if minion_classes is None or not classes <= minion_classes:
                 fail(f"minion subgroup {group} {name!r} is not a subset of group 28")
+        if 70 <= group <= 72:
+            ailment_classes = group_classes.get((name, 62))
+            if ailment_classes is None or not classes <= ailment_classes:
+                fail(f"minion ailment subgroup {group} {name!r} is not a subset of group 62")
     if entry_count < 500:
         fail(f"too few explicit mod entries: {entry_count}")
 

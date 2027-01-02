@@ -119,7 +119,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   only, no chaos) and `Ward` (new 3.29 ward defence mods). The `Minions` group is also split into `Minion Damage`,
   `Minion Attack/Cast Speed`, `Minion Life`, `Minion Resistances`, `Minion Critical`,
   `Minion Movement Speed`, `Minion Defences`, `Minion Gem Levels`, `Minion Ailments`
-  (poison/ignite/bleed) and `Minion Misc`, while
+  (poison/ignite/bleed master group) plus concrete `Minion Poison`, `Minion Ignite` and
+  `Minion Bleed` groups, and `Minion Misc`, while
   `Minions` keeps all minion mod names. `Gem Levels` is
   also kept as the master group and split into `Spell Gem Levels`, `Socketed Gem Levels`,
   `Elemental Gem Levels`, `Chaos Gem Levels`, `Physical Gem Levels`, `Attack Gem Levels` and
