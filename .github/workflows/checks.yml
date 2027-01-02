@@ -52,5 +52,4 @@ jobs:
           dotnet build Tests/QuickRuleChecks/QuickRuleChecks.csproj -c Release \
             -nodeReuse:false -p:ClientSdkDll="$sdk"
       - name: Run Quick Rule checks
-        run: dotnet run --project Tests/QuickRuleChecks/QuickRuleChecks.csproj -c Release \
-          --no-build -nodeReuse:false
+        run: dotnet Tests/QuickRuleChecks/bin/Release/net10.0/QuickRuleChecks.dll
