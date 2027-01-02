@@ -76,6 +76,14 @@ MINION_ADDED_COLD_GROUP = 57
 MINION_ADDED_LIGHTNING_GROUP = 58
 MINION_ADDED_CHAOS_GROUP = 59
 WARD_GROUP = 61
+MINION_AILMENTS_GROUP = 62
+SPELL_GEM_LEVELS_GROUP = 63
+SOCKETED_GEM_LEVELS_GROUP = 64
+ELEMENTAL_GEM_LEVELS_GROUP = 65
+CHAOS_GEM_LEVELS_GROUP = 66
+PHYSICAL_GEM_LEVELS_GROUP = 67
+ATTACK_GEM_LEVELS_GROUP = 68
+SUPPORT_AURA_GEM_LEVELS_GROUP = 69
 # New 3.29 ward mods are absent from Mod Finder; classify their stats explicitly.
 WARD_STATS = {"local_ward", "local_ward_+%", "ward_delay_recovery_+%"}
 # Extra stat -> group overrides for new stats with unambiguous meaning.
@@ -126,8 +134,36 @@ def minion_subgroups(stat_ids: list[str]) -> set[int]:
             groups.add(MINION_DEFENCE_GROUP)
         if "minion_skill_gem_level" in stat or "socketed_minion_gem_level" in stat:
             groups.add(MINION_GEM_GROUP)
+        if ("minions_chance_to_poison_on_hit" in stat
+                or "minion_bleed_on_hit" in stat
+                or "minion_chance_to_ignite" in stat):
+            groups.add(MINION_AILMENTS_GROUP)
     if not groups:
         groups.add(MINION_MISC_GROUP)
+    return groups
+
+
+def gem_level_groups(stat_ids: list[str]) -> set[int]:
+    """Split gem-level mods into concrete gem types (Minion Gem Levels stays group 53)."""
+    groups = set()
+    for stat in stat_ids:
+        if "gem_level" not in stat:
+            continue
+        if "local_socketed_" in stat:
+            groups.add(SOCKETED_GEM_LEVELS_GROUP)
+        if "spell" in stat:
+            groups.add(SPELL_GEM_LEVELS_GROUP)
+        if "fire" in stat or "cold" in stat or "lightning" in stat:
+            groups.add(ELEMENTAL_GEM_LEVELS_GROUP)
+        if "chaos" in stat:
+            groups.add(CHAOS_GEM_LEVELS_GROUP)
+        if "physical" in stat:
+            groups.add(PHYSICAL_GEM_LEVELS_GROUP)
+        if any(part in stat for part in ("melee", "bow", "trap", "mine", "attack")):
+            groups.add(ATTACK_GEM_LEVELS_GROUP)
+        if any(part in stat for part in ("support_gem_level", "aura_gem_level",
+                                         "curse_gem_level", "active_skill_gem_level")):
+            groups.add(SUPPORT_AURA_GEM_LEVELS_GROUP)
     return groups
 
 
@@ -189,6 +225,7 @@ def main() -> None:
             groups.discard(MINION_GROUP)
         if MINION_GROUP in groups:
             groups.update(minion_subgroups(stat_ids))
+        groups.update(gem_level_groups(stat_ids))
         if not groups:
             continue
         explicit, wildcard = [], []
@@ -301,6 +338,10 @@ def main() -> None:
         for stat in stat_ids:
             groups.update(confident_stats[stat])
         groups.discard(MINION_GROUP)
+        if any("minion" in stat for stat in stat_ids):
+            groups.add(MINION_GROUP)
+            groups.update(minion_subgroups(stat_ids))
+        groups.update(gem_level_groups(stat_ids))
         if not groups:
             continue
         tier = fallback_tier.get((row[15], row[14]), MAX_TIER)

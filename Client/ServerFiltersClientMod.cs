@@ -29,7 +29,11 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     enum PoeButtonKind { Neutral, Primary, Danger }
 
-    readonly record struct QuickModCondition(int Group, int Tier, int MinCount = 1);
+    readonly record struct QuickModCondition(int Group, int Tier, int MinCount, bool OrPrevious)
+    {
+        public QuickModCondition(int group, int tier) : this(group, tier, 1, false) { }
+        public QuickModCondition(int group, int tier, int minCount) : this(group, tier, minCount, false) { }
+    }
     const int MaxQuickModMinCount = 4;
     static readonly string[] QuickModCountLabels = ["1 (any)", "2+", "3+", "4+"];
     static readonly string[] RuleSortLabels = ["Sort A-Z", "Sort Z-A", "Enabled first"];
@@ -81,7 +85,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     internal readonly record struct HoverConditionResult(string Text, bool Pass, bool Evaluated);
 
     readonly record struct QuickRuleFields(
-        bool Hide, ulong ClassMask, int RarityIndex, string Base,
+        bool Hide, ulong ClassMask, int RarityIndex, string Base, string GemType,
         int ItemLevelMin, int ItemLevelMax, int QualityMin, int QualityMax,
         int SocketsMin, int SocketsMax, int LinksMin, int LinksMax, int StackMin, int StackMax,
         bool Corrupted, int Identified, bool Mirrored, bool Fractured, bool Synthesised, bool Enchanted,
@@ -360,6 +364,7 @@ public sealed class ServerFiltersClientMod : IClientMod
     int _quickMapTierMax;
     int _quickGemLevelMin;
     int _quickGemLevelMax;
+    string _quickGemType = "";
     int _quickAreaLevelMin;
     int _quickAreaLevelMax;
     int _quickDropLevelMin;
@@ -436,6 +441,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             context.Logger.Warn($"reading client settings failed: {e.Message}");
         }
         Loc.Init(context, _clientSettings.Language);
+        RefreshBaseLocalization(context);
         LoadPoeFonts(context);
         _store = new LocalFilterStateStore(_dataDirectory);
         _customizations = new CustomizationStore(_dataDirectory);
@@ -610,10 +616,20 @@ public sealed class ServerFiltersClientMod : IClientMod
         LoadPoeFonts(context);
     }
 
+    void RefreshBaseLocalization(IClientContext ctx)
+    {
+        ExplicitBaseTable.Instance.ApplyLocalization(ctx.Game.DatTables, Loc.Language,
+            message => ctx.Logger.Info(message));
+    }
+
     void ApplyLanguagePreference(ServerFiltersLanguagePreference preference)
     {
         if (_ctx is not { } ctx) return;
+        string canonicalBase = ExplicitBaseTable.Instance.CanonicalList(_quickBase);
         Loc.SetPreference(preference);
+        RefreshBaseLocalization(ctx);
+        if (_quickBase.Length > 0)
+            _quickBase = ExplicitBaseTable.Instance.DisplayList(canonicalBase);
         if (_clientSettings is not null)
         {
             _clientSettings.Language = Loc.PreferenceTag;
@@ -2785,7 +2801,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         foreach (string raw in _quickBase.Split(','))
         {
             string name = raw.Trim().Replace("\"", "'");
-            if (name.Length > 0) names.Add(name);
+            if (name.Length > 0) names.Add(ExplicitBaseTable.Instance.CanonicalName(name));
         }
         return names;
     }
@@ -2808,7 +2824,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             }
             RecordRecentBase(baseName);
         }
-        _quickBase = string.Join(", ", chosenBases);
+        _quickBase = string.Join(", ", chosenBases.Select(ExplicitBaseTable.Instance.DisplayName));
     }
 
     void RecordRecentBase(string baseName)
@@ -3623,6 +3639,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickMapTierMax = 0;
         _quickGemLevelMin = 0;
         _quickGemLevelMax = 0;
+        _quickGemType = "";
         _quickAreaLevelMin = 0;
         _quickAreaLevelMax = 0;
         _quickDropLevelMin = 0;
@@ -4067,7 +4084,9 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (hovered is { IsWorldItem: true, WorldItem: { } item })
             {
                 _hoverTestEntityId = hovered.EntityId;
-                _hoverTestLabel = string.IsNullOrWhiteSpace(item.BaseName) ? Loc.T("(item)") : item.BaseName;
+                _hoverTestLabel = string.IsNullOrWhiteSpace(item.BaseName)
+                    ? Loc.T("(item)")
+                    : ExplicitBaseTable.Instance.DisplayNameFor(item.BaseName);
                 _hoverTestItemLevel = item.ItemLevel;
             }
         }
@@ -4312,6 +4331,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         List<(int MinCount, string[] Names)>? modNameLines = null;
         QuickStyle style = QuickStyle.Default;
         string baseName = "";
+        string gemType = "";
         foreach (string raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
             string line = raw.Trim();
@@ -4498,6 +4518,20 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         if (!action || (classMask == 0 && baseName.Length == 0))
             return ParseFail(out fields);
+        if (baseName.Length > 0)
+        {
+            var baseList = new List<string>();
+            foreach (string part in baseName.Split(','))
+            {
+                string name = part.Trim();
+                if (name.Length > 0) baseList.Add(name);
+            }
+            if (GemTypeTable.Instance.TryDetect(ref baseList, out string detectedGemType))
+            {
+                gemType = detectedGemType;
+                baseName = string.Join(", ", baseList);
+            }
+        }
         QuickModCondition[]? parsedMods = null;
         if (modNameLines is { Count: > 0 })
         {
@@ -4506,14 +4540,28 @@ public sealed class ServerFiltersClientMod : IClientMod
             var list = new List<QuickModCondition>(modNameLines.Count);
             foreach ((int minCount, string[] names) in modNameLines)
             {
-                if (minCount < 1 || minCount > MaxQuickModMinCount
-                    || !ExplicitModTable.Instance.TryMatch(classMask, names, out int modGroup, out int modTier))
+                if (minCount < 1 || minCount > MaxQuickModMinCount)
                     return ParseFail(out fields);
-                list.Add(new QuickModCondition(modGroup, modTier, minCount));
+                if (ExplicitModTable.Instance.TryMatch(classMask, names, out int modGroup, out int modTier))
+                {
+                    list.Add(new QuickModCondition(modGroup, modTier, minCount));
+                }
+                else if (minCount == 1
+                    && ExplicitModTable.Instance.TryMatchClause(classMask, names, out var clause)
+                    && clause.Count > 1)
+                {
+                    for (int k = 0; k < clause.Count; k++)
+                        list.Add(new QuickModCondition(clause[k].Group, clause[k].Tier, 1, k > 0));
+                }
+                else
+                {
+                    return ParseFail(out fields);
+                }
+                if (list.Count > MaxQuickMods) return ParseFail(out fields);
             }
             parsedMods = [.. list];
         }
-        fields = new QuickRuleFields(hide, classMask, rarity, baseName,
+        fields = new QuickRuleFields(hide, classMask, rarity, baseName, gemType,
             itemLevelMin, itemLevelMax, qualityMin, qualityMax,
             socketsMin, socketsMax, linksMin, linksMax, stackMin, stackMax, corrupted,
             identified, mirrored, fractured, synthesised, enchanted,
@@ -4530,7 +4578,8 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickHide = fields.Hide;
         _quickClassMask = fields.ClassMask;
         _quickRarityIndex = fields.RarityIndex;
-        _quickBase = fields.Base;
+        _quickBase = ExplicitBaseTable.Instance.DisplayList(fields.Base ?? "");
+        _quickGemType = GemTypeTable.Instance.NormalizeKey(fields.GemType);
         _quickItemLevelMin = fields.ItemLevelMin;
         _quickItemLevelMax = fields.ItemLevelMax;
         _quickQualityMin = fields.QualityMin;
@@ -4561,6 +4610,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         _quickMapTierMax = fields.MapTierMax;
         _quickGemLevelMin = fields.GemLevelMin;
         _quickGemLevelMax = fields.GemLevelMax;
+        // _quickGemType was applied together with Base so parsing can strip detected gem names.
         _quickAreaLevelMin = fields.AreaLevelMin;
         _quickAreaLevelMax = fields.AreaLevelMax;
         _quickDropLevelMin = fields.DropLevelMin;
@@ -4586,6 +4636,16 @@ public sealed class ServerFiltersClientMod : IClientMod
     string QuickTargetCondition()
     {
         var baseNames = QuickBaseNames();
+        if (_quickGemType.Length > 0)
+        {
+            string[] gemNames = GemTypeTable.Instance.NamesFor(_quickGemType);
+            if (gemNames.Length > 0)
+            {
+                var seen = new HashSet<string>(baseNames, StringComparer.OrdinalIgnoreCase);
+                foreach (string gemName in gemNames)
+                    if (seen.Add(gemName)) baseNames.Add(gemName);
+            }
+        }
         if (QuickNeedsScopedBase()
             && (baseNames.Count == 0 || (baseNames.Count == 1
                 && string.Equals(baseNames[0], ExplicitModTable.BaseScopedBase,
@@ -4600,15 +4660,44 @@ public sealed class ServerFiltersClientMod : IClientMod
         return QuickClassCondition(_quickClassMask);
     }
 
+    static int QuickModTier(QuickModCondition condition) =>
+        condition.Tier <= 0 ? ExplicitModTable.MaxTier
+            : Math.Clamp(condition.Tier, 1, ExplicitModTable.MaxTier);
+
+    static int QuickModMinCount(QuickModCondition condition) =>
+        Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
+
+    bool QuickModClauseHasOr(int index)
+    {
+        if (index < 0 || index >= _quickMods.Count) return false;
+        if (index + 1 < _quickMods.Count && _quickMods[index + 1].OrPrevious) return true;
+        return index > 0 && _quickMods[index].OrPrevious;
+    }
+
     IEnumerable<string> ExplicitModConditions()
     {
-        foreach (QuickModCondition condition in _quickMods)
+        int i = 0;
+        while (i < _quickMods.Count)
         {
-            int tier = condition.Tier <= 0
-                ? ExplicitModTable.MaxTier
-                : Math.Clamp(condition.Tier, 1, ExplicitModTable.MaxTier);
-            yield return ExplicitModTable.Instance.BuildCondition(_quickClassMask, condition.Group, tier,
-                Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount));
+            int start = i;
+            i++;
+            while (i < _quickMods.Count && _quickMods[i].OrPrevious) i++;
+            if (i - start == 1)
+            {
+                QuickModCondition condition = _quickMods[start];
+                yield return ExplicitModTable.Instance.BuildCondition(_quickClassMask, condition.Group,
+                    QuickModTier(condition), QuickModMinCount(condition));
+                continue;
+            }
+            var names = new SortedSet<string>(StringComparer.Ordinal);
+            for (int k = start; k < i; k++)
+            {
+                QuickModCondition condition = _quickMods[k];
+                foreach (string name in ExplicitModTable.Instance.NamesFor(_quickClassMask,
+                             condition.Group, QuickModTier(condition)))
+                    names.Add(name);
+            }
+            yield return ExplicitModTable.BuildNamesCondition(names, 1);
         }
     }
 
@@ -4671,6 +4760,8 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         if (QuickTargetCondition().Length == 0)
             return Loc.T("Pick a class or type a base name first.");
+        if (_quickGemType.Length > 0 && GemTypeTable.Instance.NamesFor(_quickGemType).Length == 0)
+            return Loc.T("Pick a valid gem type.");
         var baseNames = QuickBaseNames();
         if (QuickNeedsScopedBase() && baseNames.Count > 0
             && (baseNames.Count != 1 || !string.Equals(baseNames[0],
@@ -4692,9 +4783,15 @@ public sealed class ServerFiltersClientMod : IClientMod
                 socketColors.Length, _quickSocketsMax);
         if (_quickMods.Count > 0 && ExplicitModConditions().Any(condition => condition.Length == 0))
             return Loc.T("Pick an item class supported by the explicit mod filter.");
+        for (int i = 0; i < _quickMods.Count; i++)
+        {
+            if (!QuickModClauseHasOr(i)) continue;
+            if (QuickModMinCount(_quickMods[i]) <= 1) continue;
+            return Loc.T("OR requires count 1 (any) on combined mods.");
+        }
         foreach (QuickModCondition condition in _quickMods)
         {
-            int minCount = Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
+            int minCount = QuickModMinCount(condition);
             if (minCount <= 1) continue;
             int maxTier = condition.Tier <= 0 ? ExplicitModTable.MaxTier : condition.Tier;
             int names = ExplicitModTable.Instance.NamesFor(_quickClassMask, condition.Group, maxTier).Length;
@@ -4805,7 +4902,18 @@ public sealed class ServerFiltersClientMod : IClientMod
     {
         var parts = new List<string> { _quickHide ? "Hide" : "Show" };
         string target = QuickTargetCondition();
-        if (target.Length > 0) parts.Add(target);
+        bool hasGemType = _quickGemType.Length > 0
+            && GemTypeTable.Instance.NamesFor(_quickGemType).Length > 0;
+        if (hasGemType)
+        {
+            string gemLabel = Loc.T(GemTypeTable.Instance.Label(_quickGemType));
+            parts.Add(Loc.T("Gem type: {0}", gemLabel));
+            if (QuickBaseNames().Count > 0) parts.Add(target);
+        }
+        else if (target.Length > 0)
+        {
+            parts.Add(target);
+        }
         if (rarityCondition.Length > 0) parts.Add(rarityCondition);
         AddPreviewRange(parts, "ItemLevel", _quickItemLevelMin, _quickItemLevelMax);
         AddPreviewRange(parts, "Quality", _quickQualityMin, _quickQualityMax);
@@ -4838,17 +4946,27 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickMods.Count > 0)
         {
             var modParts = new List<string>();
-            foreach (QuickModCondition condition in _quickMods)
+            int m = 0;
+            while (m < _quickMods.Count)
             {
-                int labelIndex = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
-                string tierText = condition.Tier <= 0
-                    ? "any tier"
-                    : (condition.Tier == 1 ? "T1" : $"T1-T{condition.Tier}");
-                int minCount = Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
-                string suffix = minCount > 1 ? $" (need {minCount}+)" : "";
-                modParts.Add($"{ExplicitModTable.GroupLabels[labelIndex]} {tierText}{suffix}");
+                int start = m;
+                m++;
+                while (m < _quickMods.Count && _quickMods[m].OrPrevious) m++;
+                var clause = new List<string>();
+                for (int k = start; k < m; k++)
+                {
+                    QuickModCondition condition = _quickMods[k];
+                    int labelIndex = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
+                    string tierText = condition.Tier <= 0
+                        ? "any tier"
+                        : (condition.Tier == 1 ? "T1" : $"T1-T{condition.Tier}");
+                    int minCount = QuickModMinCount(condition);
+                    string suffix = minCount > 1 ? $" (need {minCount}+)" : "";
+                    clause.Add($"{ExplicitModTable.GroupLabels[labelIndex]} {tierText}{suffix}");
+                }
+                modParts.Add(string.Join($" {Loc.T("OR")} ", clause));
             }
-            parts.Add("ExplicitMod: " + string.Join(" + ", modParts));
+            parts.Add("ExplicitMod: " + string.Join($" {Loc.T("AND")} ", modParts));
         }
         if (!_quickHide && _quickStyle.HasAny)
         {
@@ -4871,7 +4989,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         bool itemSet = _quickItemLevelMin > 0 || _quickItemLevelMax > 0
             || _quickQualityMin > 0 || _quickQualityMax > 0 || _quickStackMin > 0 || _quickStackMax > 0
             || _quickMapTierMin > 0 || _quickMapTierMax > 0
-            || _quickGemLevelMin > 0 || _quickGemLevelMax > 0
+            || _quickGemLevelMin > 0 || _quickGemLevelMax > 0 || _quickGemType.Length > 0
             || _quickAreaLevelMin > 0 || _quickAreaLevelMax > 0
             || _quickDropLevelMin > 0 || _quickDropLevelMax > 0
             || _quickWidthMin > 0 || _quickWidthMax > 0
@@ -5022,36 +5140,45 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.BeginChild("##base_list", 320f * s, 200f * s, OverlayChildFlags.None,
             OverlayWindowFlags.NoNavInputs | OverlayWindowFlags.NoNavFocus);
         string[] baseMatches = ExplicitBaseTable.Instance.Search(_quickClassMask, _baseSearch, 150,
-            out int baseTotal, QuickClasses);
+            out int baseTotal, Loc.LocalizeAll(QuickClasses));
         if (baseTotal == 0) ui.TextDisabled(Loc.T("no matching bases"));
         if (_baseSearch.Trim().Length == 0 && _pickerPrefs is not null
             && _pickerPrefs.RecentBases.Count > 0)
         {
             int recentShown = 0;
-            foreach (string recentBase in _pickerPrefs.RecentBases)
+            ui.PushId("base_recent");
+            foreach (string recentRaw in _pickerPrefs.RecentBases)
             {
+                string recentBase = ExplicitBaseTable.Instance.CanonicalName(recentRaw);
                 ulong recentMask = ExplicitBaseTable.Instance.ClassMaskFor(recentBase);
                 if (_quickClassMask != 0 && (recentMask & _quickClassMask) == 0) continue;
                 if (recentShown == 0) ui.TextDisabled(Loc.T("Recent"));
                 recentShown++;
                 int chosen = chosenBases.FindIndex(n =>
                     string.Equals(n, recentBase, StringComparison.OrdinalIgnoreCase));
-                if (ui.Selectable(recentBase, chosen >= 0))
+                ui.PushId(recentBase);
+                if (ui.Selectable(ExplicitBaseTable.Instance.DisplayName(recentBase), chosen >= 0))
                     ToggleQuickBase(chosenBases, recentBase);
+                ui.PopId();
             }
+            ui.PopId();
             if (recentShown > 0)
             {
                 ui.TextDisabled(Loc.T("All bases"));
                 ui.Separator();
             }
         }
+        ui.PushId("base_all");
         foreach (string baseMatch in baseMatches)
         {
             int chosen = chosenBases.FindIndex(n =>
                 string.Equals(n, baseMatch, StringComparison.OrdinalIgnoreCase));
-            if (ui.Selectable(baseMatch, chosen >= 0))
+            ui.PushId(baseMatch);
+            if (ui.Selectable(ExplicitBaseTable.Instance.DisplayName(baseMatch), chosen >= 0))
                 ToggleQuickBase(chosenBases, baseMatch);
+            ui.PopId();
         }
+        ui.PopId();
         if (baseTotal > baseMatches.Length)
             ui.TextDisabled(Loc.T("showing {0} of {1}; type to narrow", baseMatches.Length, baseTotal));
         ui.EndChild();
@@ -5095,6 +5222,25 @@ public sealed class ServerFiltersClientMod : IClientMod
         ui.SameLine(0f, 10f * s);
         DrawQuickRangeField(ui, "Area lvl", "quick_area_level",
             ref _quickAreaLevelMin, ref _quickAreaLevelMax, 100, s);
+
+        ui.TextColored(PoeMuted, Loc.T("Gem type"));
+        ui.SameLine(0f, 6f * s);
+        IReadOnlyList<string> gemKeys = GemTypeTable.Instance.Keys;
+        string[] gemLabels = new string[gemKeys.Count + 1];
+        gemLabels[0] = Loc.T("All gems");
+        int gemTypeIndex = 0;
+        for (int i = 0; i < gemKeys.Count; i++)
+        {
+            gemLabels[i + 1] = Loc.T(GemTypeTable.Instance.Label(gemKeys[i]));
+            if (string.Equals(gemKeys[i], _quickGemType, StringComparison.OrdinalIgnoreCase))
+                gemTypeIndex = i + 1;
+        }
+        ui.SetNextItemWidth(200f * s);
+        ui.Combo("##quick_gem_type", ref gemTypeIndex, gemLabels);
+        _quickGemType = gemTypeIndex > 0 && gemTypeIndex <= gemKeys.Count
+            ? gemKeys[gemTypeIndex - 1] : "";
+        ui.SameLine(0f, 8f * s);
+        ui.TextDisabled(Loc.T("Adds BaseType for the chosen gem category."));
 
         DrawQuickRangeField(ui, "Drop level", "quick_drop_level",
             ref _quickDropLevelMin, ref _quickDropLevelMax, 100, s);
@@ -5296,18 +5442,34 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 8f * s);
             ui.TextDisabled(Loc.T("no conditions; item must match every added mod"));
         }
+        else
+        {
+            ui.TextDisabled(Loc.T("AND = all mods; OR = any of the linked mods (count 1)."));
+        }
         for (int m = 0; m < _quickMods.Count; m++)
         {
             QuickModCondition condition = _quickMods[m];
             int group = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
             int tier = Math.Clamp(condition.Tier, 0, ExplicitModTable.MaxTier);
             int minCount = Math.Clamp(condition.MinCount, 1, MaxQuickModMinCount);
+            bool orPrev = condition.OrPrevious;
             int maxTier = tier <= 0 ? ExplicitModTable.MaxTier : tier;
             int GroupCount(int candidate) => classMask == 0 ? -1
                 : ExplicitModTable.Instance.NamesFor(classMask, candidate, maxTier).Length;
             bool GroupVisible(int candidate) =>
                 ShowPickerGroup(_pickerAvailableOnly && classMask != 0, GroupCount(candidate));
             ui.PushId(m);
+            if (m > 0)
+            {
+                if (PoeSmallButton(ui, orPrev ? Loc.T("OR") : Loc.T("AND"),
+                        key + $"modop{m}",
+                        orPrev ? PoeButtonKind.Primary : PoeButtonKind.Neutral))
+                {
+                    orPrev = !orPrev;
+                    _quickMods[m] = new QuickModCondition(group, tier, minCount, orPrev);
+                }
+                ui.SameLine(0f, 4f * s);
+            }
             if (PoeButton(ui, Loc.GroupLabel(group) + "  v",
                     key + $"modgroup{m}", 220f * s, 24f * s))
             {
@@ -5353,7 +5515,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                         ui.PopId();
                         if (!pickedFav) continue;
                         group = favGroup;
-                        _quickMods[m] = new QuickModCondition(favGroup, tier, minCount);
+                        _quickMods[m] = new QuickModCondition(favGroup, tier, minCount, orPrev);
                         RecordGroupRecent(favGroup);
                         ui.CloseCurrentPopup();
                         pickedInPopup = true;
@@ -5376,7 +5538,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                         ui.PopId();
                         if (!pickedRecent) continue;
                         group = recentGroup;
-                        _quickMods[m] = new QuickModCondition(recentGroup, tier, minCount);
+                        _quickMods[m] = new QuickModCondition(recentGroup, tier, minCount, orPrev);
                         RecordGroupRecent(recentGroup);
                         ui.CloseCurrentPopup();
                         pickedInPopup = true;
@@ -5399,7 +5561,7 @@ public sealed class ServerFiltersClientMod : IClientMod
                     ui.PopId();
                     if (!picked) continue;
                     group = groupId;
-                    _quickMods[m] = new QuickModCondition(groupId, tier, minCount);
+                    _quickMods[m] = new QuickModCondition(groupId, tier, minCount, orPrev);
                     RecordGroupRecent(groupId);
                     ui.CloseCurrentPopup();
                     break;
@@ -5411,13 +5573,13 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.SameLine(0f, 8f * s);
             ui.SetNextItemWidth(110f * s);
             ui.Combo("##quick_mod_tier", ref tier, Loc.TierLabelsDisplay);
-            _quickMods[m] = new QuickModCondition(group, tier, minCount);
+            _quickMods[m] = new QuickModCondition(group, tier, minCount, orPrev);
             ui.SameLine(0f, 6f * s);
             int minCountIndex = minCount - 1;
             ui.SetNextItemWidth(74f * s);
             ui.Combo("##quick_mod_mincount", ref minCountIndex, Loc.LocalizeAll(QuickModCountLabels));
             minCount = Math.Clamp(minCountIndex + 1, 1, MaxQuickModMinCount);
-            _quickMods[m] = new QuickModCondition(group, tier, minCount);
+            _quickMods[m] = new QuickModCondition(group, tier, minCount, orPrev);
             ui.SameLine(0f, 8f * s);
             int nameCount = ExplicitModTable.Instance.NamesFor(classMask, group, maxTier).Length;
             if (nameCount == 0)
@@ -5432,6 +5594,8 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (PoeSmallButton(ui, Loc.T("Remove"), key + $"removemod{m}", PoeButtonKind.Danger))
             {
                 _quickMods.RemoveAt(m);
+                if (m < _quickMods.Count && _quickMods[m].OrPrevious)
+                    _quickMods[m] = _quickMods[m] with { OrPrevious = false };
                 m--;
             }
             ui.PopId();

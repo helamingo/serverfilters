@@ -55,6 +55,7 @@ void ResetQuick()
     Set("_quickMapTierMax", 0);
     Set("_quickGemLevelMin", 0);
     Set("_quickGemLevelMax", 0);
+    Set("_quickGemType", "");
     Set("_quickAreaLevelMin", 0);
     Set("_quickAreaLevelMax", 0);
     Set("_quickDropLevelMin", 0);
@@ -1023,7 +1024,7 @@ Assert(pickerBasesFiltered.RecentBases.SequenceEqual(["Astral Plate", "Hubris Ci
     "recent bases load filters invalid/duplicate entries");
 
 // Explicit mod coverage: new Ward group, fallback table entries and dynamic Ward classification.
-Assert(ExplicitModTable.MaxGroup == 61 && ExplicitModTable.GroupLabels.Length == 62
+Assert(ExplicitModTable.MaxGroup == 69 && ExplicitModTable.GroupLabels.Length == 70
     && ExplicitModTable.GroupLabels[61] == "Ward" && ExplicitModTable.WardGroup == 61,
     "Ward group registered at 61");
 string[] wardHelm = ExplicitModTable.Instance.NamesFor(1UL << 18, ExplicitModTable.WardGroup, 1);
@@ -1685,6 +1686,158 @@ Assert(ServerFiltersLoc.Preference == ServerFiltersLanguagePreference.Auto
     && ServerFiltersLoc.PreferenceTag == "auto"
     && ServerFiltersLoc.PreferenceLabel == "Language: Auto",
     "auto preference falls back to the game language and shows the English selector label");
+
+// Minion ailments group includes the Ghastly Eye Jewel poison chance affix.
+ulong abyss = 1UL << 26;
+string[] minionAilments = ExplicitModTable.Instance.NamesFor(abyss, ExplicitModTable.MinionAilmentsGroup, 1);
+Assert(minionAilments.Contains("of Venom") && minionAilments.Contains("of Combustion")
+    && minionAilments.Contains("of Bloodletting"),
+    "Minion Ailments group covers poison/ignite/bleed Ghastly Eye Jewel mods");
+Assert(ExplicitModTable.Instance.NamesFor(abyss, 28, 1).Contains("of Venom")
+    && !ExplicitModTable.Instance.NamesFor(abyss, 54, 1).Contains("of Venom"),
+    "of Venom remains in Minions and moved out of Minion Misc");
+
+// Gem level groups are split by concrete gem types.
+ulong wands = 1UL << 12;
+ulong bows = 1UL << 15;
+Assert(ExplicitModTable.Instance.NamesFor(wands, ExplicitModTable.SpellGemLevelsGroup, 3)
+        .Contains("Magister's"),
+    "Spell Gem Levels group includes spell skill gem wand prefix");
+Assert(ExplicitModTable.Instance.NamesFor(wands, ExplicitModTable.ElementalGemLevelsGroup, 3)
+        .Contains("Flame Shaper's") && ExplicitModTable.Instance.NamesFor(wands,
+        ExplicitModTable.ChaosGemLevelsGroup, 3).Contains("Mad Lord's"),
+    "Elemental and Chaos Gem Level groups split elemental/chaos spell affixes");
+Assert(ExplicitModTable.Instance.NamesFor(bows, ExplicitModTable.SocketedGemLevelsGroup, 2)
+        .Contains("Sharpshooter's") && ExplicitModTable.Instance.NamesFor(bows,
+        ExplicitModTable.AttackGemLevelsGroup, 2).Contains("Sharpshooter's"),
+    "Socketed and Attack Gem Level groups include bow socketed gem affix");
+Assert(ExplicitModTable.Instance.NamesFor(wands, 29, 3).Contains("Magister's"),
+    "Gem Levels master group still contains all gem-level mods");
+
+// OR / AND quick mod clauses: one HasExplicitMod line holds the OR union, round-trips to conditions.
+ResetQuick();
+Set("_quickHide", false);
+Set("_quickClassMask", 1UL << 19);
+ulong body = 1UL << 19;
+string[] lifeNames = ExplicitModTable.Instance.NamesFor(body, 0, 1);
+string[] coldNames = ExplicitModTable.Instance.NamesFor(body, 12, 1);
+string union = ExplicitModTable.BuildNamesCondition(lifeNames.Concat(coldNames));
+string orText = "Show\n    Class \"Body Armours\"\n    " + union;
+var orParse = Parse(orText);
+Assert(orParse.ok, "OR union HasExplicitMod parses back as quick rule");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [orParse.box]);
+var orMods = (System.Collections.IList)Get("_quickMods")!;
+Assert(orMods.Count == 2
+    && !(bool)orMods[0]!.GetType().GetProperty("OrPrevious")!.GetValue(orMods[0])!
+    && (bool)orMods[1]!.GetType().GetProperty("OrPrevious")!.GetValue(orMods[1])!,
+    "OR union decomposes into two linked mod conditions");
+Assert(Build() == orText, "OR mod clause builds back to the same union line");
+string orPreview = (string)t.GetMethod("QuickRulePreviewText", Instance)!.Invoke(mod, [""])!;
+Assert(orPreview.Contains(" OR ") && orPreview.Contains("ExplicitMod:"),
+    "OR mod clause appears in preview");
+
+ResetQuick();
+Set("_quickHide", false);
+Set("_quickClassMask", 1UL << 19);
+object orFirst = Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { 0, 1, 1, false }, null)!;
+object orSecond = Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { 12, 1, 1, true }, null)!;
+object andThird = Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { 11, 1, 1, false }, null)!;
+orMods.Add(orFirst);
+orMods.Add(orSecond);
+orMods.Add(andThird);
+string orAndText = Build();
+int modLineCount = orAndText.Split('\n').Count(line => line.TrimStart().StartsWith("HasExplicitMod ", StringComparison.Ordinal));
+Assert(modLineCount == 2, "OR clause emits one line and following AND condition emits another");
+var orAndParse = Parse(orAndText);
+Assert(orAndParse.ok, "OR + AND quick mod rule round-trips");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [orAndParse.box]);
+Assert(Build() == orAndText, "OR + AND rule builds identically after parse");
+
+ResetQuick();
+Set("_quickClassMask", 1UL << 19);
+orMods.Add(Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { 0, 1, 1, false }, null)!);
+orMods.Add(Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { 12, 1, 2, true }, null)!);
+string? orCountError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(orCountError is not null && orCountError.Contains("OR requires count 1"),
+    "OR rejects counted mod conditions");
+
+// Gem type selector: BaseType gem list + GemLevel round-trip.
+ResetQuick();
+Set("_quickHide", false);
+Set("_quickClassMask", 0UL);
+Set("_quickGemType", "minion");
+Set("_quickGemLevelMin", 20);
+string gemRule = Build();
+Assert(gemRule.Contains("    BaseType \"") && gemRule.Contains("\"Raise Zombie\"")
+    && gemRule.Contains("\"Summon Skeletons\"") && gemRule.Contains("    GemLevel >= 20"),
+    "Gem type minion emits BaseType gem list and GemLevel range");
+var gemParse = Parse(gemRule);
+Assert(gemParse.ok && (string)FieldVal(gemParse, "GemType")! == "minion"
+    && (string)FieldVal(gemParse, "Base")! == ""
+    && (int)FieldVal(gemParse, "GemLevelMin")! == 20,
+    "Gem type round-trips from quick rule text");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [gemParse.box]);
+Assert((string)Get("_quickGemType")! == "minion" && Build() == gemRule,
+    "Gem type builder round-trips minion gems");
+string gemPreview = (string)t.GetMethod("QuickRulePreviewText", Instance)!.Invoke(mod, [""])!;
+Assert(gemPreview.Contains("Gem type: Minion"),
+    "Gem type appears in quick rule preview");
+
+ResetQuick();
+Set("_quickHide", false);
+Set("_quickClassMask", 0UL);
+Set("_quickBase", "Astral Plate");
+Set("_quickGemType", "minion");
+string gemAndBaseRule = Build();
+Assert(gemAndBaseRule.Contains("\"Astral Plate\"") && gemAndBaseRule.Contains("\"Raise Zombie\""),
+    "Gem type combines with explicit base names");
+var gemAndBaseParse = Parse(gemAndBaseRule);
+Assert(gemAndBaseParse.ok && (string)FieldVal(gemAndBaseParse, "GemType")! == "minion"
+    && (string)FieldVal(gemAndBaseParse, "Base")! == "Astral Plate",
+    "Gem type + explicit base splits back correctly");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [gemAndBaseParse.box]);
+Assert(Build() == gemAndBaseRule, "Gem type + explicit base round-trips");
+
+// Base name localization keeps canonical English in filter syntax while displaying Russian.
+var baseTableInstance = ExplicitBaseTable.Instance;
+var ruBaseMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+{
+    ["Astral Plate"] = "Астральная пластина",
+    ["Ghastly Eye Jewel"] = "Призрачный глазной самоцвет",
+};
+Assert(baseTableInstance.ApplyLocalizationLookupForTests(ruBaseMap) == 2
+    && baseTableInstance.DisplayName("Astral Plate") == "Астральная пластина"
+    && baseTableInstance.CanonicalName("Призрачный глазной самоцвет") == "Ghastly Eye Jewel"
+    && baseTableInstance.DisplayList("Astral Plate, Ghastly Eye Jewel")
+        == "Астральная пластина, Призрачный глазной самоцвет"
+    && baseTableInstance.CanonicalList("Астральная пластина, Призрачный глазной самоцвет")
+        == "Astral Plate, Ghastly Eye Jewel",
+    "base localization maps canonical and localized names both ways");
+var (ruSearch, _) = SearchBases(1UL << 26, "Призрачный", 50);
+Assert(ruSearch.Contains("Ghastly Eye Jewel"), "base search matches localized Russian name");
+ResetQuick();
+Set("_quickHide", false);
+Set("_quickClassMask", 0UL);
+Set("_quickBase", "Астральная пластина");
+Assert(Build() == "Show\n    BaseType \"Astral Plate\"",
+    "localized base input still emits canonical BaseType");
+baseTableInstance.ClearLocalization();
+Assert(baseTableInstance.DisplayName("Astral Plate") == "Astral Plate",
+    "base localization clears back to canonical English");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 

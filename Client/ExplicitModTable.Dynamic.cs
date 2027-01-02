@@ -257,6 +257,13 @@ sealed partial class ExplicitModTable
             groups.Add(53);
             matched = true;
         }
+        if (stat.Contains("minions_chance_to_poison_on_hit", StringComparison.Ordinal)
+            || stat.Contains("minion_bleed_on_hit", StringComparison.Ordinal)
+            || stat.Contains("minion_chance_to_ignite", StringComparison.Ordinal))
+        {
+            groups.Add(MinionAilmentsGroup);
+            matched = true;
+        }
         if (!matched) groups.Add(54);
     }
 
@@ -355,7 +362,33 @@ sealed partial class ExplicitModTable
         }
         if (stat.Contains("spell_damage", StringComparison.Ordinal)) groups.Add(26);
         if (stat.Contains("damage_over_time", StringComparison.Ordinal)) groups.Add(27);
-        if (stat.Contains("gem_level", StringComparison.Ordinal)) groups.Add(29);
+        if (stat.Contains("gem_level", StringComparison.Ordinal))
+        {
+            groups.Add(29);
+            if (stat.Contains("local_socketed_", StringComparison.Ordinal))
+                groups.Add(SocketedGemLevelsGroup);
+            if (stat.Contains("spell", StringComparison.Ordinal))
+                groups.Add(SpellGemLevelsGroup);
+            if (stat.Contains("fire", StringComparison.Ordinal)
+                || stat.Contains("cold", StringComparison.Ordinal)
+                || stat.Contains("lightning", StringComparison.Ordinal))
+                groups.Add(ElementalGemLevelsGroup);
+            if (stat.Contains("chaos", StringComparison.Ordinal))
+                groups.Add(ChaosGemLevelsGroup);
+            if (stat.Contains("physical", StringComparison.Ordinal))
+                groups.Add(PhysicalGemLevelsGroup);
+            if (stat.Contains("melee", StringComparison.Ordinal)
+                || stat.Contains("bow", StringComparison.Ordinal)
+                || stat.Contains("trap", StringComparison.Ordinal)
+                || stat.Contains("mine", StringComparison.Ordinal)
+                || stat.Contains("attack", StringComparison.Ordinal))
+                groups.Add(AttackGemLevelsGroup);
+            if (stat.Contains("support_gem_level", StringComparison.Ordinal)
+                || stat.Contains("aura_gem_level", StringComparison.Ordinal)
+                || stat.Contains("curse_gem_level", StringComparison.Ordinal)
+                || stat.Contains("active_skill_gem_level", StringComparison.Ordinal))
+                groups.Add(SupportAuraGemLevelsGroup);
+        }
         groups.Remove(-1);
     }
 }

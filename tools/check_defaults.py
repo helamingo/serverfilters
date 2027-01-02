@@ -12,6 +12,7 @@ CLIENT_SOURCE = ROOT / "Client" / "ServerFiltersClientMod.cs"
 MODS_TSV = ROOT / "Client" / "Defaults" / "explicit_mods.tsv"
 CLASSES_TSV = ROOT / "Client" / "Defaults" / "explicit_classes.tsv"
 BASES_TSV = ROOT / "Client" / "Defaults" / "explicit_bases.tsv"
+GEM_TYPES_TSV = ROOT / "Client" / "Defaults" / "gem_types.tsv"
 
 
 def fail(message: str) -> None:
@@ -68,7 +69,7 @@ def main() -> None:
         if not group_text.isdigit():
             fail(f"line {number}: bad group {group_text!r}")
         group = int(group_text)
-        if not 0 <= group <= 61:
+        if not 0 <= group <= 69:
             fail(f"line {number}: group out of range {group}")
         if (name, group) in seen_name_group:
             fail(f"line {number}: duplicate name/group {name!r}/{group}")
@@ -135,8 +136,32 @@ def main() -> None:
     if astral is None or not (int(astral) & (1 << quick_labels.index("Body Armours"))):
         fail("Astral Plate is missing its Body Armours class bit")
 
+    gem_lines = GEM_TYPES_TSV.read_text(encoding="utf-8").splitlines()
+    if not gem_lines or not gem_lines[0].startswith("# generated from client.db"):
+        fail("gem_types.tsv has no generated header")
+    gem_keys = set()
+    gem_names = set()
+    for number, line in enumerate(gem_lines[1:], 2):
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        key = parts[0]
+        if not key or key in gem_keys:
+            fail(f"gem_types line {number}: bad or duplicate key {key!r}")
+        gem_keys.add(key)
+        if len(parts) < 2:
+            fail(f"gem_types line {number}: no gem names")
+        gem_names.update(parts[1:])
+    for required in ("minion", "elemental", "spell", "support"):
+        if required not in gem_keys:
+            fail(f"gem_types.tsv missing {required!r}")
+    for required in ("Raise Zombie", "Summon Skeletons"):
+        if required not in gem_names:
+            fail(f"gem_types.tsv missing gem {required!r}")
+
     print(f"ok: explicit_mods entries={entry_count} names={len(names)} groups={len(groups)} "
-          f"stock_rows={stock_rows}; explicit_bases={len(seen_bases)}; classes={quick_count}")
+          f"stock_rows={stock_rows}; explicit_bases={len(seen_bases)}; "
+          f"gem_types={len(gem_keys)}; classes={quick_count}")
 
 
 if __name__ == "__main__":

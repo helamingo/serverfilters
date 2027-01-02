@@ -11,14 +11,22 @@ namespace LocalExile.Mods.ServerFilters.Client;
 /// </summary>
 sealed partial class ExplicitModTable
 {
-    public const int MaxDataGroup = 61;
-    public const int MaxGroup = 61;
+    public const int MaxDataGroup = 69;
+    public const int MaxGroup = 69;
     public const int MaxTier = 13;
     public const int ElementalResistanceGroup = 45;
     public const int FirstBaseScopedGroup = 55;
     public const int MaxBaseScopedGroup = 59;
     public const int CustomGroup = 60;
     public const int WardGroup = 61;
+    public const int MinionAilmentsGroup = 62;
+    public const int SpellGemLevelsGroup = 63;
+    public const int SocketedGemLevelsGroup = 64;
+    public const int ElementalGemLevelsGroup = 65;
+    public const int ChaosGemLevelsGroup = 66;
+    public const int PhysicalGemLevelsGroup = 67;
+    public const int AttackGemLevelsGroup = 68;
+    public const int SupportAuraGemLevelsGroup = 69;
     public const string BaseScopedBase = "Ghastly Eye Jewel";
     static readonly int[] ElementalResistanceSources = [11, 12, 13];
 
@@ -41,6 +49,8 @@ sealed partial class ExplicitModTable
         "Minion Critical", "Minion Movement Speed", "Minion Defences", "Minion Gem Levels",
         "Minion Misc", "Minion Added Physical", "Minion Added Fire", "Minion Added Cold",
         "Minion Added Lightning", "Minion Added Chaos", "Custom / Other", "Ward",
+        "Minion Ailments", "Spell Gem Levels", "Socketed Gem Levels", "Elemental Gem Levels",
+        "Chaos Gem Levels", "Physical Gem Levels", "Attack Gem Levels", "Support & Aura Gem Levels",
     ];
 
     public static bool RequiresBase(int group) =>
@@ -271,12 +281,65 @@ sealed partial class ExplicitModTable
     {
         string[] names = NamesFor(classMask, group, maxTier);
         if (names.Length == 0) return "";
+        return BuildNamesCondition(names, minCount);
+    }
+
+    public static string BuildNamesCondition(IEnumerable<string> names, int minCount = 1)
+    {
+        string[] ordered = [.. names.Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)];
+        if (ordered.Length == 0) return "";
         var sb = new StringBuilder("HasExplicitMod");
         if (minCount > 1)
             sb.Append(" >=").Append(Math.Min(minCount, 20).ToString(CultureInfo.InvariantCulture));
-        foreach (string name in names)
+        foreach (string name in ordered)
             sb.Append(" \"").Append(name.Replace("\"", "'")).Append('"');
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Matches a HasExplicitMod name list from one OR clause back to one or more group/tier
+    /// conditions whose name sets form the list (or a single condition matching the whole list).
+    /// </summary>
+    public bool TryMatchClause(ulong classMask, IReadOnlyList<string> names,
+        out List<(int Group, int Tier)> conditions)
+    {
+        conditions = [];
+        if (classMask == 0 || names.Count == 0) return false;
+        if (TryMatch(classMask, names, out int group, out int tier))
+        {
+            conditions.Add((group, tier));
+            return true;
+        }
+        var remaining = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        while (remaining.Count > 0 && conditions.Count < 8)
+        {
+            int bestGroup = -1, bestTier = 0, bestCount = 0;
+            string[]? bestNames = null;
+            for (int g = 0; g <= MaxGroup; g++)
+            {
+                for (int t = 1; t <= MaxTier; t++)
+                {
+                    string[] candidate = NamesFor(classMask, g, t);
+                    if (candidate.Length == 0 || candidate.Length > remaining.Count) continue;
+                    bool subset = true;
+                    foreach (string name in candidate)
+                    {
+                        if (!remaining.Contains(name)) { subset = false; break; }
+                    }
+                    if (!subset) continue;
+                    if (candidate.Length <= bestCount) continue;
+                    bestGroup = g;
+                    bestTier = t;
+                    bestCount = candidate.Length;
+                    bestNames = candidate;
+                }
+            }
+            if (bestNames is null) return false;
+            conditions.Add((bestGroup, bestTier));
+            foreach (string name in bestNames) remaining.Remove(name);
+        }
+        return remaining.Count == 0 && conditions.Count > 0;
     }
 
     /// <summary>Matches a parsed HasExplicitMod name list back to a stat group and tier.</summary>

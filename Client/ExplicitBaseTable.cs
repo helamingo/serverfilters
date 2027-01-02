@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using LocalExile.Client.Sdk.Engine;
 
 namespace LocalExile.Mods.ServerFilters.Client;
 
@@ -11,10 +12,15 @@ sealed class ExplicitBaseTable
     public static ExplicitBaseTable Instance { get; } = Load();
 
     readonly (string Name, ulong ClassMask)[] _entries;
+    readonly Dictionary<string, string> _canonicalNames = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, string> _localized = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, string> _canonicalByLocalized = new(StringComparer.OrdinalIgnoreCase);
 
     ExplicitBaseTable((string Name, ulong ClassMask)[] entries)
     {
         _entries = entries;
+        foreach ((string name, _) in entries)
+            _canonicalNames.TryAdd(name, name);
     }
 
     static ExplicitBaseTable Load()
@@ -38,10 +44,146 @@ sealed class ExplicitBaseTable
         return new ExplicitBaseTable([.. entries]);
     }
 
+    static string[] DataLanguageCandidates(ServerFiltersLanguage language) => language switch
+    {
+        ServerFiltersLanguage.Russian => ["Russian"],
+        ServerFiltersLanguage.Chinese =>
+            ["Simplified Chinese", "Traditional Chinese", "Chinese", "zh-CN"],
+        _ => [],
+    };
+
+    /// <summary>
+    /// Loads localized BaseItemTypes names from the client's dat tables for the selected UI language.
+    /// Canonical English names remain the internal keys used in filter syntax and picker prefs.
+    /// </summary>
+    public int ApplyLocalization(IDatTableService? datTables, ServerFiltersLanguage language,
+        Action<string>? log = null)
+    {
+        ClearLocalization();
+        if (datTables is null || language == ServerFiltersLanguage.English) return 0;
+        try
+        {
+            IDatTable? english = datTables.GetTable("BaseItemTypes", "English")
+                ?? datTables.GetTable("BaseItemTypes");
+            if (english is null || english.RowCount == 0)
+            {
+                log?.Invoke($"base localization: no {language} BaseItemTypes table");
+                return 0;
+            }
+            var englishById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < english.RowCount; i++)
+            {
+                IDatRow row = english.GetRow(i);
+                string id = (row.GetString("Id") ?? "").Trim();
+                string name = (row.GetString("Name") ?? "").Trim();
+                if (id.Length > 0 && name.Length > 0) englishById[id] = name;
+            }
+            foreach (string candidate in DataLanguageCandidates(language))
+            {
+                IDatTable? localized = datTables.GetTable("BaseItemTypes", candidate);
+                if (localized is null || localized.RowCount == 0) continue;
+                var pairs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < localized.RowCount; i++)
+                {
+                    IDatRow row = localized.GetRow(i);
+                    string id = (row.GetString("Id") ?? "").Trim();
+                    string display = (row.GetString("Name") ?? "").Trim();
+                    if (id.Length == 0 || display.Length == 0) continue;
+                    if (!englishById.TryGetValue(id, out string? englishName)) continue;
+                    if (!_canonicalNames.TryGetValue(englishName, out string? canonical)) continue;
+                    if (string.Equals(canonical, display, StringComparison.OrdinalIgnoreCase)) continue;
+                    pairs[canonical] = display;
+                }
+                if (pairs.Count == 0) continue;
+                ApplyLocalizationMap(pairs);
+                log?.Invoke($"base localization: {_localized.Count} base name(s) via {candidate}");
+                return _localized.Count;
+            }
+            log?.Invoke($"base localization: no {language} BaseItemTypes names found");
+            return 0;
+        }
+        catch (Exception e)
+        {
+            ClearLocalization();
+            log?.Invoke($"base localization failed: {e.Message}");
+            return 0;
+        }
+    }
+
+    void ApplyLocalizationMap(IReadOnlyDictionary<string, string> pairs)
+    {
+        ClearLocalization();
+        foreach ((string canonicalKey, string display) in pairs)
+        {
+            if (display.Trim().Length == 0) continue;
+            if (!_canonicalNames.TryGetValue(canonicalKey, out string? canonical)) continue;
+            if (string.Equals(canonical, display, StringComparison.OrdinalIgnoreCase)) continue;
+            _localized[canonical] = display;
+            _canonicalByLocalized.TryAdd(display, canonical);
+        }
+    }
+
+    internal int ApplyLocalizationLookupForTests(IReadOnlyDictionary<string, string> pairs)
+    {
+        ApplyLocalizationMap(pairs);
+        return _localized.Count;
+    }
+
+    internal void ClearLocalization()
+    {
+        _localized.Clear();
+        _canonicalByLocalized.Clear();
+    }
+
+    public string CanonicalName(string name)
+    {
+        string trimmed = name.Trim();
+        if (_canonicalNames.TryGetValue(trimmed, out string? canonical)) return canonical;
+        if (_canonicalByLocalized.TryGetValue(trimmed, out canonical)) return canonical;
+        return trimmed;
+    }
+
+    public string DisplayName(string canonical)
+    {
+        string key = CanonicalName(canonical);
+        return _localized.TryGetValue(key, out string? display) ? display : key;
+    }
+
+    public string DisplayNameFor(string nameOrDisplay)
+    {
+        string key = CanonicalName(nameOrDisplay);
+        return _localized.TryGetValue(key, out string? display) ? display : key;
+    }
+
+    public string CanonicalList(string commaSeparated)
+    {
+        var names = new List<string>();
+        foreach (string raw in commaSeparated.Split(','))
+        {
+            string trimmed = raw.Trim().Replace("\"", "'");
+            if (trimmed.Length == 0) continue;
+            names.Add(CanonicalName(trimmed));
+        }
+        return string.Join(", ", names);
+    }
+
+    public string DisplayList(string commaSeparated)
+    {
+        var names = new List<string>();
+        foreach (string raw in commaSeparated.Split(','))
+        {
+            string trimmed = raw.Trim().Replace("\"", "'");
+            if (trimmed.Length == 0) continue;
+            names.Add(DisplayName(trimmed));
+        }
+        return string.Join(", ", names);
+    }
+
     public ulong ClassMaskFor(string name)
     {
+        string canonical = CanonicalName(name);
         foreach ((string entryName, ulong mask) in _entries)
-            if (string.Equals(entryName, name, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(entryName, canonical, StringComparison.OrdinalIgnoreCase))
                 return mask;
         return 0;
     }
@@ -130,22 +272,29 @@ sealed class ExplicitBaseTable
         return false;
     }
 
-    static bool TokenMatches(string name, ulong baseMask, string token, string[]? classLabels)
+    static bool TokenMatches(string name, string display, ulong baseMask, string token, string[]? classLabels)
     {
         if (name.Contains(token, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.Equals(name, display, StringComparison.Ordinal)
+            && display.Contains(token, StringComparison.OrdinalIgnoreCase))
+            return true;
         if (classLabels is not null && ClassLabelMatches(baseMask, token, classLabels)) return true;
         int maxDistance = MaxTypoDistance(token);
         if (maxDistance == 0) return false;
         string lower = token.ToLowerInvariant();
         if (WordsFuzzyMatch(name, lower, maxDistance)) return true;
+        if (!string.Equals(name, display, StringComparison.Ordinal)
+            && WordsFuzzyMatch(display, lower, maxDistance))
+            return true;
         return classLabels is not null
             && ClassLabelFuzzyMatches(baseMask, lower, classLabels, maxDistance);
     }
 
-    static bool Matches(string name, ulong baseMask, string[] tokens, string[]? classLabels)
+    static bool Matches(string name, string display, ulong baseMask, string[] tokens,
+        string[]? classLabels)
     {
         foreach (string token in tokens)
-            if (!TokenMatches(name, baseMask, token, classLabels)) return false;
+            if (!TokenMatches(name, display, baseMask, token, classLabels)) return false;
         return true;
     }
 
@@ -159,7 +308,8 @@ sealed class ExplicitBaseTable
         foreach ((string name, ulong baseMask) in _entries)
         {
             if (classMask != 0 && (baseMask & classMask) == 0) continue;
-            if (!Matches(name, baseMask, tokens, classLabels)) continue;
+            string display = DisplayName(name);
+            if (!Matches(name, display, baseMask, tokens, classLabels)) continue;
             total++;
             if (maxResults > 0 && names.Count >= maxResults) continue;
             names.Add(name);
