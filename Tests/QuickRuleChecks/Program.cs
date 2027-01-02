@@ -1967,6 +1967,26 @@ Assert(imported.Ok && admin.ReadItems().Count == 1
     && admin.ReadItems()[0].Tags.SequenceEqual(["tag1"])
     && File.Exists(Path.Combine(adminRoot, "catalog", "my-filter.filter")),
     "catalog import writes catalog entry and filter file");
+string importedJson = File.ReadAllText(Path.Combine(adminRoot, "catalog", "catalog.json"));
+Assert(importedJson.Contains("\"filters\"") && !importedJson.Contains("\"Filters\"")
+    && importedJson.Contains("\"id\": \"my-filter\"") && !importedJson.Contains("\"Id\""),
+    "catalog.json keeps the documented camelCase shape");
+Assert(File.ReadAllText(Path.Combine(adminRoot, "catalog", "catalog.json")).Contains("\"description\": \"desc\""),
+    "catalog.json metadata fields use camelCase");
+// Existing camelCase catalog files written by hand/older versions are accepted and rewritten.
+File.WriteAllText(Path.Combine(adminRoot, "catalog", "catalog.json"), """
+{
+  "filters": [
+    { "id": "my-filter", "name": "My Filter", "description": "desc", "version": "2", "file": "my-filter.filter", "tags": [ "tag1" ] }
+  ]
+}
+""");
+Assert(admin.ReadItems().Count == 1 && admin.ReadItems()[0].Name == "My Filter",
+    "catalog reads hand-written camelCase catalog.json");
+Assert(admin.SetField("my-filter", "name", "My Filter 2").Ok
+    && admin.ReadItems()[0].Name == "My Filter 2"
+    && File.ReadAllText(Path.Combine(adminRoot, "catalog", "catalog.json")).Contains("\"filters\""),
+    "catalog rewrite preserves camelCase keys");
 Assert(admin.SetField("my-filter", "version", "2.1").Ok
     && admin.ReadItems()[0].Version == "2.1"
     && admin.SetField("my-filter", "tags", "maps, strict").Ok

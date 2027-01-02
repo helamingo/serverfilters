@@ -52,6 +52,18 @@ def main() -> None:
     if stock_rows < 1000:
         fail(f"stock_mod_rows too small: {stock_rows}")
 
+    influence_expected = {
+        77: {"The Shaper's", "of Shaping", "Elevated Shaper's", "of Elevated Shaping"},
+        78: {"The Elder's", "of the Elder", "Elevated Elder's", "of the Elevated Elder"},
+        79: {"Crusader's", "of the Crusade", "Elevated Crusader's", "of the Elevated Crusade"},
+        80: {"Redeemer's", "of Redemption", "Elevated Redeemer's", "of Elevated Redemption"},
+        81: {"Hunter's", "of the Hunt", "Elevated Hunter's", "of the Elevated Hunt"},
+        82: {"Warlord's", "of the Conquest", "Elevated Warlord's", "of the Elevated Conquest"},
+    }
+    influence_core = {77: {"The Shaper's", "of Shaping"}, 78: {"The Elder's", "of the Elder"},
+                      79: {"Crusader's", "of the Crusade"}, 80: {"Redeemer's", "of Redemption"},
+                      81: {"Hunter's", "of the Hunt"}, 82: {"Warlord's", "of the Conquest"}}
+    influence_names = {}
     seen_name_group = set()
     group_classes = {}
     names = set()
@@ -71,6 +83,10 @@ def main() -> None:
         group = int(group_text)
         if not 0 <= group <= 83:
             fail(f"line {number}: group out of range {group}")
+        if group in influence_expected:
+            if name not in influence_expected[group]:
+                fail(f"line {number}: non-influence name {name!r} in influence group {group}")
+            influence_names.setdefault(group, set()).add(name)
         if (name, group) in seen_name_group:
             fail(f"line {number}: duplicate name/group {name!r}/{group}")
         seen_name_group.add((name, group))
@@ -115,6 +131,9 @@ def main() -> None:
             ailment_classes = group_classes.get((name, 62))
             if ailment_classes is None or not classes <= ailment_classes:
                 fail(f"minion ailment subgroup {group} {name!r} is not a subset of group 62")
+    for group, required in influence_core.items():
+        if not required <= influence_names.get(group, set()):
+            fail(f"influence group {group} is missing core names {sorted(required - influence_names.get(group, set()))}")
     if entry_count < 500:
         fail(f"too few explicit mod entries: {entry_count}")
 

@@ -78,13 +78,14 @@ Limits to keep in mind:
   (`Bone Ring`/`Gloam Ring`), `Wand Minion Mods` (`Convoking/Calling/Convening Wand`), `Focus Minion Mods`
   (Focus shields) and `Cluster Jewel Minion Mods` (Large/Medium/Small Cluster Jewel); quick rules add the
   required `BaseType` automatically and resolve the item class from those bases.
-- Influence-scoped groups done: `Shaper`/`Elder`/`Crusader`/`Redeemer`/`Hunter`/`Warlord Affixes` expose the
-  influenced prefix/suffix names and automatically emit `HasInfluence`; incompatible selected influence is
-  rejected in validation.
-- Generator done: `tools/gen_explicit_mods.py` runs without Mod Finder (`--mods-tsv` optional), seeding stat
-  groups and tiers from the committed table while rebuilding mods/classes/tiers from `client.db`; positive
-  weight domain-1 mods (including essence/veiled/delve/temple/corruption content) and domain-21 cluster jewel
-  explicit minion mods are included when names are unambiguous. Added fallback group coverage and `Ward` (61).
+- Influence-scoped groups done: `Shaper`/`Elder`/`Crusader`/`Redeemer`/`Hunter`/`Warlord Affixes` derive their
+  names from `Mods.InfluenceTypes` (prefix+suffix pairs such as `The Shaper's`/`of Shaping`) and automatically
+  emit `HasInfluence`; incompatible selected influence is rejected in validation.
+- Generator done: `tools/gen_explicit_mods.py --mods-tsv ...` is deterministic from `client.db` + Mod Finder
+  (no in-place seed drift); positive weight domain-1 mods (including essence/veiled/delve/temple/corruption
+  content) and domain-21 cluster jewel explicit minion mods are included when names are unambiguous. Standalone
+  mode (`--mods-tsv` omitted) keeps the existing/committed table and only adds conservative fallbacks from
+  single-group stats. Added fallback group coverage and `Ward` (61).
   Still open: resolving names that collide across multiple stats on the same class remains impossible with
   `HasExplicitMod` alone; that needs engine predicates.
 

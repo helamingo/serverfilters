@@ -94,14 +94,6 @@ WAND_MINION_GROUP = 74
 FOCUS_MINION_GROUP = 75
 CLUSTER_MINION_GROUP = 76
 INFLUENCE_GROUPS = {0: 77, 1: 78, 2: 79, 3: 80, 4: 81, 5: 82}
-INFLUENCE_NAMES = {
-    0: {"The Shaper's"},
-    1: {"The Elder's", "of the Elder"},
-    2: {"Crusader's", "of the Crusade"},
-    3: {"Redeemer's", "of Redemption"},
-    4: {"Hunter's", "of the Hunt"},
-    5: {"Warlord's", "of the Conquest"},
-}
 CLUSTER_BASES_CLASS = 42  # ItemClasses: Jewels (cluster jewel bases are classed as Jewels)
 # New 3.29 ward mods are absent from Mod Finder; classify their stats explicitly.
 WARD_STATS = {"local_ward", "local_ward_+%", "ward_delay_recovery_+%"}
@@ -264,7 +256,7 @@ def add_scoped_entries(name, row, positive_tags, class_tier, scoped_entries):
     if "focus_can_roll_minion_modifiers" in positive_tags:
         add(FOCUS_MINION_GROUP, {27})
     influence = row[16]
-    if influence in INFLUENCE_GROUPS and name in INFLUENCE_NAMES.get(influence, set()):
+    if row[3] == 1 and influence in INFLUENCE_GROUPS:
         group = INFLUENCE_GROUPS[influence]
         for cls, tier in class_tier.items():
             slot = scoped_entries[(name, group)]
@@ -272,23 +264,29 @@ def add_scoped_entries(name, row, positive_tags, class_tier, scoped_entries):
 
 
 def stat_group_map_from_names(mods, stats, names: dict[str, set[int]]) -> dict[str, set[int]]:
-    votes = defaultdict(lambda: defaultdict(int))
+    """Conservative stat -> group seed for standalone mode.
+
+    Only mod names that belong to exactly one ordinary stat group (0..44) vote;
+    multi-stat hybrids, influenced/scoped groups and derived groups are skipped so
+    a shared stat (e.g. flask effect) cannot leak unrelated groups onto other mods.
+    A stat with conflicting single-group names is left unmapped.
+    """
+    candidates = defaultdict(set)
     for row in mods.values():
         if row[2] not in (1, 2) or row[3] != 1:
             continue
         name = (row[1] or "").strip()
         groups = names.get(name)
-        if not groups:
+        if not groups or len(groups) != 1:
+            continue
+        group = next(iter(groups))
+        if not 0 <= group <= 44:
             continue
         stat_ids = [stats[key] for key in row[4:12] if key and key in stats]
         for stat in stat_ids:
-            votes[stat][frozenset(groups)] += 1
-    result = {}
-    for stat, counts in votes.items():
-        best, count = max(counts.items(), key=lambda item: item[1])
-        if count >= 2:
-            result[stat] = set(best)
-    return result
+            candidates[stat].add(group)
+    return {stat: {group} for stat, groups in candidates.items()
+            if len(groups) == 1 for group in groups}
 
 
 
@@ -317,7 +315,11 @@ def main() -> None:
     tsv_mod_names = set()
     standalone = args.mods_tsv is None
     scoped_entries = defaultdict(dict)  # (name, group) -> {class: tier}
-    baseline_entries = parse_existing_entries(args.out) if standalone else {}
+    seed_path = args.out
+    if standalone and not seed_path.is_file():
+        # A fresh --out path still seeds stat groups from the committed table.
+        seed_path = Path(__file__).resolve().parents[1] / "Client" / "Defaults" / "explicit_mods.tsv"
+    baseline_entries = parse_existing_entries(seed_path) if standalone else {}
     for mid, fields in tsv.items():
         tsv_row = mods.get(mid)
         if tsv_row and tsv_row[2] in (1, 2):
@@ -410,7 +412,7 @@ def main() -> None:
     # Standalone generation (no Mod Finder): seed stat -> group from the committed table
     # being regenerated, so client.db is the source for mods/tiers/classes while the
     # existing table supplies stat grouping. Unknown stats fall back to token heuristics.
-    existing_names = parse_existing_table(args.out)
+    existing_names = parse_existing_table(seed_path) if standalone else {}
     if existing_names:
         for stat, groups in stat_group_map_from_names(mods, stats, existing_names).items():
             if stat not in confident_stats:

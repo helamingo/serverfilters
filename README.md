@@ -204,12 +204,13 @@ python package.py --server ../LocalExile --archives ../Archives \
 Default tables can be regenerated from `client.db` and validated offline:
 
 ```sh
-# standalone: seeds stat groups/tiers from the existing table plus client.db;
-# Mod Finder's mods.tsv is optional when available for fresher tier data
-python tools/gen_explicit_mods.py --client-db ../WinClient/data/client.db \
-  --out Client/Defaults/explicit_mods.tsv
+# --mods-tsv mode is deterministic: rebuilds the committed table from client.db and Mod Finder
 python tools/gen_explicit_mods.py --client-db ../WinClient/data/client.db \
   --mods-tsv path/to/modfinder/Client/mods.tsv --out Client/Defaults/explicit_mods.tsv
+# standalone mode keeps the existing table (--out, or the committed default when --out is new)
+# as a seed and only adds safe client.db fallbacks
+python tools/gen_explicit_mods.py --client-db ../WinClient/data/client.db \
+  --out Client/Defaults/explicit_mods.tsv
 python tools/gen_explicit_bases.py --client-db ../WinClient/data/client.db \
   --out Client/Defaults/explicit_bases.tsv
 python tools/check_defaults.py   # also run by .github/workflows/checks.yml on push/PR

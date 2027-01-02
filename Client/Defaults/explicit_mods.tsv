@@ -32,23 +32,16 @@ Virile	0	1:6;2:5,23,24;3:21,22,26;4:27;6:25
 Vivid	0	1:42
 Crusader's	1	1:23
 Hunter's	1	2:6
-of Bleakness	1	2:9,15,33
 of Conquest	1	3:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
 of Convalescence	1	1:25
-of Deadening	1	3:27
-of Dulling	1	4:27
-of Electrocution	1	1:9,15,33
 of Enervation	1	1:51
 of Esprit	1	5:23,24,26
 of Everlasting	1	1:23,24,26
 of Feat	1	2:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
-of Freezing	1	4:9,15,33
 of Hungering	1	1:42
-of Interference	1	2:27
 of Life-giving	1	1:27;2:25
 of Masterstroke	1	1:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
 of Nourishment	1	5:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
-of Obstruction	1	1:27
 of Perpetuity	1	4:23,24,26
 of Recuperation	1	1:22,26;2:7,8,9,10,11,12,13,14,15,16,17,18,27,33,38,57,58;3:25
 of Regenesis	1	4:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
@@ -58,11 +51,9 @@ of Renewal	1	3:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 of Restoration	1	2:5;7:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 of Revitalization	1	1:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 of Ryslatha	1	1:6;2:5,23,24;3:22,26;4:27;5:25
-of Shocking	1	4:9,15,33
 of Success	1	6:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
 of the Flatworm	1	5:6;6:5,23,24;7:22,26;8:27;9:25
 of the Hydra	1	3:6;4:5,23,24;5:22,26;6:27;7:25
-of the Hyperboreal	1	1:9,15,33
 of the Lamprey	1	2:5,7,8,10,11,12,13,15,16,17,18,33,38,57,58
 of the Lizard	1	6:6;7:5,23,24;8:22,26;9:27;10:25
 of the Newt	1	7:6;8:5,23,24;9:22,26;10:27;11:25
@@ -76,7 +67,6 @@ of Victory	1	5:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
 of Vivaciousness	1	1:51
 of Vivification	1	3:23,24,26
 of Youth	1	2:23,24,26
-of Zapping	1	2:9,15,33
 Recovering	1	5:22
 Refreshing	1	3:22
 Regenerating	1	1:22
@@ -237,7 +227,6 @@ Agile	4	4:51;7:5,6,23,24;8:26;10:27;11:25
 Apparition's	4	1:27;2:25
 Beclouded	4	1:51
 Blurred	4	3:5,6,23,24;4:26;6:27;7:25
-Bolstered	4	4:23,24,26
 Brawler's	4	6:23,24,26;7:25,27
 Butterfly's	4	4:23,24,25,26,27
 Cherub's	4	1:23,24;2:26;4:27;5:25
@@ -246,14 +235,11 @@ Dragonfly's	4	2:23,24,25,26,27
 Duelist's	4	3:23,24,26;4:25,27
 Durable	4	1:23,24;2:26;4:27;5:25
 Eidolon's	4	2:27;3:25
-Elegant	4	3:23,24,26
 Elusory	4	1:26;3:27;4:25
-Enhanced	4	5:23,24,26
 Ephemeral	4	4:23,24,26;5:25,27
 Ethereal	4	6:23,24,26;7:25,27
 Evanescent	4	3:23,24,26;4:25,27
 Evasive	4	1:42
-Exquisite	4	2:23,24,26
 Fawn's	4	1:23,24;2:26,27;3:25
 Fencer's	4	5:23,24,26;6:25,27
 Flea's	4	2:23,24;3:26,27;4:25
@@ -267,22 +253,14 @@ Hummingbird's	4	1:23,24,25,26,27
 Ibex's	4	1:25
 Illusion's	4	1:25,27
 Illusory	4	1:23,24,26;2:25,27
-Improved	4	6:23,24,26
 Incorporeal	4	1:25,27
 Legend's	4	1:23,24,26;2:25,27
 Lissome	4	1:27;2:25
-Masterwork	4	1:23,24,26
 Mirage's	4	1:23,24,26;2:25,27
 Mosquito's	4	6:23,24,25,26,27
 Moth's	4	5:23,24,25,26,27
 Nightmare's	4	2:23,24,26;3:25,27
 Nymph's	4	3:23,24;4:26;6:27;7:25
-of Adamantite Skin	4	3:22,23,24,25,26,27
-of Corundum Skin	4	2:22,23,24,25,26,27
-of Iron Skin	4	5:22,23,24,25,26,27
-of Steel Skin	4	4:22,23,24,25,26,27
-of Stone Skin	4	6:22,23,24,25,26,27
-of Thick Skin	4	7:22,23,24,25,26,27
 Phantasm's	4	3:23,24,26;4:25,27
 Phased	4	2:5,6,23,24;3:26;5:27;6:25
 Pliant	4	3:23,24;4:26;6:27;7:25
@@ -312,29 +290,20 @@ Enduring	5	2:27
 Enigmatic	5	4:27
 Enlightened	5	3:27
 Mystic	5	6:27
-of Dazing	5	6:10,11,12,13,14,15,21,22,58
-of Slamming	5	3:10,11,12,13,14,15,21,22,58
-of Staggering	5	2:10,11,12,13,14,15,21,22,58
-of Stunning	5	4:10,11,12,13,14,15,21,22,58
 of the Clairvoyant	5	5:15,58
 of the Conquest	5	2:23
-of the Conservator	5	1:23,24,25,26,27
 of the Crusade	5	2:15,27,58
 of the Devotee	5	3:15,58
 of the Elder	5	2:27
 of the Enigmatic	5	4:15,58
 of the Enlightened	5	3:15,58
 of the Idealogue	5	2:15,58
-of the Keeper	5	6:23,24,25,26,27
 of the Militant	5	5:15,58
 of the Mystic	5	6:15,58
 of the Oracle	5	1:15,58
-of the Protector	5	4:23,24,25,26,27
 of the Radical	5	4:15,58
 of the Sectarian	5	1:15,58
 of the Seer	5	2:15,58
-of the Sentry	5	8:23,24,25,26,27
-of the Watchman	5	9:23,24,25,26,27
 of the Zealot	5	6:15,58
 Oracle's	5	1:27
 Seer's	5	2:27
@@ -387,37 +356,22 @@ Mage's	7	3:9,15,33,57
 Marquess's	7	5:9
 Mazarine	7	2:22;3:7,8,9,15,23,24,25,26,27,33,57,58;4:5,6
 of Absorption	7	1:42;6:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
-of Bleakness	7	2:9,15,33
 of Bliss	7	3:5,6,7,8,9,15,27,33,57,58
 of Consumption	7	4:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
-of Deadening	7	3:27
 of Diffusion	7	3:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
-of Dulling	7	4:27
 of Elation	7	4:5,6,7,8,9,15,27,33,57,58
-of Electrocution	7	1:9,15,33
 of Euphoria	7	2:5,6,7,8,9,15,27,33,57,58
 of Excitement	7	6:5,6,7,8,9,15,27,33,57,58
-of Freezing	7	4:9,15,33
-of Interference	7	2:27
 of Joy	7	5:5,6,7,8,9,15,27,33,57,58
 of Nirvana	7	1:5,6,7,8,9,15,27,33,57,58
-of Obstruction	7	1:27
 of Osmosis	7	5:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
 of Parching	7	1:5
 of Permeation	7	2:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
 of Praxis	7	1:51
 of Retention	7	1:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58
-of Shocking	7	4:9,15,33
 of the Conquest	7	2:9,15
-of the Conservator	7	1:23,24,25,26,27
-of the Hyperboreal	7	1:9,15,33
-of the Keeper	7	6:23,24,25,26,27
-of the Protector	7	4:23,24,25,26,27
-of the Sentry	7	8:23,24,25,26,27
-of the Watchman	7	9:23,24,25,26,27
 of Thirst	7	1:6,7,8,9,10,11,12,13,14,15,16,17,18,21,23,33,38,57,58;2:5
 of Thirsting	7	1:42
-of Zapping	7	2:9,15,33
 Opalescent	7	5:22;6:7,8,9,15,23,24,25,26,27,33,57,58;7:5,6
 Priest's	7	1:26,27;2:25
 Prince's	7	2:9
@@ -480,17 +434,7 @@ Cheetah's	9	2:24
 Gazelle's	9	3:24
 Hellion's	9	1:24
 Hunter's	9	2:5,21
-of Bleakness	9	2:9,15,33
-of Deadening	9	3:27
-of Dulling	9	4:27
-of Electrocution	9	1:9,15,33
-of Freezing	9	4:9,15,33
-of Interference	9	2:27
-of Obstruction	9	1:27
 of Redemption	9	2:14,15,16,17,18,58
-of Shocking	9	4:9,15,33
-of the Hyperboreal	9	1:9,15,33
-of Zapping	9	2:9,15,33
 Runner's	9	6:24
 Sprinter's	9	5:24
 Stallion's	9	4:24
@@ -498,7 +442,6 @@ The Shaper's	9	2:5
 of Bameth	10	1:5,6,21,22,23,24,25,26,27
 of Banishment	10	5:5,6,21,22,23,24,25,26,27
 of Concord	10	2:27
-of Dazing	10	6:10,11,12,13,14,15,21,22,58
 of Ephij	10	1:5,6,21,22,23,24,25,26,27
 of Eviction	10	4:5,6,21,22,23,24,25,26,27
 of Exile	10	2:5,6,21,22,23,24,25,26,27
@@ -514,9 +457,6 @@ of Regularity	10	3:27
 of Resistance	10	1:42,51
 of Shelter	10	1:42,51
 of Shockproofing	10	2:27
-of Slamming	10	3:10,11,12,13,14,15,21,22,58
-of Staggering	10	2:10,11,12,13,14,15,21,22,58
-of Stunning	10	4:10,11,12,13,14,15,21,22,58
 of the Beast	10	1:42,51
 of the Bushfire	10	3:27
 of the Cloud	10	8:5,6,21,22,23,24,25,26,27
@@ -653,12 +593,9 @@ of Finesse	16	1:9,15,33,57
 of Legerdemain	16	1:5;4:9,15,33,57
 of Nimbleness	16	2:6;3:5;6:9,15,33,57
 of Prestidigitation	16	3:9,15,33,57
-of Resolve	16	12:27
 of Shaping	16	3:24
 of Sortilege	16	2:9,15,33,57
-of Stoicism	16	13:27
 of Talent	16	3:6;4:5;7:9,15,33,57
-of Will	16	6:27
 of Zeal	16	1:42
 Warding	16	1:42
 Wright's	16	1:42
@@ -689,24 +626,16 @@ of Preparation	17	1:51
 of Puncturing	17	3:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 of Rage	17	4:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
 of Rending	17	1:21
-of Resolve	17	12:27
 of Ruin	17	2:9,15,27,33,57
 of Rupturing	17	3:5;4:21
 of Shaping	17	3:6
 of Stinging	17	5:5,7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58;6:21
-of Stoicism	17	13:27
 of the Apocalypse	17	1:42
 of the Conquest	17	2:8
-of the Conservator	17	1:23,24,25,26,27
 of the Elements	17	1:42
 of the Hunt	17	2:25
-of the Keeper	17	6:23,24,25,26,27
-of the Protector	17	4:23,24,25,26,27
-of the Sentry	17	8:23,24,25,26,27
-of the Watchman	17	9:23,24,25,26,27
 of Unmaking	17	1:9,15,27,33,42,57
 of Weight	17	1:42
-of Will	17	6:27
 Piercing	17	1:42
 Puncturing	17	1:42
 Rupturing	17	1:42
@@ -762,7 +691,6 @@ Mercenary's	20	5:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 Merciless	20	1:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 of Collision	20	1:51
 of Darting	20	7:9,14,21
-of Dazing	20	6:10,11,12,13,14,15,21,22,58
 of Exsanguinating	20	1:9,15,42,58
 of Flight	20	5:9,14,21
 of Force	20	4:51
@@ -773,23 +701,15 @@ of Impact	20	2:51
 of Phlebotomising	20	3:9,15,58
 of Propulsion	20	3:9,14,21
 of Seeping	20	5:9,15,58
-of Slamming	20	3:10,11,12,13,14,15,21,22,58
 of Spilling	20	4:9,15,58
-of Staggering	20	2:10,11,12,13,14,15,21,22,58
-of Stunning	20	4:10,11,12,13,14,15,21,22,58
 of the Boxer	20	5:10,11,12,13,15,22,58
 of the Brawler	20	6:10,11,12,13,15,22,58
 of the Combatant	20	4:10,11,12,13,15,22,58
 of the Conquest	20	2:21;3:10,11,12,13,14,16,17,18
-of the Conservator	20	1:23,24,25,26,27
 of the Crusade	20	3:7,8,10,11,12,13,14,16,17,18,57
 of the Gale	20	1:9,14,21
 of the Gladiator	20	3:10,11,12,13,15,22,58
-of the Keeper	20	6:23,24,25,26,27
-of the Protector	20	4:23,24,25,26,27
 of the Pugilist	20	7:10,11,12,13,15,22,58
-of the Sentry	20	8:23,24,25,26,27
-of the Watchman	20	9:23,24,25,26,27
 of the Zephyr	20	2:9,14,21
 of Weight	20	3:51
 Polished	20	2:23;4:6;7:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,57,58
@@ -815,27 +735,17 @@ Heated	21	6:23;9:5,6,21;10:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Incinerating	21	3:5,6,21;4:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Magmatic	21	3:9,15,27,33
 of Ashes	21	1:51
-of Bleakness	21	2:9,15,33
 of Cinders	21	2:6;3:5;4:51
 of Coals	21	3:6;4:5;5:51
 of Combusting	21	1:42
-of Deadening	21	3:27
-of Dulling	21	4:27
-of Electrocution	21	1:9,15,33
 of Embers	21	4:6;5:5
 of Flames	21	1:6;2:5;3:51
-of Freezing	21	4:9,15,33
 of Immolation	21	1:5;2:51
-of Interference	21	2:27
-of Obstruction	21	1:27
-of Shocking	21	4:9,15,33
 of the Ardent	21	3:9,15,33,58
 of the Earnest	21	5:9,15,33,58
 of the Fanatical	21	1:9,15,33,58
 of the Fervid	21	4:9,15,33,58
-of the Hyperboreal	21	1:9,15,33
 of the Zealous	21	2:9,15,33,58
-of Zapping	21	2:9,15,33
 of Zealousness	21	1:42
 Pyroclastic	21	2:9,15,27,33
 Ravaging	21	1:10
@@ -849,16 +759,13 @@ Volcanic	21	4:9,15,27,33
 Warlord's	21	5:9
 Xoph's	21	1:9,15,27,33
 Alpine	22	6:9,15,27,33
-Barbed	22	6:25,27
 Biting	22	7:9,15,27,33
 Bitter	22	8:9,15,27,33
 Chilled	22	5:23;8:5,6,21;9:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Chilling	22	1:42
-Condensing	22	6:22
 Cryomancer's	22	2:9,15,27,33
 Crystalising	22	1:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Crystalline	22	3:9,15,27,33
-Distilling	22	8:22
 Entombing	22	1:5,6,21;2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Freezing	22	2:23;5:5,6,21;6:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Frigid	22	3:23;6:5,6,21;7:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -867,37 +774,23 @@ Frozen	22	1:23;4:5,6,21;5:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Glaciated	22	3:5,6,21;4:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Hailing	22	4:9,15,27,33
 Icy	22	4:23;7:5,6,21;8:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Jagged	22	4:25,27
-Magnifying	22	1:22
-of Bleakness	22	2:9,15,33
-of Deadening	22	3:27
-of Dulling	22	4:27
-of Electrocution	22	1:9,15,33
 of Floe	22	1:5;2:51
-of Freezing	22	4:9,15,33
 of Gelidity	22	1:42
 of Glaciation	22	1:51
 of Heartstopping	22	1:9,15,33,57
 of Ice	22	2:6;3:5;4:51
-of Interference	22	2:27
-of Obstruction	22	1:27
 of Rime	22	1:6;2:5;3:51
-of Shocking	22	4:9,15,33
 of Sleet	22	3:6;4:5;5:51
 of Snow	22	4:6;5:5
 of the Bleak	22	4:9,15,33,57
 of the Boreal	22	3:9,15,33,57
 of the Gelid	22	2:9,15,33,57
-of the Hyperboreal	22	1:9,15,33
 of the Inclement	22	5:9,15,33,57
-of Zapping	22	2:9,15,33
 Polar	22	2:5,6,21;3:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Redeemer's	22	5:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Snowy	22	5:9,15,27,33
-Spiny	22	7:22,25,26,27
 The Elder's	22	1:21
 The Shaper's	22	1:14
-Thorny	22	8:22,25,26,27
 Tul's	22	1:9,15,27,33
 Arcing	23	1:23;4:5,6,21;5:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Bolting	23	6:9,15,27,33
@@ -925,7 +818,6 @@ Striking	23	4:9,15,27,33
 Vapourising	23	1:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Alpine	24	6:9,15,27,33
 Arcing	24	1:23;4:5,6,21;5:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Barbed	24	6:25,27
 Biting	24	7:9,15,27,33
 Bitter	24	8:9,15,27,33
 Blasting	24	2:5,6,21;3:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -940,7 +832,6 @@ Charged	24	8:9,15,27,33
 Chilled	24	5:23;8:5,6,21;9:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Chilling	24	1:42
 Combusting	24	1:10
-Condensing	24	6:22
 Coursing	24	5:9,15,27,33
 Crackling	24	3:23;6:5,6,21;7:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Cremating	24	1:5,6,21;2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -949,7 +840,6 @@ Crystalising	24	1:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Crystalline	24	3:9,15,27,33
 Devastating	24	1:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Discharging	24	2:5,6,21;3:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Distilling	24	8:22
 Electrocuting	24	1:5,6,21;2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Empowering	24	3:6;4:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Entombing	24	1:5,6,21;2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -968,33 +858,23 @@ Icy	24	4:23;7:5,6,21;8:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Incinerating	24	3:5,6,21;4:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Infusing	24	4:6;5:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Ionising	24	2:9,15,27,33
-Jagged	24	4:25,27
 Magmatic	24	3:9,15,27,33
-Magnifying	24	1:22
 of Arcing	24	1:51
 of Ashes	24	1:51
-of Bleakness	24	2:9,15,33
 of Cinders	24	2:6;3:5;4:51
 of Coals	24	3:6;4:5;5:51
 of Combusting	24	1:42
-of Deadening	24	3:27
 of Discharge	24	1:5;2:51
-of Dulling	24	4:27
 of Electricity	24	2:6;3:5;4:51
-of Electrocution	24	1:9,15,33
 of Embers	24	4:6;5:5
 of Flames	24	1:6;2:5;3:51
 of Floe	24	1:5;2:51
-of Freezing	24	4:9,15,33
 of Gelidity	24	1:42
 of Glaciation	24	1:51
 of Heartstopping	24	1:9,15,33,57
 of Ice	24	2:6;3:5;4:51
 of Immolation	24	1:5;2:51
-of Interference	24	2:27
-of Obstruction	24	1:27
 of Rime	24	1:6;2:5;3:51
-of Shocking	24	4:9,15,33
 of Sleet	24	3:6;4:5;5:51
 of Snow	24	4:6;5:5
 of Sparks	24	4:6;5:5
@@ -1006,11 +886,9 @@ of the Earnest	24	5:9,15,33,58
 of the Fanatical	24	1:9,15,33,58
 of the Fervid	24	4:9,15,33,58
 of the Gelid	24	2:9,15,33,57
-of the Hyperboreal	24	1:9,15,33
 of the Inclement	24	5:9,15,33,57
 of the Zealous	24	2:9,15,33,58
 of Voltage	24	1:6;2:5;3:51
-of Zapping	24	2:9,15,33
 of Zealousness	24	1:42
 Overpowering	24	1:6;2:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Polar	24	2:5,6,21;3:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -1027,11 +905,9 @@ Smouldering	24	5:23;8:5,6,21;9:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Snapping	24	4:23;7:5,6,21;8:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Snowy	24	5:9,15,27,33
 Sparking	24	2:23;5:5,6,21;6:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Spiny	24	7:22,25,26,27
 Striking	24	4:9,15,27,33
 The Elder's	24	1:21
 The Shaper's	24	1:14,15,16,17,18,58;3:7,8,10,11,12,13,22,26
-Thorny	24	8:22,25,26,27
 Tul's	24	1:9,15,27,33
 Unleashed	24	2:6;3:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Vapourising	24	1:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -1076,11 +952,8 @@ Thaumaturgist's	26	2:5
 Warlock's	26	4:9,15,33,57
 Wizard's	26	1:5;5:9,15,33,57
 Combusting	27	1:10
-Condensing	27	6:22
 Degenerative	27	2:51
 Deleterious	27	1:51
-Distilling	27	8:22
-Magnifying	27	1:22
 of Acrimony	27	1:42;5:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,57,58
 of Atrophy	27	1:42
 of Atrophying	27	2:8,9,15,57,58
@@ -1105,7 +978,6 @@ of the Ardent	27	3:9,15,33,58
 of the Bleak	27	4:9,15,33,57
 of the Boreal	27	3:9,15,33,57
 of the Conquest	27	2:21
-of the Conservator	27	1:23,24,25,26,27
 of the Earnest	27	5:9,15,33,58
 of the Elder	27	2:21
 of the Fanatical	27	1:9,15,33,58
@@ -1113,10 +985,6 @@ of the Fervid	27	4:9,15,33,58
 of the Gelid	27	2:9,15,33,57
 of the Hunt	27	2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58;3:6
 of the Inclement	27	5:9,15,33,57
-of the Keeper	27	6:23,24,25,26,27
-of the Protector	27	4:23,24,25,26,27
-of the Sentry	27	8:23,24,25,26,27
-of the Watchman	27	9:23,24,25,26,27
 of the Zealous	27	2:9,15,33,58
 of Venom	27	1:42
 of Waning	27	5:8,9,15,57,58
@@ -1212,7 +1080,6 @@ Viscount's	28	6:9
 Viscountess's	28	4:6;7:9,27
 Anarchist's	29	1:8,58
 Archon's	29	1:15
-Barbed	29	6:25,27
 Behemoth's	29	1:5
 Combatant's	29	2:7,8,10,11,12,13,15,16,17,18,27,33,38,57,58
 Crusader's	29	1:24
@@ -1226,7 +1093,6 @@ Frost Singer's	29	1:9,27,33,57;3:15
 Frost Weaver's	29	2:8,58
 Hunter's	29	1:24
 Ice Shaper's	29	1:15
-Jagged	29	4:25,27
 Lava Caller's	29	1:8,58
 Lava Conjurer's	29	2:15
 Lithomancer's	29	1:9,27,33,57;3:15
@@ -1241,14 +1107,12 @@ Redeemer's	29	1:24,25
 Rimedweller's	29	1:5
 Schismatist's	29	1:15
 Sharpshooter's	29	1:14
-Spiny	29	7:22,25,26,27
 Splintermind's	29	2:15
 Stone Singer's	29	1:15
 Stormbrewer's	29	1:5
 Tecton's	29	2:15
 Tempest King's	29	1:8,58
 Tempest Master's	29	2:15
-Thorny	29	8:22,25,26,27
 Thunder Lord's	29	2:8,58
 Thunderhand's	29	1:9,27,33,57;3:15
 Typhoon Lord's	29	1:15
@@ -1258,20 +1122,10 @@ Weaponmaster's	29	1:7,8,10,11,12,13,15,16,17,18,27,33,38,57,58
 Winter Beckoner's	29	2:15
 Winterbringer's	29	1:8,58
 Hunter's	30	3:26
-of Bleakness	30	2:9,15,33
-of Deadening	30	3:27
 of Dishonour	30	5:51
-of Dulling	30	4:27
-of Electrocution	30	1:9,15,33
 of Force	30	4:51
-of Freezing	30	4:9,15,33
 of Harm	30	4:51
 of Heft	30	5:51
-of Interference	30	2:27
-of Obstruction	30	1:27
-of Shocking	30	4:9,15,33
-of the Hyperboreal	30	1:9,15,33
-of Zapping	30	2:9,15,33
 The Shaper's	30	3:26
 Bloodthirsty	31	4:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 Champion's	31	4:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
@@ -1290,14 +1144,9 @@ of the Boxer	31	5:10,11,12,13,15,22,58
 of the Brawler	31	6:10,11,12,13,15,22,58
 of the Combatant	31	4:10,11,12,13,15,22,58
 of the Conquest	31	3:10,11,12,13,14,16,17,18
-of the Conservator	31	1:23,24,25,26,27
 of the Gale	31	1:9,14,21
 of the Gladiator	31	3:10,11,12,13,15,22,58
-of the Keeper	31	6:23,24,25,26,27
-of the Protector	31	4:23,24,25,26,27
 of the Pugilist	31	7:10,11,12,13,15,22,58
-of the Sentry	31	8:23,24,25,26,27
-of the Watchman	31	9:23,24,25,26,27
 of the Zephyr	31	2:9,14,21
 Reaver's	31	6:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 Serrated	31	7:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
@@ -1343,20 +1192,10 @@ Flaming	34	2:23;5:5,6,21;6:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Heated	34	6:23;9:5,6,21;10:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Incinerating	34	3:5,6,21;4:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 of Ashes	34	1:51
-of Bleakness	34	2:9,15,33
 of Cinders	34	4:51
 of Coals	34	5:51
-of Deadening	34	3:27
-of Dulling	34	4:27
-of Electrocution	34	1:9,15,33
 of Flames	34	3:51
-of Freezing	34	4:9,15,33
 of Immolation	34	2:51
-of Interference	34	2:27
-of Obstruction	34	1:27
-of Shocking	34	4:9,15,33
-of the Hyperboreal	34	1:9,15,33
-of Zapping	34	2:9,15,33
 Ravaging	34	1:10
 Scorching	34	1:23;4:5,6,21;5:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Smoking	34	4:23;7:5,6,21;8:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -1377,9 +1216,7 @@ of Snow	35	4:6;5:5
 Snowy	35	5:9,15,27,33
 Tul's	35	1:9,15,27,33
 Chilled	36	5:23;8:5,6,21;9:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Condensing	36	6:22
 Crystalising	36	1:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Distilling	36	8:22
 Entombing	36	1:5,6,21;2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Freezing	36	2:23;5:5,6,21;6:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Frigid	36	3:23;6:5,6,21;7:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -1387,22 +1224,11 @@ Frosted	36	6:23;9:5,6,21;10:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Frozen	36	1:23;4:5,6,21;5:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Glaciated	36	3:5,6,21;4:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Icy	36	4:23;7:5,6,21;8:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Magnifying	36	1:22
-of Bleakness	36	2:9,15,33
-of Deadening	36	3:27
-of Dulling	36	4:27
-of Electrocution	36	1:9,15,33
 of Floe	36	2:51
-of Freezing	36	4:9,15,33
 of Glaciation	36	1:51
 of Ice	36	4:51
-of Interference	36	2:27
-of Obstruction	36	1:27
 of Rime	36	3:51
-of Shocking	36	4:9,15,33
 of Sleet	36	5:51
-of the Hyperboreal	36	1:9,15,33
-of Zapping	36	2:9,15,33
 Polar	36	2:5,6,21;3:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 The Elder's	36	1:21
 The Shaper's	36	1:14
@@ -1443,27 +1269,13 @@ of Harm	40	4:51
 of Malevolence	40	3:51
 of Malice	40	2:51
 of Sin	40	1:51
-Barbed	41	6:25,27
 Catalysing	41	5:6;6:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Devastating	41	1:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Empowering	41	3:6;4:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Infusing	41	4:6;5:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
-Jagged	41	4:25,27
-of Bleakness	41	2:9,15,33
-of Deadening	41	3:27
-of Dulling	41	4:27
-of Electrocution	41	1:9,15,33
-of Freezing	41	4:9,15,33
-of Interference	41	2:27
-of Obstruction	41	1:27
-of Shocking	41	4:9,15,33
-of the Hyperboreal	41	1:9,15,33
-of Zapping	41	2:9,15,33
 Overpowering	41	1:6;2:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Redeemer's	41	3:27
-Spiny	41	7:22,25,26,27
 The Shaper's	41	3:22
-Thorny	41	8:22,25,26,27
 Unleashed	41	2:6;3:5,7,8,9,10,11,12,13,14,15,16,17,18,22,33,57,58
 Warlord's	41	3:26
 Arcing	42	1:23;4:5,6,21;5:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -1472,12 +1284,10 @@ Burning	42	3:23;6:5,6,21;7:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Buzzing	42	5:23;8:5,6,21;9:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Carbonising	42	1:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Chilled	42	5:23;8:5,6,21;9:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Condensing	42	6:22
 Crackling	42	3:23;6:5,6,21;7:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Cremating	42	1:5,6,21;2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Crystalising	42	1:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Discharging	42	2:5,6,21;3:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Distilling	42	8:22
 Electrocuting	42	1:5,6,21;2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Entombing	42	1:5,6,21;2:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Flaming	42	2:23;5:5,6,21;6:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -1490,32 +1300,21 @@ Heated	42	6:23;9:5,6,21;10:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Humming	42	6:23;9:5,6,21;10:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Icy	42	4:23;7:5,6,21;8:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Incinerating	42	3:5,6,21;4:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
-Magnifying	42	1:22
 of Arcing	42	1:51
 of Ashes	42	1:51
-of Bleakness	42	2:9,15,33
 of Cinders	42	4:51
 of Coals	42	5:51
-of Deadening	42	3:27
 of Discharge	42	2:51
-of Dulling	42	4:27
 of Electricity	42	4:51
-of Electrocution	42	1:9,15,33
 of Flames	42	3:51
 of Floe	42	2:51
-of Freezing	42	4:9,15,33
 of Glaciation	42	1:51
 of Ice	42	4:51
 of Immolation	42	2:51
-of Interference	42	2:27
-of Obstruction	42	1:27
 of Rime	42	3:51
-of Shocking	42	4:9,15,33
 of Sleet	42	5:51
 of Static	42	5:51
-of the Hyperboreal	42	1:9,15,33
 of Voltage	42	3:51
-of Zapping	42	2:9,15,33
 Polar	42	2:5,6,21;3:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
 Ravaging	42	1:10
 Scorching	42	1:23;4:5,6,21;5:7,8,9,10,11,12,13,14,15,16,17,18,33,57,58
@@ -1544,17 +1343,14 @@ of Piercing	43	4:5,7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58;5:21
 of Preparation	43	1:51
 of Puncturing	43	3:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 of Rending	43	1:21
-of Resolve	43	12:27
 of Ruin	43	2:9,15,27,33,57
 of Rupturing	43	3:5;4:21
 of Shaping	43	3:6
 of Stinging	43	5:5,7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58;6:21
-of Stoicism	43	13:27
 of the Apocalypse	43	1:42
 of the Hunt	43	2:25
 of Unmaking	43	1:9,15,27,33,57
 of Weight	43	1:42
-of Will	43	6:27
 Sundering	43	1:42
 Technical	43	1:42
 Thundering	43	1:42
@@ -1569,12 +1365,7 @@ of Ire	44	6:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
 of Potency	44	1:42,51
 of Rage	44	4:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
 of the Conquest	44	2:8
-of the Conservator	44	1:23,24,25,26,27
 of the Elements	44	1:42
-of the Keeper	44	6:23,24,25,26,27
-of the Protector	44	4:23,24,25,26,27
-of the Sentry	44	8:23,24,25,26,27
-of the Watchman	44	9:23,24,25,26,27
 of Unmaking	44	1:42
 Piercing	44	1:42
 Puncturing	44	1:42
@@ -1726,8 +1517,6 @@ Silversmith's	61	7:23,24,26
 Whitesmith's	61	5:23,24,26
 of Bloodletting	62	1:51
 of Combustion	62	1:51
-of Conflagration	62	1:9,15,33
-of Ignition	62	4:9,15,33
 of Venom	62	1:51
 Archon's	63	1:15
 Flame Shaper's	63	1:9,27,33,57;3:15
@@ -1747,7 +1536,6 @@ Thunderhand's	63	1:9,27,33,57;3:15
 Typhoon Lord's	63	1:15
 Winter Beckoner's	63	2:15
 Anarchist's	64	1:8,58
-Barbed	64	6:25,27
 Combatant's	64	2:7,8,10,11,12,13,15,16,17,18,27,33,38,57,58
 Crusader's	64	1:24
 Exemplary	64	3:6
@@ -1756,38 +1544,31 @@ Flawless	64	1:6
 Fletcher's	64	2:14
 Frost Weaver's	64	2:8,58
 Hunter's	64	1:24
-Jagged	64	4:25,27
 Lava Caller's	64	1:8,58
 Nihilist's	64	2:8,58
 Paragon's	64	1:7,8,10,11,12,13,14,16,17,18,38,58
 Quintessential	64	2:6
 Redeemer's	64	1:24,25
 Sharpshooter's	64	1:14
-Spiny	64	7:22,25,26,27
 Tempest King's	64	1:8,58
-Thorny	64	8:22,25,26,27
 Thunder Lord's	64	2:8,58
 Warlord's	64	1:24,25
 Weaponmaster's	64	1:7,8,10,11,12,13,15,16,17,18,27,33,38,57,58
 Winterbringer's	64	1:8,58
-Barbed	65	6:25,27
 Crusader's	65	1:24
 Flame Shaper's	65	1:9,27,33,57;3:15
 Flame Spinner's	65	2:8,58
 Frost Singer's	65	1:9,27,33,57;3:15
 Frost Weaver's	65	2:8,58
 Ice Shaper's	65	1:15
-Jagged	65	4:25,27
 Lava Caller's	65	1:8,58
 Lava Conjurer's	65	2:15
 Magmancer's	65	1:15
 Redeemer's	65	1:24
 Rimedweller's	65	1:5
-Spiny	65	7:22,25,26,27
 Stormbrewer's	65	1:5
 Tempest King's	65	1:8,58
 Tempest Master's	65	2:15
-Thorny	65	8:22,25,26,27
 Thunder Lord's	65	2:8,58
 Thunderhand's	65	1:9,27,33,57;3:15
 Typhoon Lord's	65	1:15
@@ -1810,16 +1591,10 @@ Combatant's	68	2:7,8,10,11,12,13,15,16,17,18,27,33,38,57,58
 Fletcher's	68	2:14
 Sharpshooter's	68	1:14
 Weaponmaster's	68	1:7,8,10,11,12,13,15,16,17,18,27,33,38,57,58
-Barbed	69	6:25,27
-Jagged	69	4:25,27
 Redeemer's	69	1:25
-Spiny	69	7:22,25,26,27
-Thorny	69	8:22,25,26,27
 Warlord's	69	1:25
 of Venom	70	1:51
 of Combustion	71	1:51
-of Conflagration	71	1:9,15,33
-of Ignition	71	4:9,15,33
 of Bloodletting	72	1:51
 Baroness's	73	5:6
 Countess's	73	2:6
@@ -1920,38 +1695,17 @@ of Razing	76	1:42
 of the Canon	76	1:42
 of the Message	76	3:42
 of the Teachings	76	2:42
-of Bleakness	77	2:9,15,33
-of Deadening	77	3:27
-of Dulling	77	4:27
-of Electrocution	77	1:9,15,33
-of Freezing	77	4:9,15,33
-of Interference	77	2:27
-of Obstruction	77	1:27
-of Shocking	77	4:9,15,33
-of the Hyperboreal	77	1:9,15,33
-of Zapping	77	2:9,15,33
+of Shaping	77	1:5,6,7,8,9,10,11,12,13,14,15,16,17,18,22,23,24,25,26,27,33,57,58
 The Shaper's	77	1:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,22,23,24,25,26,33,57,58
-Condensing	78	6:22
-Distilling	78	8:22
-Magnifying	78	1:22
 of the Elder	78	1:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,22,23,24,25,26,27,33,57,58
 The Elder's	78	1:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,22,25,26,27,33,57,58
 Crusader's	79	1:6,7,8,9,10,11,12,13,14,15,16,17,18,22,23,24,25,26,27,33,57,58
-of Dazing	79	6:10,11,12,13,14,15,21,22,58
-of Slamming	79	3:10,11,12,13,14,15,21,22,58
-of Staggering	79	2:10,11,12,13,14,15,21,22,58
-of Stunning	79	4:10,11,12,13,14,15,21,22,58
 of the Crusade	79	1:5,6,7,8,10,11,12,13,14,15,16,17,18,22,23,24,25,26,27,57,58
 of Redemption	80	1:5,6,14,15,16,17,18,21,22,23,25,26,58
 Redeemer's	80	1:6,7,8,9,10,11,12,13,14,15,16,17,18,22,23,24,25,27,33,57,58
 Hunter's	81	1:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,22,24,25,26,27,33,57,58
 of the Hunt	81	1:5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,22,23,24,25,26,33,57,58
 of the Conquest	82	1:5,6,8,9,10,11,12,13,14,15,16,17,18,21,22,23,25,26,27,33,57
-of the Conservator	82	1:23,24,25,26,27
-of the Keeper	82	6:23,24,25,26,27
-of the Protector	82	4:23,24,25,26,27
-of the Sentry	82	8:23,24,25,26,27
-of the Watchman	82	9:23,24,25,26,27
 Warlord's	82	1:6,7,8,9,10,11,12,13,14,15,16,17,18,22,23,24,25,26,33,57,58
 Abating	83	2:27;3:25
 Abbot's	83	1:26,27;2:25
@@ -1980,7 +1734,6 @@ Blessed	83	4:23,24;5:26;7:27;8:25
 Blunt	83	1:42
 Blurred	83	3:5,6,23,24;4:26;6:27;7:25
 Boggart's	83	4:23,24,25,26,27
-Bolstered	83	4:23,24,26
 Brawler's	83	6:23,24,26;7:25,27
 Breathtaking	83	1:51
 Butterfly's	83	4:23,24,25,26,27
@@ -2007,19 +1760,16 @@ Dragonfly's	83	2:23,24,25,26,27
 Duelist's	83	3:23,24,26;4:25,27
 Durable	83	1:23,24;2:26;4:27;5:25
 Eidolon's	83	2:27;3:25
-Elegant	83	3:23,24,26
 Elephant's	83	2:23,24,25,26,27
 Elusory	83	1:26;3:27;4:25
 Emperor's	83	2:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 Encased	83	1:23,24,51;2:22,26;4:27;5:25
-Enhanced	83	5:23,24,26
 Enveloped	83	1:22,26;3:27;4:25
 Ephemeral	83	4:23,24,26;5:25,27
 Ethereal	83	6:23,24,26;7:25,27
 Evanescent	83	3:23,24,26;4:25,27
 Evasive	83	1:42
 Exarch's	83	1:25
-Exquisite	83	2:23,24,26
 Fawn's	83	1:23,24;2:26,27;3:25
 Fearless	83	4:5,23,24,26;5:25,27
 Fecund	83	1:21,22,26;2:27;4:25
@@ -2055,7 +1805,6 @@ Illusory	83	1:23,24,26;2:25,27
 Impenetrable	83	1:25,27
 Impervious	83	1:25
 Impregnable	83	1:5,23,24,26;2:25,27
-Improved	83	6:23,24,26
 Incandescent	83	1:27;2:6,25,51;3:5,22
 Incinerating	83	1:42
 Incorporeal	83	1:25,27
@@ -2077,7 +1826,6 @@ Legend's	83	1:23,24,26;2:25,27
 Lissome	83	1:27;2:25
 Lobstered	83	5:5,23,24,26;6:25,27
 Mammoth's	83	1:23,24,25,26,27
-Masterwork	83	1:23,24,26
 Mercenary's	83	5:7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58
 Mirage's	83	1:23,24,26;2:25,27
 Monk's	83	2:23,24;3:26,27;4:25
@@ -2089,7 +1837,6 @@ Nightmare's	83	2:23,24,26;3:25,27
 Nymph's	83	3:23,24;4:26;6:27;7:25
 of Abuse	83	1:51
 of Acclaim	83	1:9,14;4:7,8,10,11,12,13,15,16,17,18,33,38,57,58
-of Adamantite Skin	83	3:22,23,24,25,26,27
 of Adaption	83	1:42,51
 of Allaying	83	5:23,24,26
 of Anger	83	5:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
@@ -2099,15 +1846,12 @@ of Athletics	83	1:42,51
 of Bameth	83	1:5,6,21,22,23,24,25,26,27
 of Banishment	83	5:5,6,21,22,23,24,25,26,27
 of Berserking	83	1:42,51
-of Bleakness	83	2:9,15,33
 of Buffering	83	2:23,24,26
 of Calamity	83	3:9,15,27,33,57
 of Casting	83	1:38
 of Celebration	83	1:7,8,10,11,12,13,15,16,17,18,33,38,57,58
 of Clouding	83	1:51
-of Corundum Skin	83	2:22,23,24,25,26,27
 of Cunning	83	1:42,51
-of Deadening	83	3:27
 of Deadliness	83	1:42
 of Demolishing	83	1:42
 of Destruction	83	1:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
@@ -2115,9 +1859,7 @@ of Dexterity	83	1:42,51
 of Diffusion	83	4:24,26
 of Disaster	83	4:9,15,27,33,57
 of Dispersal	83	3:23,24,26
-of Dulling	83	4:27
 of Ease	83	3:21,23,27;4:9,14;7:7,8,10,11,12,13,15,16,17,18,33,38,57,58
-of Electrocution	83	1:9,15,33
 of Enchanting	83	1:42,51
 of Enlivening	83	5:25,27
 of Ephij	83	1:5,6,21,22,23,24,25,26,27
@@ -2128,7 +1870,6 @@ of Expulsion	83	3:5,6,21,22,23,24,25,26,27
 of Fame	83	3:7,8,10,11,12,13,15,16,17,18,33,38,57,58
 of Ferocity	83	2:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
 of Finesse	83	1:9,15,33,57
-of Freezing	83	4:9,15,33
 of Fury	83	3:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
 of Galvanising	83	3:25,27
 of Grandmastery	83	1:21,23,27
@@ -2139,9 +1880,7 @@ of Incision	83	1:5,7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58;2:21
 of Infamy	83	2:7,8,10,11,12,13,15,16,17,18,33,38,57,58
 of Insulation	83	1:42,51
 of Intelligence	83	1:42,51
-of Interference	83	2:27
 of Ire	83	6:5,7,8,9,10,11,12,13,14,15,16,17,18,21,33,38,57,58
-of Iron Skin	83	5:22,23,24,25,26,27
 of Legerdemain	83	1:5;4:9,15,33,57
 of Light	83	2:6,7,8,9,10,11,12,13,14,15,16,17,18,26,33,38,57,58
 of Lioneye	83	1:9,14,21,23,26
@@ -2149,7 +1888,6 @@ of Mastery	83	2:21,23,27;3:9,14;6:7,8,10,11,12,13,15,16,17,18,33,38,57,58
 of Menace	83	1:42,51;6:9,15,27,33,57
 of Needling	83	6:5,7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58;7:21
 of Nimbleness	83	2:6;3:5;6:9,15,33,57
-of Obstruction	83	1:27
 of Opportunity	83	1:51
 of Order	83	1:42,51
 of Penetrating	83	2:5,7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58;3:21
@@ -2165,22 +1903,17 @@ of Redemption	83	2:14,15,16,17,18,21,23,58
 of Rending	83	1:21
 of Renown	83	2:9,14;5:7,8,10,11,12,13,15,16,17,18,33,38,57,58
 of Resistance	83	1:42,51
-of Resolve	83	12:27
 of Ruin	83	2:9,15,27,33,57
 of Rupturing	83	3:5;4:21
 of Second Wind	83	1:25,27
 of Shaping	83	3:6,24
 of Shelter	83	1:42,51
 of Shining	83	3:6,7,8,9,10,11,12,13,14,15,16,17,18,26,33,38,57,58
-of Shocking	83	4:9,15,33
 of Skill	83	1:6;4:21,23,27;5:9,14;8:7,8,10,11,12,13,15,16,17,18,33,38,57,58
 of Sortilege	83	2:9,15,33,57
 of Spirit	83	1:42,51
 of Steadiness	83	4:51;5:5,6,7,8,10,11,12,13,15,16,17,18,27,33,38,57,58;6:9,14,21,23,26
-of Steel Skin	83	4:22,23,24,25,26,27
 of Stinging	83	5:5,7,8,9,10,11,12,13,14,15,16,17,18,33,38,57,58;6:21
-of Stoicism	83	13:27
-of Stone Skin	83	6:22,23,24,25,26,27
 of Strength	83	1:42,51
 of Talent	83	3:6;4:5;7:9,15,33,57
 of the Apocalypse	83	1:42
@@ -2193,7 +1926,6 @@ of the Cloud	83	8:5,6,21,22,23,24,25,26,27
 of the Clouds	83	4:6;9:5
 of the Comet	83	1:6;6:5
 of the Conquest	83	2:8
-of the Conservator	83	1:23,24,25,26,27
 of the Crystal	83	5:6;6:5,27
 of the Deadeye	83	1:51
 of the Dragon	83	1:42,51
@@ -2211,13 +1943,11 @@ of the Gorilla	83	5:5,6,10,11,12,13,15,16,17,18,23,24,25,26,27,33,58;6:22
 of the Hearth	83	1:42,51
 of the Heavens	83	5:5
 of the Hunt	83	2:25
-of the Hyperboreal	83	1:9,15,33
 of the Ice	83	2:5,6,21,22,23,24,25,26,27
 of the Infinite	83	2:5
 of the Inuit	83	8:5,6,21,22,23,24,25,26,27
 of the Jaguar	83	3:5,6,7,8,10,11,12,14,16,17,24,25,26,27,57;4:21,23
 of the Kaleidoscope	83	3:6;4:5,27
-of the Keeper	83	6:23,24,25,26,27
 of the Kiln	83	5:5,6,21,22,23,24,25,26,27
 of the Leopard	83	4:5,6,7,8,10,11,12,14,16,17,24,25,26,27,57;5:21,23
 of the Leviathan	83	3:5,6,10,11,12,13,15,16,17,18,23,24,25,26,27,33,58;4:22
@@ -2239,7 +1969,6 @@ of the Polar Bear	83	3:5,6,21,22,23,24,25,26,27
 of the Polymath	83	1:26
 of the Prism	83	4:6;5:5,27
 of the Prodigy	83	7:5,6,7,8,9,15,23,24,25,27,33,57,58;8:26
-of the Protector	83	4:23,24,25,26,27
 of the Pupil	83	9:5,6,7,8,9,15,23,24,25,27,33,57,58;10:26
 of the Rainbow	83	1:6;2:5,27
 of the Ranger	83	1:5,6,7,8,10,11,12,13,15,16,17,18,27,33,38,57,58;2:9,14,21,23,26,51
@@ -2247,7 +1976,6 @@ of the Sage	83	4:5,6,7,8,9,15,23,24,25,27,33,57,58;5:26
 of the Salamander	83	7:5,6,21,22,23,24,25,26,27
 of the Savant	83	3:5,6,7,8,9,15,23,24,25,27,33,57,58;4:26
 of the Seal	83	7:5,6,21,22,23,24,25,26,27
-of the Sentry	83	8:23,24,25,26,27
 of the Sky	83	3:6;8:5
 of the Sniper	83	3:5,6,7,8,10,11,12,13,15,16,17,18,27,33,38,57,58;4:9,14,21,23,26
 of the Span	83	1:5,27
@@ -2261,19 +1989,15 @@ of the Universe	83	3:5
 of the Virtuoso	83	2:5,6,7,8,9,15,23,24,25,27,33,57,58;3:26
 of the Volcano	83	3:5,6,21,22,23,24,25,26,27
 of the Walrus	83	4:5,6,21,22,23,24,25,26,27
-of the Watchman	83	9:23,24,25,26,27
 of the Whelpling	83	8:5,6,21,22,23,24,25,26,27
 of the Wind	83	1:5,6,7,8,10,11,12,14,16,17,24,25,26,27,57;2:21,23
 of the Wrestler	83	8:5,6,10,11,12,13,15,16,17,18,23,24,25,26,27,33,58;9:22
 of the Yeti	83	5:5,6,21,22,23,24,25,26,27
-of Thick Skin	83	7:22,23,24,25,26,27
 of Tzteosh	83	1:5,6,21,22,23,24,25,26,27
 of Unmaking	83	1:9,15,27,33,42,57
 of Variegation	83	2:6;3:5,27
 of Vigour	83	2:25,27
 of Weight	83	1:42
-of Will	83	6:27
-of Zapping	83	2:9,15,33
 of Zeal	83	1:42
 of Zest	83	4:25,27
 Owen's	83	1:23,24;2:26
