@@ -15,6 +15,7 @@
     <Compile Include="..\..\ServerFiltersContract.cs" Link="ServerFiltersContract.cs" />
     <Compile Include="..\..\Client\*.cs" />
     <Compile Include="..\..\Server\CustomizationsStore.cs" Link="Server\CustomizationsStore.cs" />
+    <Compile Include="..\..\Server\CatalogAdmin.cs" Link="Server\CatalogAdmin.cs" />
     <Compile Include="..\..\Server\FilterCatalog.cs" Link="Server\FilterCatalog.cs" />
     <Compile Include="..\..\Server\PresetCatalog.cs" Link="Server\PresetCatalog.cs" />
     <Reference Include="LocalExile.Client.Sdk">

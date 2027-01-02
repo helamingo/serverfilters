@@ -87,6 +87,22 @@ SUPPORT_AURA_GEM_LEVELS_GROUP = 69
 MINION_POISON_GROUP = 70
 MINION_IGNITE_GROUP = 71
 MINION_BLEED_GROUP = 72
+GOOD_EXPLICIT_GROUP = 83
+GOOD_EXPLICIT_SOURCES = {0, 2, 3, 4, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18}
+RING_MINION_GROUP = 73
+WAND_MINION_GROUP = 74
+FOCUS_MINION_GROUP = 75
+CLUSTER_MINION_GROUP = 76
+INFLUENCE_GROUPS = {0: 77, 1: 78, 2: 79, 3: 80, 4: 81, 5: 82}
+INFLUENCE_NAMES = {
+    0: {"The Shaper's"},
+    1: {"The Elder's", "of the Elder"},
+    2: {"Crusader's", "of the Crusade"},
+    3: {"Redeemer's", "of Redemption"},
+    4: {"Hunter's", "of the Hunt"},
+    5: {"Warlord's", "of the Conquest"},
+}
+CLUSTER_BASES_CLASS = 42  # ItemClasses: Jewels (cluster jewel bases are classed as Jewels)
 # New 3.29 ward mods are absent from Mod Finder; classify their stats explicitly.
 WARD_STATS = {"local_ward", "local_ward_+%", "ward_delay_recovery_+%"}
 # Extra stat -> group overrides for new stats with unambiguous meaning.
@@ -193,10 +209,96 @@ def parse_mods_tsv(path: Path) -> dict[str, list[str]]:
     return tsv
 
 
+def parse_existing_table(path: Path) -> dict[str, set[int]]:
+    """Reads name -> groups from an existing generated table as a stat-group seed."""
+    names = defaultdict(set)
+    if not path.is_file():
+        return names
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 2 or not parts[1].isdigit():
+            continue
+        names[parts[0]].add(int(parts[1]))
+    return names
+
+
+def parse_existing_entries(path: Path) -> dict[tuple[str, int], dict[int, int]]:
+    """Reads full existing entries (name, group) -> {class: tier} for standalone regeneration."""
+    entries: dict[tuple[str, int], dict[int, int]] = defaultdict(dict)
+    if not path.is_file():
+        return entries
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3 or not parts[1].isdigit():
+            continue
+        name, group = parts[0], int(parts[1])
+        for tier_part in parts[2].split(";"):
+            if ":" not in tier_part:
+                continue
+            tier_text, class_text = tier_part.split(":", 1)
+            if not tier_text.isdigit():
+                continue
+            tier = int(tier_text)
+            for cls_text in class_text.split(","):
+                if cls_text.isdigit():
+                    entries[(name, group)][int(cls_text)] = tier
+    return entries
+
+
+def add_scoped_entries(name, row, positive_tags, class_tier, scoped_entries):
+    def add(group: int, allowed_classes: set[int]):
+        for cls, tier in class_tier.items():
+            if cls not in allowed_classes:
+                continue
+            slot = scoped_entries[(name, group)]
+            slot[cls] = min(slot.get(cls, 99), tier)
+
+    if "ring_can_roll_minion_modifiers" in positive_tags:
+        add(RING_MINION_GROUP, {6})
+    if "weapon_can_roll_minion_modifiers" in positive_tags:
+        add(WAND_MINION_GROUP, {9})
+    if "focus_can_roll_minion_modifiers" in positive_tags:
+        add(FOCUS_MINION_GROUP, {27})
+    influence = row[16]
+    if influence in INFLUENCE_GROUPS and name in INFLUENCE_NAMES.get(influence, set()):
+        group = INFLUENCE_GROUPS[influence]
+        for cls, tier in class_tier.items():
+            slot = scoped_entries[(name, group)]
+            slot[cls] = min(slot.get(cls, 99), tier)
+
+
+def stat_group_map_from_names(mods, stats, names: dict[str, set[int]]) -> dict[str, set[int]]:
+    votes = defaultdict(lambda: defaultdict(int))
+    for row in mods.values():
+        if row[2] not in (1, 2) or row[3] != 1:
+            continue
+        name = (row[1] or "").strip()
+        groups = names.get(name)
+        if not groups:
+            continue
+        stat_ids = [stats[key] for key in row[4:12] if key and key in stats]
+        for stat in stat_ids:
+            votes[stat][frozenset(groups)] += 1
+    result = {}
+    for stat, counts in votes.items():
+        best, count = max(counts.items(), key=lambda item: item[1])
+        if count >= 2:
+            result[stat] = set(best)
+    return result
+
+
+
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--client-db", type=Path, required=True)
-    parser.add_argument("--mods-tsv", type=Path, required=True)
+    parser.add_argument("--mods-tsv", type=Path,
+                        help="optional Mod Finder mods.tsv; without it stat groups are seeded from --out and heuristics")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
@@ -208,12 +310,14 @@ def main() -> None:
         "select Id, Name, GenerationType, Domain, StatsKey1, StatsKey2, StatsKey3, StatsKey4, "
         "StatsKey5, StatsKey6, StatsKey7, StatsKey8, SpawnWeight_TagsKeys, SpawnWeight_Values, "
         "Level, ModTypeKey, InfluenceTypes, IsEssenceOnlyModifier from Mods")}
-    tsv = parse_mods_tsv(args.mods_tsv)
+    tsv = parse_mods_tsv(args.mods_tsv) if args.mods_tsv else {}
 
     # (name, groups, {class: tier}) for each explicit prefix/suffix with a positive spawn weight.
     records = []
     tsv_mod_names = set()
-    scoped_entries = defaultdict(dict)  # (name, group) -> {class: tier} on Ghastly Eye Jewel only
+    standalone = args.mods_tsv is None
+    scoped_entries = defaultdict(dict)  # (name, group) -> {class: tier}
+    baseline_entries = parse_existing_entries(args.out) if standalone else {}
     for mid, fields in tsv.items():
         tsv_row = mods.get(mid)
         if tsv_row and tsv_row[2] in (1, 2):
@@ -275,6 +379,7 @@ def main() -> None:
                 for cls, tier in class_tier.items():
                     scoped_entries[(name, added_group)][cls] = min(
                         scoped_entries[(name, added_group)].get(cls, 99), tier)
+        add_scoped_entries(name, row, positive_tags, class_tier, scoped_entries)
         records.append((mid, name, frozenset(groups), class_tier))
 
     # Fallback coverage for explicit mods missing from Mod Finder's mods.tsv:
@@ -302,6 +407,16 @@ def main() -> None:
         confident_stats[stat] = {WARD_GROUP}
     for stat, groups in STAT_GROUP_OVERRIDES.items():
         confident_stats[stat] = set(groups)
+    # Standalone generation (no Mod Finder): seed stat -> group from the committed table
+    # being regenerated, so client.db is the source for mods/tiers/classes while the
+    # existing table supplies stat grouping. Unknown stats fall back to token heuristics.
+    existing_names = parse_existing_table(args.out)
+    if existing_names:
+        for stat, groups in stat_group_map_from_names(mods, stats, existing_names).items():
+            if stat not in confident_stats:
+                confident_stats[stat] = set(groups)
+            else:
+                confident_stats[stat].update(groups)
 
     family_levels = defaultdict(set)
     for row in mods.values():
@@ -322,9 +437,9 @@ def main() -> None:
         name = (row[1] or "").strip()
         if not name or name in tsv_mod_names:
             continue
-        if row[16] not in (None, 6) or row[17] not in (None, 0, "0"):
+        if standalone and name in existing_names:
             continue
-        if row[15] is None or row[14] is None:
+        if standalone and (name, 0) in baseline_entries:
             continue
         weight_keys = json.loads(row[12] or "[]")
         weight_values = json.loads(row[13] or "[]")
@@ -340,21 +455,46 @@ def main() -> None:
         if not classes:
             continue
         stat_ids = [stats[key] for key in row[4:12] if key and key in stats]
-        if not stat_ids or any(stat not in confident_stats for stat in stat_ids):
+        if not stat_ids:
             continue
         groups = set()
         for stat in stat_ids:
-            groups.update(confident_stats[stat])
+            groups.update(confident_stats.get(stat, set()))
         groups.discard(MINION_GROUP)
-        if any("minion" in stat for stat in stat_ids):
+        if any("minion" in stat or stat.startswith(("raise_", "summon_", "spectres_"))
+               for stat in stat_ids):
             groups.add(MINION_GROUP)
             groups.update(minion_subgroups(stat_ids))
         groups.update(gem_level_groups(stat_ids))
         if not groups:
             continue
         tier = fallback_tier.get((row[15], row[14]), MAX_TIER)
-        records.append((mid, name, frozenset(groups), {cls: tier for cls in classes}))
+        class_tier = {cls: tier for cls in classes}
+        add_scoped_entries(name, row, positive_tags, class_tier, scoped_entries)
+        records.append((mid, name, frozenset(groups), class_tier))
         fallback_used += 1
+
+    # Cluster jewel explicit modifiers (domain 21) are outside Mod Finder's item domains.
+    cluster_used = 0
+    for mid, row in mods.items():
+        if row[2] not in (1, 2) or row[3] != 21:
+            continue
+        name = (row[1] or "").strip()
+        if not name or row[15] is None or row[14] is None:
+            continue
+        weight_keys = json.loads(row[12] or "[]")
+        weight_values = json.loads(row[13] or "[]")
+        if not any(v > 0 for v in weight_values):
+            continue
+        stat_ids = [stats[key] for key in row[4:12] if key and key in stats]
+        if not stat_ids or not any("minion" in stat for stat in stat_ids):
+            continue
+        tier = fallback_tier.get((row[15], row[14]), MAX_TIER)
+        groups = {MINION_GROUP} | minion_subgroups(stat_ids)
+        records.append((mid, name, frozenset(groups), {CLUSTER_BASES_CLASS: tier}))
+        slot = scoped_entries[(name, CLUSTER_MINION_GROUP)]
+        slot[CLUSTER_BASES_CLASS] = min(slot.get(CLUSTER_BASES_CLASS, 99), tier)
+        cluster_used += 1
 
     by_class_name = defaultdict(lambda: defaultdict(list))
     for _, name, groups, class_tier in records:
@@ -363,6 +503,8 @@ def main() -> None:
                 by_class_name[cls][name].append((groups, tier))
 
     entries = defaultdict(dict)  # (name, group) -> {class: effective tier}
+    for key, class_tiers in baseline_entries.items():
+        entries[key] = dict(class_tiers)
     dropped = Counter()
     for cls, names in by_class_name.items():
         for name, recs in names.items():
@@ -381,6 +523,15 @@ def main() -> None:
         for cls, tier in class_tiers.items():
             entries[key][cls] = min(entries[key].get(cls, 99), tier)
 
+    # Combined "good explicit" group for "2+ good explicits" rules (Life/ES/defences/
+    # attributes/movement/resistances/speed/crit/accuracy mod names across classes).
+    for (name, group), class_tiers in list(entries.items()):
+        if group not in GOOD_EXPLICIT_SOURCES:
+            continue
+        target = entries[(name, GOOD_EXPLICIT_GROUP)]
+        for cls, tier in class_tiers.items():
+            target[cls] = min(target.get(cls, 99), tier)
+
     lines = [f"# stock_mod_rows={stock_mod_rows}"]
     for name, group in sorted(entries, key=lambda key: (key[1], key[0].lower(), key[0])):
         by_tier = defaultdict(list)
@@ -391,8 +542,9 @@ def main() -> None:
         clean = name.replace("\t", " ").replace("\n", " ").replace("\r", " ")
         lines.append(f"{clean}\t{group}\t{tier_text}")
     args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"records={len(records)} fallback_mods={fallback_used} entries={len(lines) - 1} "
-          f"names={len({name for name, _ in entries})} dropped={sum(dropped.values())}")
+    print(f"records={len(records)} fallback_mods={fallback_used} cluster_mods={cluster_used} "
+          f"entries={len(lines) - 1} names={len({name for name, _ in entries})} "
+          f"dropped={sum(dropped.values())}")
 
 
 if __name__ == "__main__":

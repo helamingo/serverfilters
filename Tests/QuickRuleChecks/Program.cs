@@ -379,7 +379,7 @@ Assert(reloaded.Items.TryGetValue("sample", out FilterCustomization? left)
 
 // Quick rule templates: every preset builds expected text and round-trips through the parser.
 string[] tplLabels = (string[])t.GetField("QuickTemplateLabels", Static)!.GetValue(null)!;
-Assert(tplLabels.Length == 17, "seventeen quick rule templates registered");
+Assert(tplLabels.Length == 21, "twenty-one quick rule templates registered");
 MethodInfo applyTpl = t.GetMethod("ApplyQuickTemplate", Instance)!;
 string[] tplExpected =
 [
@@ -400,6 +400,10 @@ string[] tplExpected =
     "Show\n    Class \"Body Armours\"\n    Sockets >= 4\n    Sockets <= 4\n    Sockets >= WWWW",
     "Show\n    Class \"Body Armours\"\n    HasExplicitMod ",
     "Show\n    Class \"Body Armours\"\n    BaseDefencePercentile >= 90",
+    "Show\n    Class \"Body Armours\"\n    LinkedSockets >= 4",
+    "Show\n    Class \"Boots\"\n    HasExplicitMod ",
+    "Show\n    Class \"Helmets\" \"Gloves\" \"Boots\"\n    Rarity Rare\n    ItemLevel >= 60",
+    "Show\n    Class \"Body Armours\"\n    Rarity Rare\n    HasExplicitMod >=2 ",
 ];
 for (int ti = 0; ti < tplExpected.Length; ti++)
 {
@@ -1024,7 +1028,7 @@ Assert(pickerBasesFiltered.RecentBases.SequenceEqual(["Astral Plate", "Hubris Ci
     "recent bases load filters invalid/duplicate entries");
 
 // Explicit mod coverage: new Ward group, fallback table entries and dynamic Ward classification.
-Assert(ExplicitModTable.MaxGroup == 72 && ExplicitModTable.GroupLabels.Length == 73
+Assert(ExplicitModTable.MaxGroup == 83 && ExplicitModTable.GroupLabels.Length == 84
     && ExplicitModTable.GroupLabels[61] == "Ward" && ExplicitModTable.WardGroup == 61,
     "Ward group registered at 61");
 string[] wardHelm = ExplicitModTable.Instance.NamesFor(1UL << 18, ExplicitModTable.WardGroup, 1);
@@ -1843,6 +1847,146 @@ Assert(Build() == "Show\n    BaseType \"Astral Plate\"",
 baseTableInstance.ClearLocalization();
 Assert(baseTableInstance.DisplayName("Astral Plate") == "Astral Plate",
     "base localization clears back to canonical English");
+
+
+// Base-scoped minion groups and influence-aware groups.
+Assert(ExplicitModTable.RequiredBasesFor(ExplicitModTable.RingMinionGroup) is
+    ["Bone Ring", "Gloam Ring"], "ring minion group requires Bone/Gloam Ring");
+Assert(ExplicitModTable.RequiredBasesFor(ExplicitModTable.WandMinionGroup) is
+    ["Convoking Wand", "Calling Wand", "Convening Wand"], "wand minion group requires minion wands");
+Assert(ExplicitModTable.RequiredBasesFor(ExplicitModTable.FocusMinionGroup) is
+    ["Bone Spirit Shield", "Fossilised Spirit Shield", "Ivory Spirit Shield"], "focus minion group bases");
+Assert(ExplicitModTable.RequiredBasesFor(ExplicitModTable.ClusterMinionGroup) is
+    ["Large Cluster Jewel", "Medium Cluster Jewel", "Small Cluster Jewel"], "cluster minion group bases");
+Assert(ExplicitModTable.RequiredInfluenceMaskFor(ExplicitModTable.FirstInfluenceGroup) == 1
+    && ExplicitModTable.RequiredInfluenceMaskFor(ExplicitModTable.FirstInfluenceGroup + 1) == 2,
+    "influence group masks map to Shaper/Elder bits");
+ulong ringQuickMask = 1UL << 24;
+ulong jewelQuickMask = 1UL << 25;
+Assert(ExplicitModTable.Instance.NamesFor(ringQuickMask, ExplicitModTable.RingMinionGroup, 1)
+        .Contains("Duchess's")
+    && ExplicitModTable.Instance.NamesFor(jewelQuickMask, ExplicitModTable.ClusterMinionGroup, 1)
+        .Contains("of Razing"),
+    "base-scoped groups contain ring and cluster minion names");
+
+ResetQuick();
+Set("_quickHide", false);
+Set("_quickClassMask", 0UL);
+((System.Collections.IList)Get("_quickMods")!).Add(Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { ExplicitModTable.RingMinionGroup, 1, 1, false }, null)!);
+string ringRule = Build();
+Console.WriteLine(ringRule.Replace("\n", " | "));
+Assert(ringRule.Contains("    BaseType \"Bone Ring\" \"Gloam Ring\"")
+    && ringRule.Contains("    HasExplicitMod \""),
+    "ring minion group auto-adds BaseType and resolves rings class names");
+var ringParse = Parse(ringRule);
+Assert(ringParse.ok, "base-scoped quick rule parses back");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [ringParse.box]);
+Assert(Build() == ringRule, "base-scoped quick rule round-trips");
+
+ResetQuick();
+Set("_quickHide", false);
+Set("_quickClassMask", 1UL << 19);
+((System.Collections.IList)Get("_quickMods")!).Add(Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { ExplicitModTable.FirstInfluenceGroup + 1, 1, 1, false }, null)!);
+string elderRule = Build();
+Console.WriteLine(elderRule.Replace("\n", " | "));
+Assert(elderRule.Contains("    HasInfluence Elder")
+    && elderRule.Contains("    HasExplicitMod \"The Elder's\"")
+    && elderRule.Contains("\"of the Elder\""),
+    "Elder affix group adds HasInfluence and influenced names");
+var elderParse = Parse(elderRule);
+Assert(elderParse.ok, "influence-scoped quick rule parses back");
+ResetQuick();
+t.GetMethod("ApplyQuickRuleFields", Instance)!.Invoke(mod, [elderParse.box]);
+Assert(Build() == elderRule, "influence-scoped quick rule round-trips");
+ResetQuick();
+Set("_quickClassMask", 1UL << 19);
+Set("_quickInfluenceMask", 1 << 0);
+((System.Collections.IList)Get("_quickMods")!).Add(Activator.CreateInstance(qmcType,
+    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+    new object?[] { ExplicitModTable.FirstInfluenceGroup + 1, 1, 1, false }, null)!);
+string? inflError = (string?)t.GetMethod("QuickRuleInputError", Instance)!.Invoke(mod, null);
+Assert(inflError is not null && inflError.Contains("require influence"),
+    "influence-scoped group rejects incompatible selected influence");
+
+// Inventory/stash hover evaluation of quick rule conditions.
+var invItem = new ItemDetails
+{
+    BaseName = "Astral Plate",
+    Rarity = ItemRarity.Rare,
+    ItemLevel = 86,
+    Quality = 20,
+    IsIdentified = true,
+    ExplicitMods =
+    [
+        new ItemModInfo(ItemModKind.Explicit, "IncreasedLife8", "Prime", 1, 1, 0, 0, false, false, []),
+    ],
+    Sockets = new ItemSocketsInfo(4, [2, 2],
+    [
+        new ItemSocketInfo(0, 0, ItemSocketColor.Red),
+        new ItemSocketInfo(1, 0, ItemSocketColor.Green),
+        new ItemSocketInfo(2, 1, ItemSocketColor.Blue),
+        new ItemSocketInfo(3, 1, ItemSocketColor.Red),
+    ]),
+};
+MethodInfo evalInv = t.GetMethod("EvaluateRuleTextForInventoryItem", Static)!;
+string invRule = "Show\n    Class \"Body Armours\"\n    Rarity Rare\n    ItemLevel >= 80\n"
+    + "    Sockets >= 4\n    SocketGroup \"RG\"\n    HasExplicitMod \"Prime\"\n    Identified True";
+object?[] invArgs = [invItem, invRule, null, false];
+bool invSupported = (bool)evalInv.Invoke(null, invArgs)!;
+var invResults = (System.Collections.IList)invArgs[2]!;
+Assert(invSupported && (bool)invArgs[3]! && invResults.Count == 7,
+    "inventory hover evaluates quick rule conditions");
+object?[] invFailArgs = [invItem, "Show\n    Rarity Unique\n    HasExplicitMod \"NotThere\"", null, false];
+bool invFailSupported = (bool)evalInv.Invoke(null, invFailArgs)!;
+Assert(invFailSupported && !(bool)invFailArgs[3]!,
+    "inventory hover marks non-matching rule as no match");
+
+// Catalog administration: preview/import/metadata/move/remove and pinned defaults.
+string adminRoot = Path.Combine(Path.GetTempPath(), "opencode", "sf-catalog-admin-test");
+if (Directory.Exists(adminRoot)) Directory.Delete(adminRoot, true);
+Directory.CreateDirectory(Path.Combine(adminRoot, "imports"));
+File.WriteAllText(Path.Combine(adminRoot, "imports", "my-filter.filter"),
+    "Show\n    BaseType \"Chaos Orb\"\n    SetFontSize 45\nHide\n    Rarity Normal\n");
+var admin = new CatalogAdmin(_ => { }, adminRoot);
+var adminPreview = admin.Preview("my-filter.filter");
+Assert(adminPreview.Valid && adminPreview.SuggestedId == "my-filter" && adminPreview.RuleCount == 2
+    && adminPreview.ShowCount == 1 && adminPreview.HideCount == 1 && adminPreview.Sha256.Length == 64,
+    "catalog preview summarizes dropped import file");
+var dryRun = admin.Import("my-filter.filter", "my-filter", "My Filter", "2", "desc", ["tag1"], confirm: false);
+Assert(dryRun.Ok && dryRun.Message.Contains("Not published yet")
+    && !File.Exists(Path.Combine(adminRoot, "catalog", "catalog.json")),
+    "catalog import without confirm only previews");
+var imported = admin.Import("my-filter.filter", "my-filter", "My Filter", "2", "desc", ["tag1"], confirm: true);
+Assert(imported.Ok && admin.ReadItems().Count == 1
+    && admin.ReadItems()[0].Id == "my-filter" && admin.ReadItems()[0].Version == "2"
+    && admin.ReadItems()[0].Tags.SequenceEqual(["tag1"])
+    && File.Exists(Path.Combine(adminRoot, "catalog", "my-filter.filter")),
+    "catalog import writes catalog entry and filter file");
+Assert(admin.SetField("my-filter", "version", "2.1").Ok
+    && admin.ReadItems()[0].Version == "2.1"
+    && admin.SetField("my-filter", "tags", "maps, strict").Ok
+    && admin.ReadItems()[0].Tags.SequenceEqual(["maps", "strict"]),
+    "catalog metadata edits update catalog.json");
+Assert(!admin.Import("my-filter.filter", "neversink-0-soft", confirm: true).Ok
+    && !admin.Remove("sample").Ok && !admin.SetField("sample", "name", "x").Ok,
+    "catalog protects bundled default filters");
+Assert(admin.Move("my-filter", "bottom").Ok, "catalog move accepts direction");
+Assert(admin.Remove("my-filter").Ok && admin.ReadItems().Count == 0
+    && !File.Exists(Path.Combine(adminRoot, "catalog", "my-filter.filter")),
+    "catalog remove deletes custom entry and its filter file");
+File.WriteAllText(Path.Combine(adminRoot, "imports", "bad.filter"), "Show\n    BaseType \"Unclosed\n");
+var badPreview = admin.Preview("bad.filter");
+Assert(badPreview.Valid && badPreview.Warnings.Any(w => w.Contains("unbalanced")),
+    "catalog preview warns on unbalanced quotes");
+File.WriteAllText(Path.Combine(adminRoot, "imports", "empty.filter"), "   \n");
+Assert(!admin.Preview("empty.filter").Valid, "catalog preview rejects empty filter");
+Assert(!admin.Preview("missing.filter").Valid, "catalog preview rejects missing import file");
+Assert(!admin.Preview("../imports/my-filter.filter").Valid, "catalog preview rejects traversal names");
 
 Console.WriteLine("ALL QUICK RULE TESTS PASSED");
 

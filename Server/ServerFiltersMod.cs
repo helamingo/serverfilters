@@ -14,7 +14,11 @@ public sealed class ServerFiltersMod : IMod
 {
     const string FilterUsage =
         "/filter follow <id|name> | unfollow <id|name> | list | info <id|name> | presets | sync | ui"
-        + "  (server-hosted filters)";
+        + " | catalog ...  (server-hosted filters)";
+    const string CatalogUsage =
+        "/filter catalog [list] | preview <file.filter> [id=.. name=.. version=.. desc=.. tags=a,b]"
+        + " | import <file.filter> [options] confirm | set <id> <name|description|version|tags> <value>"
+        + " | move <id> up|down|top|bottom | remove <id>  (drop import files in the imports folder)";
     const string FiltersUsage = "/filters  (list server filters and your subscriptions)";
 
     IModContext _mod = null!;
@@ -22,6 +26,7 @@ public sealed class ServerFiltersMod : IMod
     SubscriptionsStore _subscriptions = null!;
     CustomizationsStore _customizations = null!;
     PresetCatalog _presets = null!;
+    CatalogAdmin _admin = null!;
     ServerBridgeLite<Player> _bridge = null!;
 
     public void Load(IModContext mod)
@@ -33,6 +38,7 @@ public sealed class ServerFiltersMod : IMod
         _subscriptions = new SubscriptionsStore(mod.Log);
         _customizations = new CustomizationsStore(mod.Log);
         _presets = new PresetCatalog(mod.Log);
+        _admin = new CatalogAdmin(mod.Log);
 
         _bridge = new ServerBridgeLite<Player>(
             new LiteBridgeOptions
@@ -472,6 +478,11 @@ public sealed class ServerFiltersMod : IMod
             return;
         }
         string action = args[0].ToLowerInvariant();
+        if (action == "catalog")
+        {
+            await HandleCatalogCommandAsync(player, args.Skip(1).ToArray());
+            return;
+        }
         string query = string.Join(' ', args.Skip(1)).Trim();
         switch (action)
         {
@@ -528,4 +539,155 @@ public sealed class ServerFiltersMod : IMod
                 break;
         }
     }
+
+    async Task HandleCatalogCommandAsync(Player player, string[] args)
+    {
+        if (args.Length == 0 || args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
+        {
+            IReadOnlyList<CatalogAdmin.CatalogItem> items = _admin.ReadItems();
+            if (items.Count == 0)
+            {
+                await Tell(player, "Catalog is empty.");
+                return;
+            }
+            await Tell(player, $"Catalog ({items.Count}):");
+            for (int i = 0; i < items.Count; i++)
+            {
+                CatalogAdmin.CatalogItem item = items[i];
+                string tags = item.Tags.Count > 0 ? $" tags: {string.Join(",", item.Tags)}" : "";
+                string pinned = CatalogAdmin.IsBundledDefault(item.Id) ? " [default]" : "";
+                await Tell(player, $"{i + 1}. {item.Id} - {item.Name} v{item.Version}{pinned}{tags}");
+            }
+            await Tell(player, $"Import files folder: {_admin.ImportsFolder}");
+            await Tell(player, CatalogUsage);
+            return;
+        }
+        string sub = args[0].ToLowerInvariant();
+        switch (sub)
+        {
+            case "help":
+                await Tell(player, CatalogUsage);
+                break;
+            case "preview":
+            {
+                if (args.Length < 2) { await Tell(player, CatalogUsage); return; }
+                if (!TryParseCatalogOptions(args, 2, out var options, out bool _, out string? optionError))
+                {
+                    await Tell(player, optionError ?? CatalogUsage);
+                    return;
+                }
+                FilterImportPreview preview = _admin.Preview(args[1]);
+                await Tell(player, CatalogAdmin.DescribePreview(preview,
+                    options.GetValueOrDefault("id"), options.GetValueOrDefault("name"),
+                    options.GetValueOrDefault("version"), SplitTags(options.GetValueOrDefault("tags"))));
+                if (preview.Valid)
+                    await Tell(player, "Use /filter catalog import <file> ... confirm to publish.");
+                break;
+            }
+            case "import":
+            {
+                if (args.Length < 2) { await Tell(player, CatalogUsage); return; }
+                if (!TryParseCatalogOptions(args, 2, out var options, out bool confirm, out string? optionError))
+                {
+                    await Tell(player, optionError ?? CatalogUsage);
+                    return;
+                }
+                CatalogOperationResult result = _admin.Import(
+                    args[1],
+                    options.GetValueOrDefault("id"),
+                    options.GetValueOrDefault("name"),
+                    options.GetValueOrDefault("version"),
+                    options.GetValueOrDefault("description") ?? options.GetValueOrDefault("desc"),
+                    SplitTags(options.GetValueOrDefault("tags")),
+                    confirm);
+                await Tell(player, result.Message);
+                if (result.Ok && confirm && _bridge.IsPluginReady(player)) await PushStateAsync(player);
+                break;
+            }
+            case "set":
+            {
+                if (args.Length < 4) { await Tell(player, CatalogUsage); return; }
+                string value = string.Join(' ', args.Skip(3));
+                CatalogOperationResult result = _admin.SetField(args[1], args[2], value);
+                await Tell(player, result.Message);
+                if (result.Ok && _bridge.IsPluginReady(player)) await PushStateAsync(player);
+                break;
+            }
+            case "move":
+            {
+                if (args.Length < 3) { await Tell(player, CatalogUsage); return; }
+                CatalogOperationResult result = _admin.Move(args[1], args[2]);
+                await Tell(player, result.Message);
+                if (result.Ok && _bridge.IsPluginReady(player)) await PushStateAsync(player);
+                break;
+            }
+            case "remove":
+            {
+                if (args.Length < 2) { await Tell(player, CatalogUsage); return; }
+                CatalogOperationResult result = _admin.Remove(args[1]);
+                await Tell(player, result.Message);
+                if (result.Ok && _bridge.IsPluginReady(player)) await PushStateAsync(player);
+                break;
+            }
+            default:
+                await Tell(player, CatalogUsage);
+                break;
+        }
+    }
+
+    static string[]? SplitTags(string? value) =>
+        value is null ? null : value.Split(',',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    static bool TryParseCatalogOptions(string[] args, int start, out Dictionary<string, string> options,
+        out bool confirm, out string? error)
+    {
+        var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        options = parsed;
+        confirm = false;
+        error = null;
+        string? currentKey = null;
+        var current = new System.Text.StringBuilder();
+        void Flush()
+        {
+            if (currentKey is not null) parsed[currentKey] = current.ToString().Trim();
+            currentKey = null;
+            current.Clear();
+        }
+        for (int i = start; i < args.Length; i++)
+        {
+            string token = args[i];
+            if (token.Equals("confirm", StringComparison.OrdinalIgnoreCase))
+            {
+                Flush();
+                confirm = true;
+                continue;
+            }
+            int eq = token.IndexOf('=');
+            if (eq > 0)
+            {
+                Flush();
+                string key = token[..eq].Trim().ToLowerInvariant();
+                if (key is not ("id" or "name" or "version" or "desc" or "description" or "tags"))
+                {
+                    error = $"Unknown option '{key}'. Valid options: id, name, version, desc, tags.";
+                    return false;
+                }
+                currentKey = key;
+                current.Append(token[(eq + 1)..]);
+            }
+            else if (currentKey is not null)
+            {
+                current.Append(' ').Append(token);
+            }
+            else
+            {
+                error = $"Unexpected argument '{token}'.";
+                return false;
+            }
+        }
+        Flush();
+        return true;
+    }
+
 }

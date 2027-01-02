@@ -216,6 +216,10 @@ public sealed class ServerFiltersClientMod : IClientMod
         "Show 4-white-socket body armour",
         "Show T1 life + 2+ resists body armour",
         "Show 90%+ defence body armour",
+        "Show 4+ link body armour",
+        "Show movement speed boots",
+        "Show rare helmets/gloves/boots ilvl 60+",
+        "Show 2+ good explicit body armour",
     ];
 
     static readonly (string Label, string Text)[] RawRuleSnippets =
@@ -405,6 +409,9 @@ public sealed class ServerFiltersClientMod : IClientMod
     readonly List<HoverConditionResult> _hoverTestConditions = [];
     string _hoverRulesKey = "";
     readonly List<(bool Supported, bool Matched)> _hoverRulesResults = [];
+    HoveredItemInfo? _hoverTestInventoryItem;
+    ItemDetails? _hoverTestInventoryDetails;
+    string _hoverTestInventoryKey = "";
 
     // If the game rejects a customized or server-updated render, restore the previous file.
     sealed record PendingRollback(
@@ -3751,6 +3758,28 @@ public sealed class ServerFiltersClientMod : IClientMod
                 _quickClassMask = QuickClassBit("Body Armours");
                 _quickExtraMin[5] = 90;
                 break;
+            case 17:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickLinksMin = 4;
+                break;
+            case 18:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Boots");
+                _quickMods.Add(new QuickModCondition(9, 2));
+                break;
+            case 19:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Helmets") | QuickClassBit("Gloves") | QuickClassBit("Boots");
+                _quickRarityIndex = 3;
+                _quickItemLevelMin = 60;
+                break;
+            case 20:
+                _quickHide = false;
+                _quickClassMask = QuickClassBit("Body Armours");
+                _quickRarityIndex = 3;
+                _quickMods.Add(new QuickModCondition(ExplicitModTable.GoodExplicitGroup, 13, 2));
+                break;
         }
     }
 
@@ -4081,40 +4110,255 @@ public sealed class ServerFiltersClientMod : IClientMod
         try
         {
             WorldEntitySnapshot? hovered = ctx.Game.World.GetHoveredWorldEntity();
-            if (hovered is { IsWorldItem: true, WorldItem: { } item })
+            if (hovered is { IsWorldItem: true, WorldItem: { } worldItem })
             {
                 _hoverTestEntityId = hovered.EntityId;
-                _hoverTestLabel = string.IsNullOrWhiteSpace(item.BaseName)
+                _hoverTestLabel = string.IsNullOrWhiteSpace(worldItem.BaseName)
                     ? Loc.T("(item)")
-                    : ExplicitBaseTable.Instance.DisplayNameFor(item.BaseName);
-                _hoverTestItemLevel = item.ItemLevel;
+                    : ExplicitBaseTable.Instance.DisplayNameFor(worldItem.BaseName);
+                _hoverTestItemLevel = worldItem.ItemLevel;
+                _hoverTestInventoryItem = null;
+                _hoverTestInventoryDetails = null;
+                _hoverTestInventoryKey = "";
+                return;
             }
         }
         catch (Exception)
         {
-            _hoverTestEntityId = 0;
-            _hoverTestLabel = "";
+            // fall through to inventory/stash hover
         }
+        try
+        {
+            HoveredItemInfo? inv = ctx.Game.Hover.HoveredItem;
+            if (inv is not null)
+            {
+                string key = $"{inv.InventoryId}:{inv.ItemId}:{inv.EntityHandle}";
+                _hoverTestEntityId = 0;
+                _hoverTestInventoryItem = inv;
+                _hoverTestLabel = string.IsNullOrWhiteSpace(inv.BaseName)
+                    ? Loc.T("(item)")
+                    : ExplicitBaseTable.Instance.DisplayNameFor(inv.BaseName);
+                _hoverTestItemLevel = inv.ItemLevel;
+                if (!string.Equals(_hoverTestInventoryKey, key, StringComparison.Ordinal)
+                    || _hoverTestInventoryDetails is null)
+                {
+                    _hoverTestInventoryKey = key;
+                    _hoverTestInventoryDetails = ctx.Game.Inventory.GetItemDetails(inv.InventoryId, inv.ItemId)
+                        ?? ctx.Game.Inventory.GetItemDetails(inv.EntityHandle);
+                    if (_hoverTestInventoryDetails is { ItemLevel: > 0 } details)
+                        _hoverTestItemLevel = details.ItemLevel;
+                }
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            // below clears the stale hover target
+        }
+        _hoverTestEntityId = 0;
+        _hoverTestInventoryItem = null;
+        _hoverTestInventoryDetails = null;
+        _hoverTestInventoryKey = "";
+        _hoverTestLabel = "";
+    }
+
+    static bool TryEvaluateInventoryCondition(ItemDetails item, string condition, out bool matched)
+    {
+        matched = false;
+        string line = condition.Trim();
+        if (line.Length == 0) return false;
+        if (HasKeyword(line, "Class", out string value))
+        {
+            if (!TryParseQuotedNames(value, out string[] classNames)) return false;
+            ulong baseMask = ExplicitBaseTable.Instance.ClassMaskFor(item.BaseName);
+            foreach (string className in classNames)
+            {
+                int idx = Array.FindIndex(QuickClasses,
+                    c => string.Equals(c, className, StringComparison.OrdinalIgnoreCase));
+                if (idx > 0 && (baseMask & (1UL << idx)) != 0) { matched = true; break; }
+            }
+            return true;
+        }
+        if (HasKeyword(line, "BaseType", out value))
+        {
+            if (!TryParseQuotedNames(value, out string[] baseNames)) return false;
+            string itemBase = ExplicitBaseTable.Instance.CanonicalName(item.BaseName);
+            matched = baseNames.Any(b => string.Equals(
+                ExplicitBaseTable.Instance.CanonicalName(b), itemBase, StringComparison.OrdinalIgnoreCase));
+            return true;
+        }
+        if (HasKeyword(line, "Rarity", out value))
+        {
+            string cond = "Rarity " + value;
+            int idx = Array.FindIndex(QuickRarityConditions,
+                c => string.Equals(c, cond, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0) return false;
+            int rarity = item.Rarity switch
+            {
+                ItemRarity.Normal => 0,
+                ItemRarity.Magic => 1,
+                ItemRarity.Rare => 2,
+                ItemRarity.Unique => 3,
+                _ => -1,
+            };
+            matched = idx switch
+            {
+                0 => true,
+                1 => rarity == 0,
+                2 => rarity == 1,
+                3 => rarity == 2,
+                4 => rarity == 3,
+                5 => rarity is >= 0 and <= 1,
+                6 => rarity >= 2,
+                _ => false,
+            };
+            return true;
+        }
+        if (HasKeyword(line, "HasInfluence", out value))
+        {
+            if (!TryParseInfluence(value, out int mask)) return false;
+            if ((mask & QuickInfluenceNoneBit) != 0)
+            {
+                matched = item.InfluenceNames.Count == 0;
+                return true;
+            }
+            for (int i = 0; i < 6; i++)
+                if ((mask & (1 << i)) != 0
+                    && item.InfluenceNames.Any(n => string.Equals(n, QuickInfluenceLabels[i],
+                        StringComparison.OrdinalIgnoreCase)))
+                    matched = true;
+            return true;
+        }
+        if (HasKeyword(line, "SocketGroup", out value))
+        {
+            string raw = value.Trim().Trim('"');
+            string group = NormalizeSocketGroup(raw);
+            if (group.Length == 0) return false;
+            foreach (var linkGroup in item.Sockets.Sockets.GroupBy(s => s.Group))
+            {
+                string colors = string.Concat(linkGroup.OrderBy(s => s.Index).Select(s => s.ColorCode));
+                if (colors.Contains(group, StringComparison.OrdinalIgnoreCase)) { matched = true; break; }
+            }
+            return true;
+        }
+        if (TryParseQuickNumericLine(line, out int numericKeyword, out int boundOp, out int numericValue))
+        {
+            long? actual = numericKeyword switch
+            {
+                0 => item.ItemLevel,
+                1 => item.Quality,
+                2 => item.Sockets.SocketCount,
+                3 => item.Sockets.MaxLinkCount,
+                4 => item.StackSize,
+                5 => item.MapTier,
+                6 => item.GemLevel,
+                9 => item.Width,
+                10 => item.Height,
+                11 => item.ScourgeMods.Count,
+                12 => item.Armour,
+                13 => item.Evasion,
+                14 => item.EnergyShield,
+                15 => item.Ward,
+                17 => item.MemoryStrands,
+                18 => item.EnchantMods.Count,
+                _ => null,
+            };
+            if (actual is not long v) return false;
+            matched = boundOp switch
+            {
+                1 => v >= numericValue,
+                2 => v <= numericValue,
+                _ => v == numericValue,
+            };
+            return true;
+        }
+        if (line.StartsWith("Sockets >=", StringComparison.OrdinalIgnoreCase))
+        {
+            string raw = line["Sockets >=".Length..].Trim().Trim('"');
+            string colors = NormalizeSocketGroup(raw);
+            if (colors.Length == 0) return false;
+            var available = new Dictionary<char, int>();
+            foreach (ItemSocketInfo socket in item.Sockets.Sockets)
+            {
+                char code = socket.ColorCode.Length > 0 ? socket.ColorCode[0] : '?';
+                available[code] = available.GetValueOrDefault(code) + 1;
+            }
+            matched = true;
+            foreach (char c in "RGBWAD")
+            {
+                int need = colors.Count(x => x == c);
+                if (need > available.GetValueOrDefault(c)) { matched = false; break; }
+            }
+            return true;
+        }
+        if (HasKeyword(line, "HasExplicitMod", out value))
+        {
+            if (!TryParseQuickExplicitModValue(value, out int minCount, out string[] names)) return false;
+            var wanted = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+            int count = item.ExplicitMods.Concat(item.CraftedMods).Concat(item.FracturedMods)
+                .Count(m => wanted.Contains(m.Name));
+            matched = minCount > 1 ? count >= minCount : count > 0;
+            return true;
+        }
+        if (line.Equals("Identified True", StringComparison.OrdinalIgnoreCase)) { matched = item.IsIdentified; return true; }
+        if (line.Equals("Identified False", StringComparison.OrdinalIgnoreCase)) { matched = !item.IsIdentified; return true; }
+        if (line.Equals("Mirrored True", StringComparison.OrdinalIgnoreCase)) { matched = item.IsMirrored; return true; }
+        if (line.Equals("FracturedItem True", StringComparison.OrdinalIgnoreCase)) { matched = item.IsFractured; return true; }
+        if (line.Equals("SynthesisedItem True", StringComparison.OrdinalIgnoreCase)) { matched = item.IsSynthesised; return true; }
+        if (line.Equals("Corrupted True", StringComparison.OrdinalIgnoreCase)) { matched = item.IsCorrupted; return true; }
+        if (line.Equals("AnyEnchantment True", StringComparison.OrdinalIgnoreCase)) { matched = item.EnchantMods.Count > 0; return true; }
+        if (line.Equals("HasImplicitMod True", StringComparison.OrdinalIgnoreCase)) { matched = item.ImplicitMods.Count > 0; return true; }
+        if (line.Equals("Scourged True", StringComparison.OrdinalIgnoreCase)) { matched = item.ScourgeMods.Count > 0; return true; }
+        return false;
+    }
+
+    internal static bool EvaluateRuleTextForInventoryItem(ItemDetails item, string ruleText,
+        out List<HoverConditionResult> results, out bool overall)
+    {
+        results = [];
+        overall = false;
+        if (!TrySplitRuleForTest(ruleText, out List<string> conditions)) return false;
+        bool all = true;
+        foreach (string condition in conditions)
+        {
+            bool evaluated = TryEvaluateInventoryCondition(item, condition, out bool matched);
+            results.Add(new HoverConditionResult(condition, matched, evaluated));
+            if (!evaluated || !matched) all = false;
+        }
+        overall = all && conditions.Count > 0;
+        return true;
     }
 
     void DrawHoverRuleTest(IOverlayDraw ui, string ruleText, bool includeAllRules = true)
     {
         if (_ctx is not { } ctx) return;
-        if (_hoverTestEntityId == 0)
+        bool inventoryHover = _hoverTestEntityId == 0 && _hoverTestInventoryKey.Length > 0;
+        if (_hoverTestEntityId == 0 && !inventoryHover)
         {
-            ui.TextDisabled(Loc.T("Hover a ground item to test this rule."));
+            ui.TextDisabled(Loc.T("Hover a ground or inventory item to test this rule."));
             return;
         }
-        string key = _hoverTestEntityId.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            + "\n" + ruleText;
+        string sourceKey = inventoryHover
+            ? "inv:" + _hoverTestInventoryKey
+            : _hoverTestEntityId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string key = sourceKey + "\n" + ruleText;
         if (!string.Equals(key, _hoverTestRuleKey, StringComparison.Ordinal))
         {
             _hoverTestRuleKey = key;
             _hoverTestConditions.Clear();
             List<HoverConditionResult> results = [];
-            _hoverTestSupported = !string.IsNullOrWhiteSpace(ruleText)
-                && EvaluateRuleTextForEntity(ctx.Game.ItemFilter, _hoverTestEntityId, ruleText,
-                    out results, out _hoverTestOverall);
+            if (inventoryHover)
+            {
+                _hoverTestSupported = _hoverTestInventoryDetails is { } inventoryItem
+                    && !string.IsNullOrWhiteSpace(ruleText)
+                    && EvaluateRuleTextForInventoryItem(inventoryItem, ruleText, out results, out _hoverTestOverall);
+            }
+            else
+            {
+                _hoverTestSupported = !string.IsNullOrWhiteSpace(ruleText)
+                    && EvaluateRuleTextForEntity(ctx.Game.ItemFilter, _hoverTestEntityId, ruleText,
+                        out results, out _hoverTestOverall);
+            }
             if (_hoverTestSupported) _hoverTestConditions.AddRange(results);
         }
         string label = Loc.T("Hover: {0} (ilvl {1})", _hoverTestLabel, _hoverTestItemLevel);
@@ -4518,6 +4762,14 @@ public sealed class ServerFiltersClientMod : IClientMod
         }
         if (!action || (classMask == 0 && baseName.Length == 0))
             return ParseFail(out fields);
+        if (classMask == 0 && baseName.Length > 0)
+        {
+            foreach (string part in baseName.Split(','))
+            {
+                string name = part.Trim();
+                if (name.Length > 0) classMask |= ExplicitBaseTable.Instance.ClassMaskFor(name);
+            }
+        }
         if (baseName.Length > 0)
         {
             var baseList = new List<string>();
@@ -4633,6 +4885,52 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     bool QuickNeedsScopedBase() => _quickMods.Any(c => ExplicitModTable.RequiresBase(c.Group));
 
+    bool QuickNeedsScopedCondition() =>
+        _quickMods.Any(c => ExplicitModTable.RequiresScopedCondition(c.Group));
+
+    string[]? QuickRequiredBases(out bool conflict)
+    {
+        conflict = false;
+        string[]? result = null;
+        foreach (QuickModCondition condition in _quickMods)
+        {
+            string[]? bases = ExplicitModTable.RequiredBasesFor(condition.Group);
+            if (bases is null) continue;
+            if (result is null)
+            {
+                result = bases;
+                continue;
+            }
+            if (!result.SequenceEqual(bases, StringComparer.OrdinalIgnoreCase))
+                conflict = true;
+        }
+        return result;
+    }
+
+    int QuickRequiredInfluenceMask()
+    {
+        int mask = 0;
+        foreach (QuickModCondition condition in _quickMods)
+            mask |= ExplicitModTable.RequiredInfluenceMaskFor(condition.Group);
+        return mask;
+    }
+
+    ulong QuickEffectiveClassMask()
+    {
+        if (_quickClassMask != 0) return _quickClassMask;
+        ulong mask = 0;
+        foreach (string name in QuickBaseNames())
+            mask |= ExplicitBaseTable.Instance.ClassMaskFor(name);
+        string[]? requiredBases = QuickRequiredBases(out _);
+        if (requiredBases is not null)
+            foreach (string name in requiredBases)
+                mask |= ExplicitBaseTable.Instance.ClassMaskFor(name);
+        return mask;
+    }
+
+    static string QuickBaseTypeCondition(IEnumerable<string> baseNames) =>
+        string.Join(" ", baseNames.Select(b => "\"" + b + "\""));
+
     string QuickTargetCondition()
     {
         var baseNames = QuickBaseNames();
@@ -4646,18 +4944,23 @@ public sealed class ServerFiltersClientMod : IClientMod
                     if (seen.Add(gemName)) baseNames.Add(gemName);
             }
         }
-        if (QuickNeedsScopedBase()
-            && (baseNames.Count == 0 || (baseNames.Count == 1
-                && string.Equals(baseNames[0], ExplicitModTable.BaseScopedBase,
-                    StringComparison.OrdinalIgnoreCase))))
-            return "BaseType \"" + ExplicitModTable.BaseScopedBase + "\"";
-        if (baseNames.Count > 0)
+        string[]? requiredBases = QuickRequiredBases(out bool baseConflict);
+        if (!baseConflict && requiredBases is not null)
         {
-            return baseNames.Count == 1
-                ? "BaseType \"" + baseNames[0] + "\""
-                : "BaseType " + string.Join(" ", baseNames.Select(b => "\"" + b + "\""));
+            var scoped = baseNames.Count > 0 ? baseNames : [.. requiredBases];
+            return "BaseType " + QuickBaseTypeCondition(scoped);
         }
+        if (baseNames.Count > 0)
+            return "BaseType " + QuickBaseTypeCondition(baseNames);
         return QuickClassCondition(_quickClassMask);
+    }
+
+    string QuickInfluenceConditionForBuild()
+    {
+        int required = QuickRequiredInfluenceMask();
+        int mask = _quickInfluenceMask;
+        if (required != 0 && mask == 0) mask = required;
+        return QuickInfluenceCondition(mask);
     }
 
     static int QuickModTier(QuickModCondition condition) =>
@@ -4676,6 +4979,8 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     IEnumerable<string> ExplicitModConditions()
     {
+        ulong classMask = QuickEffectiveClassMask();
+        if (classMask == 0) yield break;
         int i = 0;
         while (i < _quickMods.Count)
         {
@@ -4685,7 +4990,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             if (i - start == 1)
             {
                 QuickModCondition condition = _quickMods[start];
-                yield return ExplicitModTable.Instance.BuildCondition(_quickClassMask, condition.Group,
+                yield return ExplicitModTable.Instance.BuildCondition(classMask, condition.Group,
                     QuickModTier(condition), QuickModMinCount(condition));
                 continue;
             }
@@ -4693,7 +4998,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             for (int k = start; k < i; k++)
             {
                 QuickModCondition condition = _quickMods[k];
-                foreach (string name in ExplicitModTable.Instance.NamesFor(_quickClassMask,
+                foreach (string name in ExplicitModTable.Instance.NamesFor(classMask,
                              condition.Group, QuickModTier(condition)))
                     names.Add(name);
             }
@@ -4763,10 +5068,21 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickGemType.Length > 0 && GemTypeTable.Instance.NamesFor(_quickGemType).Length == 0)
             return Loc.T("Pick a valid gem type.");
         var baseNames = QuickBaseNames();
-        if (QuickNeedsScopedBase() && baseNames.Count > 0
-            && (baseNames.Count != 1 || !string.Equals(baseNames[0],
-                ExplicitModTable.BaseScopedBase, StringComparison.OrdinalIgnoreCase)))
-            return Loc.T("Minion added damage mods require base {0}.", ExplicitModTable.BaseScopedBase);
+        string[]? requiredBases = QuickRequiredBases(out bool baseConflict);
+        if (baseConflict)
+            return Loc.T("Base-scoped mod groups require the same base type.");
+        if (requiredBases is not null && baseNames.Count > 0)
+        {
+            foreach (string baseName in baseNames)
+                if (!requiredBases.Contains(baseName, StringComparer.OrdinalIgnoreCase))
+                    return Loc.T("Selected mod groups only roll on: {0}.", string.Join(", ", requiredBases));
+        }
+        int requiredInfluence = QuickRequiredInfluenceMask();
+        if (requiredInfluence != 0 && _quickInfluenceMask != 0
+            && (_quickInfluenceMask == QuickInfluenceNoneBit
+                || (_quickInfluenceMask & requiredInfluence) == 0))
+            return Loc.T("Selected mod groups require influence: {0}.",
+                Loc.T(QuickInfluenceCondition(requiredInfluence)["HasInfluence ".Length..]));
         if (QuickRangeError() is { } rangeError) return rangeError;
         if (_quickSocketsMax > 0 && _quickLinksMin > _quickSocketsMax)
             return Loc.T("Linked sockets minimum is greater than Sockets maximum.");
@@ -4794,7 +5110,7 @@ public sealed class ServerFiltersClientMod : IClientMod
             int minCount = QuickModMinCount(condition);
             if (minCount <= 1) continue;
             int maxTier = condition.Tier <= 0 ? ExplicitModTable.MaxTier : condition.Tier;
-            int names = ExplicitModTable.Instance.NamesFor(_quickClassMask, condition.Group, maxTier).Length;
+            int names = ExplicitModTable.Instance.NamesFor(QuickEffectiveClassMask(), condition.Group, maxTier).Length;
             if (names < minCount)
             {
                 int labelIndex = Math.Clamp(condition.Group, 0, ExplicitModTable.MaxGroup);
@@ -4833,7 +5149,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         for (int i = 0; i < QuickSpecialStates.Length; i++)
             if ((_quickSpecialMask & (1 << i)) != 0)
                 AppendRuleCondition(sb, QuickSpecialStates[i].Keyword + " True");
-        AppendRuleCondition(sb, QuickInfluenceCondition(_quickInfluenceMask));
+        AppendRuleCondition(sb, QuickInfluenceConditionForBuild());
         string socketGroup = NormalizeSocketGroup(_quickSocketGroup);
         if (socketGroup.Length > 0)
             AppendRuleCondition(sb, "SocketGroup \"" + socketGroup + "\"");
@@ -4929,7 +5245,7 @@ public sealed class ServerFiltersClientMod : IClientMod
         if (_quickEnchanted) parts.Add("Enchanted");
         for (int i = 0; i < QuickSpecialStates.Length; i++)
             if ((_quickSpecialMask & (1 << i)) != 0) parts.Add(QuickSpecialStates[i].Label);
-        string influence = QuickInfluenceCondition(_quickInfluenceMask);
+        string influence = QuickInfluenceConditionForBuild();
         if (influence.Length > 0) parts.Add(influence);
         string socketGroup = NormalizeSocketGroup(_quickSocketGroup);
         if (socketGroup.Length > 0) parts.Add("SocketGroup \"" + socketGroup + "\"");
@@ -5415,10 +5731,18 @@ public sealed class ServerFiltersClientMod : IClientMod
             ui.TextColored(PoeGold, Loc.GroupLabel(groupId));
             if (nameCount >= 0)
                 ui.TextDisabled(Loc.T("{0} mod name(s) for the selected class/tier.", nameCount));
-            if (ExplicitModTable.RequiresBase(groupId))
+            string[]? requiredBases = ExplicitModTable.RequiredBasesFor(groupId);
+            int requiredInfluence = ExplicitModTable.RequiredInfluenceMaskFor(groupId);
+            if (requiredBases is not null)
             {
                 ui.TextWrapped(Loc.T("Base-scoped group: only rolls on {0}; "
-                    + "quick rules add BaseType automatically.", ExplicitModTable.BaseScopedBase));
+                    + "quick rules add BaseType automatically.", string.Join(", ", requiredBases)));
+            }
+            else if (requiredInfluence != 0)
+            {
+                ui.TextWrapped(Loc.T("Influence-scoped group: {0}; "
+                    + "quick rules add HasInfluence automatically.",
+                    Loc.T(QuickInfluenceCondition(requiredInfluence)["HasInfluence ".Length..])));
             }
             else
             {
@@ -5432,7 +5756,7 @@ public sealed class ServerFiltersClientMod : IClientMod
 
     void DrawQuickModFields(IOverlayDraw ui, string key, float s)
     {
-        ulong classMask = _quickClassMask;
+        ulong classMask = QuickEffectiveClassMask();
         ui.TextColored(PoeMuted, Loc.T("Explicit mods"));
         ui.SameLine(0f, 8f * s);
         if (PoeSmallButton(ui, Loc.T("+ Add mod"), key + "addmod") && _quickMods.Count < MaxQuickMods)

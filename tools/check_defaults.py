@@ -69,7 +69,7 @@ def main() -> None:
         if not group_text.isdigit():
             fail(f"line {number}: bad group {group_text!r}")
         group = int(group_text)
-        if not 0 <= group <= 72:
+        if not 0 <= group <= 83:
             fail(f"line {number}: group out of range {group}")
         if (name, group) in seen_name_group:
             fail(f"line {number}: duplicate name/group {name!r}/{group}")
@@ -99,6 +99,9 @@ def main() -> None:
                 parsed_ids.append(int(cid))
                 if group >= 55 and group <= 59 and int(cid) != 51:
                     fail(f"line {number}: base-scoped group {group} has non-abyss class {cid}")
+                expected_classes = {73: {6}, 74: {9}, 75: {27}, 76: {42}}.get(group)
+                if expected_classes is not None and int(cid) not in expected_classes:
+                    fail(f"line {number}: scoped group {group} has class {cid}")
             if parsed_ids != sorted(set(parsed_ids)):
                 fail(f"line {number}: class ids are not sorted/unique")
             classes.update(parsed_ids)

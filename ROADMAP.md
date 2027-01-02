@@ -32,7 +32,10 @@ customization copy, Subscribed-only filter list toggle, Quick/Raw rule list type
 (normalization + search/display), Reset filters and quick builder CLEAR FIELDS, Minion Ailments master plus
 concrete Minion Poison/Ignite/Bleed and split Gem Levels groups, per-condition AND/OR mod clauses, gem type
 selector for GemLevel, localized base names from client `BaseItemTypes` data while keeping canonical filter
-syntax.
+syntax, base-scoped minion groups for rings/wands/focus/cluster jewels, influence-scoped Shaper/Elder/Crusader/
+Redeemer/Hunter/Warlord groups, combined Good Explicit Mods group, standalone `gen_explicit_mods.py` mode
+without Mod Finder, cluster jewel explicit minion mods, chat `/filter catalog` management with import preview
+and pinned defaults, inventory/stash hover quick-rule evaluation, and league-start/2+ good explicit templates.
 
 1. **Explicit mod data** ? influence-aware groups for ambiguous influenced names, full generator from
    `client.db`, more categories (essence, veiled, delve, temple/incursion, corruption implicits).
@@ -71,18 +74,19 @@ Limits to keep in mind:
 
 ## Explicit mod data coverage
 
-- Base-scoped minion groups already cover `Ghastly Eye Jewel` added damage. Extend the same idea to other
-  bases/tags: `Bone Ring`/`Gloam Ring` for ring minion mods, `Convoking/Calling/Convening Wand` for weapon
-  minion prefixes, `Focus` shields, `Cluster Jewel` bases.
-- Influence-aware groups: combine `HasInfluence` + `BaseType` + mod names to expose `Redeemer's`, `The Elder's`,
-  `The Shaper's` and other influenced affixes that are currently omitted as ambiguous names.
-- Fallback generator done: mods absent from Mod Finder's `mods.tsv` are filled from `client.db` when every
-  `Stats.Id` maps confidently (>=90% consensus of >=3 Mod Finder rows) to existing groups, or explicit new
-  overrides (`local_ward`, `ward_delay_recovery`, `resist_all_%`); classes come from expanded spawn-tag maps
-  and tiers from `Level` rank within `ModTypeKey`. Added `Ward` group (61) and dynamic ward classification.
-  Still open: generating stat groups/tiers without Mod Finder at all and influence-aware/base-scoped groups.
-- Add more explicit-mod categories (essence, veiled, delve, temple/incursion, corruption implicits) once their
-  names can be matched safely.
+- Base-scoped minion groups done: `Ghastly Eye Jewel` added damage plus `Ring Minion Mods`
+  (`Bone Ring`/`Gloam Ring`), `Wand Minion Mods` (`Convoking/Calling/Convening Wand`), `Focus Minion Mods`
+  (Focus shields) and `Cluster Jewel Minion Mods` (Large/Medium/Small Cluster Jewel); quick rules add the
+  required `BaseType` automatically and resolve the item class from those bases.
+- Influence-scoped groups done: `Shaper`/`Elder`/`Crusader`/`Redeemer`/`Hunter`/`Warlord Affixes` expose the
+  influenced prefix/suffix names and automatically emit `HasInfluence`; incompatible selected influence is
+  rejected in validation.
+- Generator done: `tools/gen_explicit_mods.py` runs without Mod Finder (`--mods-tsv` optional), seeding stat
+  groups and tiers from the committed table while rebuilding mods/classes/tiers from `client.db`; positive
+  weight domain-1 mods (including essence/veiled/delve/temple/corruption content) and domain-21 cluster jewel
+  explicit minion mods are included when names are unambiguous. Added fallback group coverage and `Ward` (61).
+  Still open: resolving names that collide across multiple stats on the same class remains impossible with
+  `HasExplicitMod` alone; that needs engine predicates.
 
 ## Quick Rule conditions
 
@@ -122,9 +126,10 @@ Limits to keep in mind:
 - Built-in rule templates/presets done: Templates menu in the Quick Rule builder fills 6-link / RGB / T1 life /
   T1 life + two resists / ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets,
   enchanted helmets, hide normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels, 4-white-socket
-  body armour, T1 life + 2+ resists body armour and 90%+ defence body armour; searchable list. User-defined
-  templates in the same menu save the current builder fields into `quick_templates.json` (Load/Copy/Rename/
-  Delete, case-insensitive names). Still open: "2+ good explicits" (engine support), league-start leveling filters.
+  body armour, T1 life + 2+ resists body armour, 90%+ defence body armour, 4+ link body armour, movement
+  speed boots, rare helmets/gloves/boots ilvl 60+ and 2+ good explicit body armour (via `Good Explicit Mods`);
+  searchable list. User-defined templates in the same menu save the current builder fields into
+  `quick_templates.json` (Load/Copy/Rename/Delete, case-insensitive names).
 
 ## Rule management and UI
 
@@ -134,7 +139,9 @@ Limits to keep in mind:
   cached summary of enabled rules matching the hovered item (`matched/enabled`), the first matching enabled
   rule (`first match: #N`) and `[MATCH]` / `[no]` preview markers on rule rows. Each row has a **Test**
   toggle (highlighted row) that expands the same per-condition breakdown for that stored rule without
-  editing it. Still open: testing a hovered inventory/stash item.
+  editing it. Hovered inventory/stash items are also evaluated from `ItemDetails` (locations, base/class,
+  rarity, item level, quality, sockets/links/colors, explicit/ crafted/fractured mod names, states,
+  influences and gem level); raw rules work for the same supported conditions.
 - Rule list tools done: duplicate rule (`Dup`, copies enabled state), Enable all / Disable all, rule search
   with Clear and Sort A-Z, EXPORT JSON / IMPORT JSON (`customizations.export.json` in the mod data folder;
   import merges by filter id), Undo/Redo (50 snapshots per filter for add/delete/edit/move/duplicate/enable/
@@ -171,18 +178,16 @@ Limits to keep in mind:
 
 ## Server catalog and sharing
 
-- Manage the catalog from the Waypoint Web panel or chat: upload/edit/delete/reorder filters, tags, versions,
-  visibility (public/private/shared), preview of rules before publishing.
-- Per-account customization sync done (see above); still open: catalog management from Waypoint Web/chat.
+- Chat catalog management done: `/filter catalog list|preview|import|set|move|remove` manages custom filters,
+  metadata (name/description/version/tags) and order; bundled NeverSink/sample defaults are pinned.
+- Manual filter import/update with preview done: drop `.filter` into `data/mods/serverfilters/imports/`;
+  `/filter catalog preview <file>` shows size, sha256, Show/Hide/Minimal counts and syntax warnings/errors;
+  `/filter catalog import <file> [id=.. name=.. version=.. desc=.. tags=a,b] confirm` publishes it (replacing
+  a custom id keeps local customizations). No automatic fetching of NeverSink releases from GitHub.
+- Per-account customization sync done (see above).
 - Shared quick presets done: `data/mods/serverfilters/presets.json` is pushed with catalog/sync and shown in
-  the Templates menu as SERVER PRESETS (client parses quick-rule text; invalid names/rules skipped). Still
-  open: subscriptions to other players' rule sets, Web/chat catalog management.
-- Manual filter import/update with preview: let the server owner add another NeverSink version or a custom
-  `.filter` with id/name/version/description/tags and review a concise summary before publishing (size, sha256,
-  Show/Hide rule count, basic syntax sanity), without overwriting the pinned bundled NeverSink 8.20.2 defaults.
-  Replacing content under the same filter id preserves per-account local customizations (they are re-applied on
-  download). No automatic fetching of NeverSink releases from GitHub: the bundled version stays pinned as a
-  known-good default, and admins can upload a newer version themselves when they have reviewed it.
+  the Templates menu as SERVER PRESETS. Still open: subscriptions to other players' rule sets and an equivalent
+  catalog management page in the Waypoint Web panel (chat already covers all operations).
 
 ## Infrastructure and tests
 
@@ -197,8 +202,10 @@ Limits to keep in mind:
   and a fake-datatable dynamic catalog test covering appended rows, tiers, minion subgroups, duplicate-name skipping
   and `Custom / Other`. `.github/workflows/checks.yml`
   runs the harness against the pinned Client SDK on push/PR. Still open: stable live item fixtures.
-- Live/robot checks for critical UI paths and filter evaluation on crafted item fixtures; temporary test-only
-  helpers live outside this repository and are not included in release artifacts.
+- Unit coverage expanded for base-/influence-scoped groups, inventory-hover rule evaluation, catalog
+  preview/import/metadata/move/remove and template round-trips. Still open: stable live item fixtures and
+  broader UI/robot coverage; temporary test-only helpers live outside this repository and are not included in
+  release artifacts.
 - Regenerate defaults after each game data patch and record the client version/source in the table header.
 
 ## LocalExile engine (long-term)

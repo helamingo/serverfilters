@@ -11,8 +11,8 @@ namespace LocalExile.Mods.ServerFilters.Client;
 /// </summary>
 sealed partial class ExplicitModTable
 {
-    public const int MaxDataGroup = 72;
-    public const int MaxGroup = 72;
+    public const int MaxDataGroup = 83;
+    public const int MaxGroup = 83;
     public const int MaxTier = 13;
     public const int ElementalResistanceGroup = 45;
     public const int FirstBaseScopedGroup = 55;
@@ -30,7 +30,21 @@ sealed partial class ExplicitModTable
     public const int MinionPoisonGroup = 70;
     public const int MinionIgniteGroup = 71;
     public const int MinionBleedGroup = 72;
+    public const int RingMinionGroup = 73;
+    public const int WandMinionGroup = 74;
+    public const int FocusMinionGroup = 75;
+    public const int ClusterMinionGroup = 76;
+    public const int FirstInfluenceGroup = 77;
+    public const int MaxInfluenceGroup = 82;
+    public const int GoodExplicitGroup = 83;
     public const string BaseScopedBase = "Ghastly Eye Jewel";
+    static readonly string[] GhastlyBases = [BaseScopedBase];
+    static readonly string[] RingMinionBases = ["Bone Ring", "Gloam Ring"];
+    static readonly string[] WandMinionBases = ["Convoking Wand", "Calling Wand", "Convening Wand"];
+    static readonly string[] FocusMinionBases =
+        ["Bone Spirit Shield", "Fossilised Spirit Shield", "Ivory Spirit Shield"];
+    static readonly string[] ClusterJewelBases =
+        ["Large Cluster Jewel", "Medium Cluster Jewel", "Small Cluster Jewel"];
     static readonly int[] ElementalResistanceSources = [11, 12, 13];
 
     const string ModsResource = "ServerFiltersClientDefaults.explicit_mods.tsv";
@@ -55,10 +69,30 @@ sealed partial class ExplicitModTable
         "Minion Ailments", "Spell Gem Levels", "Socketed Gem Levels", "Elemental Gem Levels",
         "Chaos Gem Levels", "Physical Gem Levels", "Attack Gem Levels", "Support & Aura Gem Levels",
         "Minion Poison", "Minion Ignite", "Minion Bleed",
+        "Ring Minion Mods", "Wand Minion Mods", "Focus Minion Mods", "Cluster Jewel Minion Mods",
+        "Shaper Affixes", "Elder Affixes", "Crusader Affixes", "Redeemer Affixes",
+        "Hunter Affixes", "Warlord Affixes", "Good Explicit Mods",
     ];
 
-    public static bool RequiresBase(int group) =>
-        group >= FirstBaseScopedGroup && group <= MaxBaseScopedGroup;
+    public static string[]? RequiredBasesFor(int group) => group switch
+    {
+        >= FirstBaseScopedGroup and <= MaxBaseScopedGroup => GhastlyBases,
+        RingMinionGroup => RingMinionBases,
+        WandMinionGroup => WandMinionBases,
+        FocusMinionGroup => FocusMinionBases,
+        ClusterMinionGroup => ClusterJewelBases,
+        _ => null,
+    };
+
+    public static int RequiredInfluenceMaskFor(int group) =>
+        group >= FirstInfluenceGroup && group <= MaxInfluenceGroup ? 1 << (group - FirstInfluenceGroup) : 0;
+
+    public static bool RequiresBase(int group) => RequiredBasesFor(group) is not null;
+
+    public static bool RequiresInfluence(int group) => RequiredInfluenceMaskFor(group) != 0;
+
+    public static bool RequiresScopedCondition(int group) =>
+        RequiresBase(group) || RequiresInfluence(group);
 
     public static readonly int[] SortedGroupIds =
         [.. Enumerable.Range(0, GroupLabels.Length).OrderBy(i => GroupLabels[i], StringComparer.OrdinalIgnoreCase)];

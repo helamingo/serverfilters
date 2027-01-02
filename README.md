@@ -36,6 +36,12 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
 - `/filter unfollow <id|name>` — unsubscribe.
 - `/filter info <id|name>` - show filter metadata, size, sha256 prefix and rule count.
 - `/filter presets` - list shared quick presets published in `presets.json`.
+- `/filter catalog` - list catalog filters, or manage the catalog from chat: `preview <file.filter>`,
+  `import <file.filter> [id=.. name=.. version=.. desc=.. tags=a,b] confirm`, `set <id> <name|description|version|tags> <value>`,
+  `move <id> up|down|top|bottom`, `remove <id>`. Drop `.filter` files into
+  `data/mods/serverfilters/imports/`; preview shows size, sha256, Show/Hide/Minimal counts and syntax
+  warnings/errors, and `import` only publishes with `confirm`. Bundled NeverSink defaults are pinned and
+  cannot be overwritten or removed; updating a custom id keeps local customizations.
 - `/filter sync` — ask the server to push the catalog and subscription state again.
 - `/filter ui` — open the in-game overlay panel (also **Alt+Shift+F**). The panel lists server filters,
   subscribe/unsubscribe buttons, and a Customize section for local user rules that are re-applied after
@@ -81,7 +87,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   on/from the server (merges by filter id); on a fresh client with an empty local store the server copy is
   requested automatically, and destructive imports/profile loads first write `customizations.backup.json`.
   While the panel is open
-  it remembers the last hovered ground item and shows a live rule test under the quick builder / raw editor:
+  it remembers the last hovered ground item or inventory/stash item (quick rules, plus the common raw
+  conditions, are evaluated from `ItemDetails` for inventory items) and shows a live rule test under the quick builder / raw editor:
   overall MATCH or no match plus
   PASS/FAIL per condition (evaluated with `ItemFilter.ParseAndEvaluate`), counts enabled rules matching
   the hovered item (`N/M`) and names the first matching enabled rule (`first match: #N`); rule rows also
@@ -124,7 +131,12 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   `Minions` keeps all minion mod names. `Gem Levels` is
   also kept as the master group and split into `Spell Gem Levels`, `Socketed Gem Levels`,
   `Elemental Gem Levels`, `Chaos Gem Levels`, `Physical Gem Levels`, `Attack Gem Levels` and
-  `Support & Aura Gem Levels`. `Minion Added Physical/Fire/Cold/Lightning/Chaos`
+  `Support & Aura Gem Levels`. Base-scoped `Ring Minion Mods` (`Bone Ring`/`Gloam Ring`),
+  `Wand Minion Mods` (`Convoking`/`Calling`/`Convening Wand`), `Focus Minion Mods` (Focus shields) and
+  `Cluster Jewel Minion Mods` (cluster jewels) automatically emit their `BaseType`; influence-scoped
+  `Shaper`/`Elder`/`Crusader`/`Redeemer`/`Hunter`/`Warlord Affixes` emit `HasInfluence` automatically.
+  `Good Explicit Mods` combines common Life/defence/attribute/resistance/speed/crit/accuracy affixes for
+  counted "2+ good explicits" rules. `Minion Added Physical/Fire/Cold/Lightning/Chaos`
   are base-scoped to `Ghastly Eye Jewel` and emit `BaseType "Ghastly Eye Jewel"` automatically,
   because their affix names are shared with non-minion abyss-jewel mods. Mods rows appended to
   the client's dat tables by other LECE mods (merged-cache / content registry) are merged at
@@ -151,7 +163,8 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
   quick builder's Templates menu fills ready-made presets (6-link / RGB / T1 life / T1 life + two resists /
   ilvl 84+ rare / influenced body armour, T14+/T16+ maps, unid rare rings/amulets, enchanted helmets, hide
   normal body armour, 20/20 gems, currency, rare ilvl 84+ jewels, 4-white-socket body armour, T1 life + 2+
-  resists body armour, 90%+ defence body armour; searchable list); edit the filled fields and press Add
+  resists body armour, 90%+ defence body armour, 4+ link body armour, movement speed boots, rare
+  helmets/gloves/boots ilvl 60+ and 2+ good explicit body armour; searchable list); edit the filled fields and press Add
   Quick Rule (CLEAR FIELDS resets the builder).
   **SERVER PRESETS** in the same menu lists shared quick rules pushed by the server (`presets.json`);
   **MY TEMPLATES** saves the current quick builder fields under a name (`quick_templates.json` in
@@ -191,6 +204,10 @@ python package.py --server ../LocalExile --archives ../Archives \
 Default tables can be regenerated from `client.db` and validated offline:
 
 ```sh
+# standalone: seeds stat groups/tiers from the existing table plus client.db;
+# Mod Finder's mods.tsv is optional when available for fresher tier data
+python tools/gen_explicit_mods.py --client-db ../WinClient/data/client.db \
+  --out Client/Defaults/explicit_mods.tsv
 python tools/gen_explicit_mods.py --client-db ../WinClient/data/client.db \
   --mods-tsv path/to/modfinder/Client/mods.tsv --out Client/Defaults/explicit_mods.tsv
 python tools/gen_explicit_bases.py --client-db ../WinClient/data/client.db \
