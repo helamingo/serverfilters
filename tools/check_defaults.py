@@ -3,6 +3,7 @@
 
 Usage: python tools/check_defaults.py
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ MODS_TSV = ROOT / "Client" / "Defaults" / "explicit_mods.tsv"
 CLASSES_TSV = ROOT / "Client" / "Defaults" / "explicit_classes.tsv"
 BASES_TSV = ROOT / "Client" / "Defaults" / "explicit_bases.tsv"
 GEM_TYPES_TSV = ROOT / "Client" / "Defaults" / "gem_types.tsv"
+SETTINGS_JSON = ROOT / "settings.json"
 
 
 def fail(message: str) -> None:
@@ -184,6 +186,21 @@ def main() -> None:
     for required in ("Raise Zombie", "Summon Skeletons"):
         if required not in gem_names:
             fail(f"gem_types.tsv missing gem {required!r}")
+
+    if not SETTINGS_JSON.is_file():
+        fail("settings.json is missing")
+    try:
+        settings_doc = json.loads(SETTINGS_JSON.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        fail(f"settings.json is not valid JSON: {error}")
+    declarations = settings_doc.get("settings") if isinstance(settings_doc, dict) else None
+    admins = declarations.get("catalogAdminAccounts") if isinstance(declarations, dict) else None
+    if not isinstance(admins, dict) or admins.get("type") != "list" or admins.get("default") != []:
+        fail("settings.json must declare catalogAdminAccounts as a list defaulting to []")
+    item = admins.get("item")
+    if not isinstance(item, dict) or item.get("type") != "text" or not isinstance(item.get("minLength"), int) \
+            or item["minLength"] < 1 or not isinstance(item.get("maxLength"), int) or item["maxLength"] < 1:
+        fail("settings.json catalogAdminAccounts needs a non-empty text item declaration")
 
     print(f"ok: explicit_mods entries={entry_count} names={len(names)} groups={len(groups)} "
           f"stock_rows={stock_rows}; explicit_bases={len(seen_bases)}; "

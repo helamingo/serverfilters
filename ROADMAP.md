@@ -180,7 +180,9 @@ Limits to keep in mind:
 ## Server catalog and sharing
 
 - Chat catalog management done: `/filter catalog list|preview|import|set|move|remove` manages custom filters,
-  metadata (name/description/version/tags) and order; bundled NeverSink/sample defaults are pinned.
+  metadata (name/description/version/tags) and order; bundled NeverSink/sample defaults are pinned. Access is
+  restricted to the `catalogAdminAccounts` mod setting (edited in Waypoint's Mods page / `settings.json`);
+  default empty list denies catalog commands to everyone, and changes hot-reload the mod.
 - Manual filter import/update with preview done: drop `.filter` into `data/mods/serverfilters/imports/`;
   `/filter catalog preview <file>` shows size, sha256, Show/Hide/Minimal counts and syntax warnings/errors;
   `/filter catalog import <file> [id=.. name=.. version=.. desc=.. tags=a,b] confirm` publishes it (replacing

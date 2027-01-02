@@ -36,7 +36,9 @@ Download `serverfilters-<version>.zip` from the GitHub release and install it wi
 - `/filter unfollow <id|name>` — unsubscribe.
 - `/filter info <id|name>` - show filter metadata, size, sha256 prefix and rule count.
 - `/filter presets` - list shared quick presets published in `presets.json`.
-- `/filter catalog` - list catalog filters, or manage the catalog from chat: `preview <file.filter>`,
+- `/filter catalog` - **server administrators only**: the allowed game login accounts are configured in the mod
+  settings (`Catalog administrator accounts` in Waypoint's Mods page, saved to `data/mods/serverfilters.json`);
+  the default empty list denies everyone. Lists catalog filters, or manages the catalog from chat: `preview <file.filter>`,
   `import <file.filter> [id=.. name=.. version=.. desc=.. tags=a,b] confirm`, `set <id> <name|description|version|tags> <value>`,
   `move <id> up|down|top|bottom`, `remove <id>`. Drop `.filter` files into
   `data/mods/serverfilters/imports/`; preview shows size, sha256, Show/Hide/Minimal counts and syntax

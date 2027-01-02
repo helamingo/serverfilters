@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "settings": {
+    "catalogAdminAccounts": {
+      "type": "list",
+      "default": [],
+      "maxItems": 32,
+      "item": {
+        "type": "text",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "label": "Catalog administrator accounts",
+      "description": "Game login account names allowed to use /filter catalog commands (import, edit, reorder, remove filters). Empty by default: nobody can manage the catalog from chat; the server owner can still edit files in data/mods/serverfilters/ directly."
+    }
+  }
+}

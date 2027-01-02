@@ -1995,6 +1995,11 @@ Assert(admin.SetField("my-filter", "version", "2.1").Ok
 Assert(!admin.Import("my-filter.filter", "neversink-0-soft", confirm: true).Ok
     && !admin.Remove("sample").Ok && !admin.SetField("sample", "name", "x").Ok,
     "catalog protects bundled default filters");
+Assert(CatalogAdmin.IsCatalogAdmin("admin", ["admin"]) && CatalogAdmin.IsCatalogAdmin("Admin", ["  ADMIN  "])
+    && !CatalogAdmin.IsCatalogAdmin("guest", ["admin"]) && !CatalogAdmin.IsCatalogAdmin("", ["admin"])
+    && !CatalogAdmin.IsCatalogAdmin(null, ["admin"]) && !CatalogAdmin.IsCatalogAdmin("admin", [])
+    && !CatalogAdmin.IsCatalogAdmin("admin", null) && !CatalogAdmin.IsCatalogAdmin("admin", ["  ", ""]),
+    "catalog admin allow-list matches account names and denies empty/default list");
 Assert(admin.Move("my-filter", "bottom").Ok, "catalog move accepts direction");
 Assert(admin.Remove("my-filter").Ok && admin.ReadItems().Count == 0
     && !File.Exists(Path.Combine(adminRoot, "catalog", "my-filter.filter")),

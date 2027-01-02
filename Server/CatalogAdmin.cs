@@ -90,6 +90,22 @@ public sealed class CatalogAdmin
 
     public static bool IsBundledDefault(string id) => BundledDefaultIds.Contains(id);
 
+    /// <summary>
+    /// Whether an account may use the catalog management commands. The allow-list comes from the mod setting
+    /// <c>catalogAdminAccounts</c>; an empty list denies everyone (the safe default).
+    /// </summary>
+    public static bool IsCatalogAdmin(string? account, IEnumerable<string>? allowedAccounts)
+    {
+        if (string.IsNullOrWhiteSpace(account) || allowedAccounts is null) return false;
+        string name = account.Trim();
+        foreach (string candidate in allowedAccounts)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) continue;
+            if (string.Equals(candidate.Trim(), name, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
     public static string SanitizeId(string fileName)
     {
         string stem = Path.GetFileNameWithoutExtension(fileName).Trim().ToLowerInvariant();

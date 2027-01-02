@@ -21,7 +21,10 @@ public sealed class ServerFiltersMod : IMod
         + " | move <id> up|down|top|bottom | remove <id>  (drop import files in the imports folder)";
     const string FiltersUsage = "/filters  (list server filters and your subscriptions)";
 
+    sealed record Settings(IReadOnlyList<string> CatalogAdminAccounts);
+
     IModContext _mod = null!;
+    IReadOnlyList<string> _catalogAdminAccounts = [];
     FilterCatalog _catalog = null!;
     SubscriptionsStore _subscriptions = null!;
     CustomizationsStore _customizations = null!;
@@ -39,6 +42,7 @@ public sealed class ServerFiltersMod : IMod
         _customizations = new CustomizationsStore(mod.Log);
         _presets = new PresetCatalog(mod.Log);
         _admin = new CatalogAdmin(mod.Log);
+        _catalogAdminAccounts = mod.Settings<Settings>().CatalogAdminAccounts ?? [];
 
         _bridge = new ServerBridgeLite<Player>(
             new LiteBridgeOptions
@@ -100,8 +104,11 @@ public sealed class ServerFiltersMod : IMod
         mod.Lifetime.Own(GameEvents.Command(id, "filters", FiltersUsage, (player, _) => ListFiltersAsync(player)));
         mod.Lifetime.Own(GameEvents.Command(id, "filter", FilterUsage, HandleFilterCommandAsync));
 
+        string catalogAccess = _catalogAdminAccounts.Any(a => !string.IsNullOrWhiteSpace(a))
+            ? $"catalog commands: {_catalogAdminAccounts.Count(a => !string.IsNullOrWhiteSpace(a))} admin account(s)"
+            : "catalog commands disabled (catalogAdminAccounts is empty)";
         mod.Log($"Loaded; catalog has {_catalog.LoadAll().Count} filter(s), "
-            + $"{_presets.LoadAll().Count} shared preset(s).");
+            + $"{_presets.LoadAll().Count} shared preset(s); {catalogAccess}.");
         if (!_subscriptions.IsHealthy)
             mod.Log($"{SubscriptionsStore.FilePath} is unreadable; subscriptions are disabled until it is fixed.");
         if (!_customizations.IsHealthy)
@@ -480,6 +487,15 @@ public sealed class ServerFiltersMod : IMod
         string action = args[0].ToLowerInvariant();
         if (action == "catalog")
         {
+            string? account = string.IsNullOrWhiteSpace(player.Character.Account)
+                ? null : player.Character.Account!.Trim();
+            if (!CatalogAdmin.IsCatalogAdmin(account, _catalogAdminAccounts))
+            {
+                await Tell(player,
+                    "Catalog management is restricted to administrator accounts configured in the mod settings "
+                    + "(Catalog administrator accounts, editable in Waypoint).");
+                return;
+            }
             await HandleCatalogCommandAsync(player, args.Skip(1).ToArray());
             return;
         }
